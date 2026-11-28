@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-11-28 — Offer watch S-w1: watched senders and alerts (`effort/offer-watch`)
+
+- **Result:** Added the `OfferWatch` Mac client: it searches Watched senders every two minutes, checks the exact From and an aligned Google authentication result, and alerts paired devices through APNs, with the five-a-day cap, a morning heartbeat, typed self-reports, and refresh-only OAuth. Cockpit gained the Offer alerts Settings row and tap routing to the Reader, with Retry and Open in Gmail when a message isn't synced.
+- **Verification:** Ran against e1fa582 (pushed to origin/effort/offer-watch). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache; swift test --package-path CockpitCore. Failed: none. 390 Swift tests passed; SwiftLint passed; unsigned iOS build and iOS Simulator build-for-testing passed. Jon verifies live-device, Focus, APNs, and LaunchAgent behavior on his devices.
+- **Owed:** offer-watch's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-11-27 — Morning prep S-p2: backup trigger and Today status (`effort/morning-prep-s-p2`)
 
 - **Result:** Added the 5:30 local app-refresh backup, explicit “Already ready” records, actionable scheduler refusal messages, and the status line on Today. Ready follows the brief’s attempted-feed rule, including when feed requests fail.
