@@ -1467,7 +1467,7 @@ unproven on a locked, idle iPad.
   no mail content.
 - **A trial decides.** 8 of 10 mornings ready before Jon opens the app.
 
-**Why not the Mac mini.** Cockpit is iPad-only, Artifacts and Today attention are device-local (ADR-0001 D6), and
+**Why not the Mac mini.** Cockpit has no Mac app (§36 adds the iPhone, not a Mac), Artifacts and Today attention are device-local (ADR-0001 D6), and
 ADR-0003 rejected a full Mac peer. If the trial fails, a silent push from the mini is the next candidate. It would
 widen ADR-0003 D2, so it needs its own decision.
 
@@ -1475,6 +1475,40 @@ widen ADR-0003 D2, so it needs its own decision.
 
 **Amends.** §13, ADR-0001 D1, ADR-0002 D7, `ARCHITECTURE.md` § Execution model, `IMPLEMENTATION-CONTRACT.md` §3,
 `PRODUCT-MODEL.md` §4, and `CAPABILITY-REALITY-MAP.md` §13. Brief: `docs/efforts/archive/morning-prep.md`.
+
+---
+
+## 36. Cockpit installs on the iPhone, with the iPad shell as it is; the iPhone composition stays open — RESOLVED when its plan PR merges (2026-11-28, Jon)
+
+**Evidence.** While setting up Offer Watch (§34), Jon found Cockpit won't install on his iPhone:
+`project.yml` sets `TARGETED_DEVICE_FAMILY: "2"`, iPad only. APNs delivers only to an installed app, and Offer Watch
+sends only to device tokens Cockpit hands out, so the effort's promise of alerts on "his iPad and iPhone" could not
+be kept. Nothing ever decided iPad-only. `IPAD-FIRST-EXPERIENCE.md` §9 and `ARCHITECTURE.md` say iPhone polish isn't
+a gate, and §31 left the iPhone composition open. The device family was simply never widened.
+
+**Decision.**
+
+- **Cockpit is universal.** The device family becomes iPhone and iPad. The shell is already a `sidebarAdaptable`
+  `TabView`, so the phone gets a tab bar with the iPad's tabs, and the overflow goes in More.
+- **No iPhone design work.** The iPhone gets the iPad's screens at compact width. Only what's broken gets fixed: a tab
+  that lands on an empty column, a control with no way to reach it, or a crash. The iPhone composition is still open
+  (§31; `IPAD-FIRST-EXPERIENCE.md` §9). This decision doesn't settle it.
+- **The iPhone is another device, not a mirror.** Synced records (ADR-0001 D6) sync as they already do. Artifacts,
+  Today attention, poll state, and the Gmail refresh token stay on the device, so the iPhone signs in to Gmail once
+  and keeps its own Today. A Today Clear on one device doesn't clear the other. That was already true of two iPads
+  under D6. Morning prep (§35) registers on the iPhone too, best effort and unmeasured, because the trial counts iPad
+  mornings.
+- **Offer Watch pairs the iPhone like the iPad.** Same Settings row, same `offerwatch pair`, and the environment its
+  build shows.
+
+**Why not something else.** A second alert path to the phone, such as an iMessage from the Mac or a third-party push
+relay, can't open Cockpit on tap, and a relay is the server the house rules refuse. Waiting for the iPhone composition
+leaves the alert promise broken for an unknown time, to protect a layout nobody has designed.
+
+**Still out.** iPhone-specific navigation or screens. Hiding management tasks on iPhone. A Mac app. Widgets and Live
+Activities.
+
+**Amends.** §35 ("Why not the Mac mini" said Cockpit is iPad-only). Brief: `docs/efforts/iphone.md`.
 
 ---
 
