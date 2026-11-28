@@ -3,6 +3,7 @@ import CockpitCore
 import GmailDesktopAuth
 
 public enum OfferWatchStatusKind: String, Sendable {
+  case notAuthorized
   case revokedGrant
   case rejectedToken
   case accountChanged
@@ -13,6 +14,7 @@ public enum OfferWatchStatusKind: String, Sendable {
   public var title: String { "Offer Watch needs attention" }
   public var message: String {
     switch self {
+    case .notAuthorized: "Gmail isn't authorized on this Mac. Run offerwatch auth."
     case .revokedGrant: "Gmail access was revoked. Run offerwatch auth."
     case .rejectedToken: "Gmail rejected its access token. Run offerwatch auth."
     case .accountChanged: "The authorized Gmail account changed. Review Offer Watch setup."
@@ -186,7 +188,8 @@ public struct OfferWatchRunner: Sendable {
   private static func terminalStatus(for error: any Error) -> OfferWatchStatusKind? {
     if let error = error as? GmailDesktopAuthorizationError {
       switch error {
-      case .notAuthorized, .revokedGrant: return .revokedGrant
+      case .notAuthorized: return .notAuthorized
+      case .revokedGrant: return .revokedGrant
       case .invalidConfiguration: return .missingConfiguration
       }
     }

@@ -283,18 +283,6 @@ struct OfferWatchTests {
     #expect(try watcher.loadPairings() == [added])
   }
 
-  @Test("State migrates the prior single status timestamp and duplicate ledger value")
-  func stateMigration() throws {
-    let encoded = """
-    {"startedAt":"2026-11-28T00:00:00Z","baselineEstablished":true,"lastStatusAt":"2026-11-28T00:00:00Z","senders":{},"pairings":[],"ledger":[{"messageID":"old","recordedAt":"2026-11-28T00:00:00Z","outcome":"duplicate"}]}
-    """
-    let decoder = JSONDecoder()
-    decoder.dateDecodingStrategy = .iso8601
-    let state = try decoder.decode(OfferWatchState.self, from: Data(encoded.utf8))
-    #expect(state.lastStatusAt[OfferWatchStatusKind.revokedGrant.rawValue] != nil)
-    #expect(state.ledger.first?.outcome == .stale)
-  }
-
   @Test("An unreadable iCloud watched list returns the labeled last-good copy")
   func watchedListFallback() throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
@@ -330,14 +318,19 @@ struct OfferWatchTests {
     #expect(state.get().lastStatusAt[OfferWatchStatusKind.missingConfiguration.rawValue] == start)
   }
 
-  @Test("A revoked Gmail grant sends its typed status and stops the runner")
-  func revokedGrantStatus() async {
+  @Test(
+    "A missing or revoked Gmail grant sends its own typed status and stops the runner",
+    arguments: [
+      (GmailDesktopAuthorizationError.notAuthorized, OfferWatchStatusKind.notAuthorized, "isn't authorized"),
+      (GmailDesktopAuthorizationError.revokedGrant, OfferWatchStatusKind.revokedGrant, "Gmail access was revoked"),
+    ])
+  func grantStatus(error: GmailDesktopAuthorizationError, kind: OfferWatchStatusKind, text: String) async {
     let now = self.start
     let pairing = self.phone
     let state = LockedBox(OfferWatchState(now: now))
     let sent = LockedBox<[OfferWatchAlert]>([])
     let dependencies = OfferWatchRuntimeDependencies(
-      accessToken: { throw GmailDesktopAuthorizationError.revokedGrant },
+      accessToken: { throw error },
       accountID: { _ in "account" },
       watchedAddresses: { WatchedAddressList(addresses: [], source: .local) },
       listIDs: { _, _, _ in [] }, fetchMessage: { _, _ in throw CancellationError() },
@@ -348,8 +341,8 @@ struct OfferWatchTests {
       configuration: .init(hasClientPath: true, hasAPNsKey: true, hasAPNsIdentity: true),
       dependencies: dependencies).run()
     #expect(sent.get().count == 1)
-    #expect(sent.get()[0].body.contains("Gmail access was revoked"))
-    #expect(state.get().lastStatusAt[OfferWatchStatusKind.revokedGrant.rawValue] == now)
+    #expect(sent.get()[0].body.contains(text))
+    #expect(state.get().lastStatusAt[kind.rawValue] == now)
   }
 
   @Test("A changed Gmail account reports once and stops before reading the sender list")

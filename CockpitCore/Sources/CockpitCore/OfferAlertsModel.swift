@@ -17,6 +17,8 @@ public final class OfferAlertsModel {
   public private(set) var pendingMessageID: String?
   public private(set) var messageResolution: MessageResolution = .idle
   public let environment: String
+  /// Device-local only (`UserDefaults`); never a table, never synced.
+  public nonisolated static let deviceTokenDefaultsKey = "offerWatch.deviceToken"
   private let lookupContentPiece: (@Sendable (String) async -> UUID?)?
 
   public init(environment: String, lookupContentPiece: (@Sendable (String) async -> UUID?)? = nil) {
@@ -75,7 +77,7 @@ public final class OfferAlertsModel {
 
   public func didRegister(deviceToken: String) {
     self.deviceToken = deviceToken
-    UserDefaults.standard.set(deviceToken, forKey: "offerWatch.deviceToken")
+    UserDefaults.standard.set(deviceToken, forKey: Self.deviceTokenDefaultsKey)
     registrationError = nil
     registration = .enabled
   }

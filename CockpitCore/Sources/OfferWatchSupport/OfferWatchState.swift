@@ -17,16 +17,6 @@ public struct OfferWatchLedgerEntry: Codable, Equatable, Sendable {
   public let outcome: Outcome
   public enum Outcome: String, Codable, Sendable {
     case sent, passive, rejectedAddress, rejectedAuthentication, undeliverable, stale
-
-    public init(from decoder: Decoder) throws {
-      let container = try decoder.singleValueContainer()
-      let value = try container.decode(String.self)
-      if value == "duplicate" { self = .stale; return }
-      guard let outcome = Outcome(rawValue: value) else {
-        throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown Offer Watch ledger outcome: \(value)")
-      }
-      self = outcome
-    }
   }
   public init(messageID: String, recordedAt: Date, outcome: Outcome) {
     self.messageID = messageID; self.recordedAt = recordedAt; self.outcome = outcome
@@ -52,40 +42,6 @@ public struct OfferWatchState: Codable, Sendable {
     ledger = []
   }
 
-  private enum CodingKeys: String, CodingKey {
-    case startedAt, baselineEstablished, accountID, lastHeartbeatAt, lastStatusAt, senders, ledger
-  }
-
-  public init(from decoder: Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    startedAt = try container.decode(Date.self, forKey: .startedAt)
-    baselineEstablished = try container.decodeIfPresent(Bool.self, forKey: .baselineEstablished) ?? false
-    accountID = try container.decodeIfPresent(String.self, forKey: .accountID)
-    lastHeartbeatAt = try container.decodeIfPresent(Date.self, forKey: .lastHeartbeatAt)
-    senders = try container.decodeIfPresent([String: Date].self, forKey: .senders) ?? [:]
-    ledger = try container.decodeIfPresent([OfferWatchLedgerEntry].self, forKey: .ledger) ?? []
-    if let statuses = try? container.decode([String: Date].self, forKey: .lastStatusAt) {
-      lastStatusAt = statuses
-    } else if let legacyDate = try? container.decode(Date.self, forKey: .lastStatusAt) {
-      lastStatusAt = Dictionary(uniqueKeysWithValues: [
-        "revokedGrant", "rejectedToken", "accountChanged", "missingConfiguration",
-        "unreadableList", "unreadableState",
-      ].map { ($0, legacyDate) })
-    } else {
-      lastStatusAt = [:]
-    }
-  }
-
-  public func encode(to encoder: Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(startedAt, forKey: .startedAt)
-    try container.encode(baselineEstablished, forKey: .baselineEstablished)
-    try container.encodeIfPresent(accountID, forKey: .accountID)
-    try container.encodeIfPresent(lastHeartbeatAt, forKey: .lastHeartbeatAt)
-    try container.encode(lastStatusAt, forKey: .lastStatusAt)
-    try container.encode(senders, forKey: .senders)
-    try container.encode(ledger, forKey: .ledger)
-  }
 
   public mutating func establishBaseline(at date: Date) {
     guard !baselineEstablished else { return }

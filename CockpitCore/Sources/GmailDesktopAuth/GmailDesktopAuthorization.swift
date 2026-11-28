@@ -66,11 +66,8 @@ public enum GmailDesktopAuthorization {
     log("Refreshing stored authorization…")
     do {
       return try await accessToken(from: OAuthExchange(client: client, scope: scope).refresh(refreshToken: refreshToken))
-    } catch let error as OAuthError {
-      if error.localizedDescription.localizedCaseInsensitiveContains("invalid_grant") {
-        throw GmailDesktopAuthorizationError.revokedGrant
-      }
-      throw error
+    } catch let OAuthError.tokenExchange(_, body) where body.contains("invalid_grant") {
+      throw GmailDesktopAuthorizationError.revokedGrant
     }
   }
 

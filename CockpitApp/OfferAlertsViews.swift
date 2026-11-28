@@ -43,7 +43,7 @@ struct OfferAlertsSettingsView: View {
       let settings = await UNUserNotificationCenter.current().notificationSettings()
       await model.authorizationDidChange(
         authorized: settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional,
-        loadPersistedToken: { UserDefaults.standard.string(forKey: "offerWatch.deviceToken") },
+        loadPersistedToken: { UserDefaults.standard.string(forKey: OfferAlertsModel.deviceTokenDefaultsKey) },
         registerForRemoteNotifications: {
           await MainActor.run { UIApplication.shared.registerForRemoteNotifications() }
         })
