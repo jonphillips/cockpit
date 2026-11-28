@@ -15,7 +15,7 @@ struct FeedsView: View {
   }
 
   var body: some View {
-    NavigationSplitView {
+    NavigationSplitView(preferredCompactColumn: compactColumnBinding) {
       FeedsSidebar(model: model, selection: $selection)
     } detail: {
       FeedsListPane(
@@ -54,6 +54,13 @@ struct FeedsView: View {
       }
     }
     .task { try? await model.reload() }
+  }
+
+  private var compactColumnBinding: Binding<NavigationSplitViewColumn> {
+    Binding(
+      get: { model.preferredCompactColumn.navigationSplitViewColumn },
+      set: { model.preferredCompactColumn = CompactNavigationColumn($0) }
+    )
   }
 
   private func refresh() async {

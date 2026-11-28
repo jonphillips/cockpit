@@ -8,6 +8,9 @@ import SQLiteData
 @MainActor
 @Observable
 public final class TodayReadingQueueModel {
+  /// Process opens on the queue so the user can choose a piece before entering the Reader.
+  public var preferredCompactColumn: CompactNavigationColumn = .sidebar
+
   public struct Section: Equatable, Identifiable, Sendable {
     public let role: ContentRole
     public let rows: [TodayReadingQueueRequest.Row]
@@ -66,6 +69,10 @@ public final class TodayReadingQueueModel {
 
   public var rows: [TodayReadingQueueRequest.Row] {
     content.rows.filter { !dispositionQueue.hiddenContentPieceIDs.contains($0.id) }
+  }
+
+  public static func shouldSelectInitialPiece(isCompactWidth: Bool) -> Bool {
+    !isCompactWidth
   }
 
   public var selectedRole: ContentRole? {
