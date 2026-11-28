@@ -1,6 +1,6 @@
-# Next Up — Offer watch, S-w2
+# Next Up — iPhone, S-i1
 
-**Slices:** effort `offer-watch` · S-w2
-**Briefs:** [docs/efforts/offer-watch.md](efforts/offer-watch.md)
+**Slices:** effort `iphone` · S-i1
+**Briefs:** [docs/efforts/iphone.md](efforts/iphone.md)
 **Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)
