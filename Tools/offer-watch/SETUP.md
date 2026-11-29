@@ -1,12 +1,17 @@
 # Offer Watch setup (S-w1, S-w2)
 
-Offer Watch is a read-only process running in Jon's login session. It has no listener. Build the
-`OfferWatch` executable in Release with
-`~/code/jon-platform/scripts/quiet-run swift build -c release --package-path CockpitCore --product OfferWatch`,
-then copy `CockpitCore/.build/release/OfferWatch` to a stable local path. Copy the plist template to
+Offer Watch is a read-only process running in Jon's login session. It has no listener. From the
+repository root, run `Tools/offer-watch/install` to build, sign, verify, and atomically install the
+Release executable at `~/bin/offerwatch`, then restart the loaded LaunchAgent. Preview its commands
+with `Tools/offer-watch/install --dry-run`. The installer selects the single valid Apple Development
+identity for team `7MQEE539G9`; use `OFFERWATCH_SIGNING_IDENTITY` to name it explicitly. Copy the plist template to
 `~/Library/LaunchAgents/com.jonphillips.offerwatch.plist` and replace its uppercase placeholders.
 The binary and OAuth client JSON must be readable by Jon only; the refresh token and APNs key are
 stored in the login keychain.
+
+The first signed launch prompts once for each keychain item (the APNs key, then the Gmail refresh
+token). Choose Always Allow for both. The stable signing identity keeps those permissions across
+future rebuilds.
 
 1. In the Google Cloud project, use a Desktop OAuth client published to Production and enable
    `gmail.readonly`.
@@ -37,9 +42,7 @@ stored in the login keychain.
    After fixing a terminal error, restart it with `launchctl kickstart gui/$(id -u)/com.jonphillips.offerwatch`.
 
 Choose one restart posture: keep FileVault on and unlock the Mac manually after a restart, or turn
-FileVault off and enable automatic login. Rebuilding the executable changes its ad-hoc signature;
-macOS may ask to allow the new binary to access its login-keychain items again; choose Always Allow
-for the Offer Watch keychain items if prompted. After a restart, the
+FileVault off and enable automatic login. After a restart, the
 LaunchAgent starts when Jon logs in. The watcher searches watched addresses and checks the silent
 filter every two minutes. Watched mail requires an exact From address and aligned DKIM/SPF
 authentication, then sends the subject as a short time-sensitive alert. The filter requires bulk

@@ -1,0 +1,143 @@
+#!/bin/bash
+set -euo pipefail
+
+readonly label="com.jonphillips.offerwatch"
+readonly signing_team="7MQEE539G9"
+readonly binary_identifier="com.jonphillips.offerwatch"
+readonly launch_agent="${label}"
+
+dry_run=false
+if [[ "${1:-}" == "--dry-run" ]]; then
+  dry_run=true
+  shift
+fi
+if (( $# != 0 )); then
+  printf 'usage: Tools/offer-watch/install [--dry-run]\n' >&2
+  exit 2
+fi
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+if [[ "$(pwd -P)" != "$repo_root" ]]; then
+  printf 'Run Tools/offer-watch/install from the repository root: %s\n' "$repo_root" >&2
+  exit 1
+fi
+
+binary_path="${OFFERWATCH_BINARY:-${HOME}/bin/offerwatch}"
+build_path="${repo_root}/CockpitCore/.build/release/OfferWatch"
+platform_path="${JON_PLATFORM:-${HOME}/code/jon-platform}"
+quiet_run="${platform_path}/scripts/quiet-run"
+launch_agent_path="${HOME}/Library/LaunchAgents/${launch_agent}.plist"
+identity="${OFFERWATCH_SIGNING_IDENTITY:-}"
+
+quote_command() {
+  printf '+ '
+  printf '%q ' "$@"
+  printf '\n'
+}
+
+run() {
+  quote_command "$@"
+  if [[ "$dry_run" != true ]]; then
+    "$@"
+  fi
+}
+
+resolve_identity() {
+  if [[ -n "$identity" ]]; then
+    return
+  fi
+  local candidates
+  quote_command security find-identity -v -p codesigning
+  candidates="$(security find-identity -v -p codesigning \
+    | awk -F '"' -v team="$signing_team" \
+      '$2 ~ /^Apple Development:/ && $2 ~ ("\\(" team "\\)$") { print $2 }')"
+  case "$(printf '%s\n' "$candidates" | awk 'NF { count += 1 } END { print count + 0 }')" in
+    1) identity="$candidates" ;;
+    0)
+      printf 'No valid Apple Development signing identity was found for team %s. Set OFFERWATCH_SIGNING_IDENTITY.\n' "$signing_team" >&2
+      return 1
+      ;;
+    *)
+      printf 'More than one valid Apple Development signing identity was found for team %s. Set OFFERWATCH_SIGNING_IDENTITY.\n' "$signing_team" >&2
+      return 1
+      ;;
+  esac
+}
+
+print_dry_run() {
+  local identity_description="$identity"
+  if [[ -z "$identity_description" ]]; then
+    identity_description="<single valid Apple Development identity for team ${signing_team}>"
+  fi
+  printf '1. Build Offer Watch in Release.\n'
+  quote_command "$quiet_run" swift build -c release --package-path CockpitCore --product OfferWatch
+  printf '2. Stage beside the install path at %s.\n' "$binary_path"
+  quote_command mkdir -p "$(dirname "$binary_path")"
+  quote_command cp -p "$build_path" "<temporary file beside ${binary_path}>"
+  printf '3. Sign the staged binary with the stable identity.\n'
+  if [[ -n "$identity" ]]; then
+    printf '   Using OFFERWATCH_SIGNING_IDENTITY=%s\n' "$identity"
+  else
+    quote_command security find-identity -v -p codesigning
+  fi
+  quote_command mktemp "${binary_path}.tmp.XXXXXX"
+  quote_command codesign --force --sign "$identity_description" --identifier "$binary_identifier" "<temporary file beside ${binary_path}>"
+  printf '4. Verify the staged binary, print its requirement, then atomically install it.\n'
+  quote_command codesign --verify --strict "<temporary file beside ${binary_path}>"
+  quote_command codesign -d -r- "<temporary file beside ${binary_path}>"
+  quote_command mv -f "<temporary file beside ${binary_path}>" "$binary_path"
+  printf '5. Restart the loaded LaunchAgent, or print its load command.\n'
+  quote_command launchctl print "gui/<uid>/${launch_agent}"
+  quote_command launchctl kickstart -k "gui/<uid>/${launch_agent}"
+  printf 'If it is not loaded: launchctl bootstrap gui/$(id -u) %s\n' "$launch_agent_path"
+}
+
+if [[ "$dry_run" == true ]]; then
+  print_dry_run
+  exit 0
+fi
+
+if [[ ! -x "$quiet_run" ]]; then
+  printf 'quiet-run is missing or not executable: %s\n' "$quiet_run" >&2
+  exit 1
+fi
+
+run "$quiet_run" swift build -c release --package-path CockpitCore --product OfferWatch
+if [[ ! -f "$build_path" ]]; then
+  printf 'Release build did not produce %s\n' "$build_path" >&2
+  exit 1
+fi
+
+destination_directory="$(dirname "$binary_path")"
+run mkdir -p "$destination_directory"
+quote_command mktemp "${binary_path}.tmp.XXXXXX"
+temporary_binary="$(mktemp "${binary_path}.tmp.XXXXXX")"
+trap 'rm -f "$temporary_binary"' EXIT
+run cp -p "$build_path" "$temporary_binary"
+
+resolve_identity
+run codesign --force --sign "$identity" --identifier "$binary_identifier" "$temporary_binary"
+run codesign --verify --strict "$temporary_binary"
+quote_command codesign -d -r- "$temporary_binary"
+requirement="$(codesign -d -r- "$temporary_binary" 2>&1)" || {
+  printf 'Could not read the signed binary designated requirement.\n' >&2
+  exit 1
+}
+printf '%s\n' "$requirement"
+if ! printf '%s\n' "$requirement" | grep -Fq "identifier \"${binary_identifier}\"" \
+  || ! printf '%s\n' "$requirement" | grep -Fq 'certificate leaf'; then
+  printf 'The designated requirement must name %s and a certificate.\n' "$binary_identifier" >&2
+  exit 1
+fi
+
+run mv -f "$temporary_binary" "$binary_path"
+trap - EXIT
+
+uid="$UID"
+service="gui/${uid}/${launch_agent}"
+quote_command launchctl print "$service"
+if launchctl print "$service" >/dev/null 2>&1; then
+  run launchctl kickstart -k "$service"
+else
+  printf 'Offer Watch is not loaded. Load it with:\n  launchctl bootstrap gui/%s %s\n' "$uid" "$launch_agent_path"
+fi
