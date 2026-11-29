@@ -6,6 +6,11 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-11-28 — S-w2: model filter (`effort/offer-watch-s-w2`)
+
+- **Result:** Added silent Gmail history filtering for bulk offer mail with on-device structured judgments, evidence checks, local trial reporting, and an off-by-default alert switch.
+- **Verification:** Ran against fa942ea (pushed to origin/effort/offer-watch-s-w2). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swift test --package-path CockpitCore; swiftlint lint --strict --no-cache. Failed: none. 405 package tests; strict lint; iOS build; Simulator build-for-testing.
+
 ## 2026-11-28 — Offer Watch, S-w1b — APNs refusals are visible (`effort/offer-watch-s-w1b`)
 
 - **Result:** APNs refusals now include status, reason, apns-id, delivery kind, pairing, and environment without logging tokens. HTTP 403 leaves messages retryable, and offerwatch test verifies a pairing without changing state.

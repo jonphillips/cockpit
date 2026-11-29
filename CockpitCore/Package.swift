@@ -47,7 +47,10 @@ let package = Package(
     // short-lived Gmail access token for the harvest. Never shipped, never on a launch path.
     .target(name: "GmailDesktopAuth"),
     .executableTarget(name: "GmailFixtureToken", dependencies: ["GmailDesktopAuth"]),
-    .target(name: "OfferWatchSupport", dependencies: ["CockpitCore", "GmailDesktopAuth"]),
+    .target(
+      name: "OfferWatchSupport",
+      dependencies: ["CockpitCore", "GmailDesktopAuth", .product(name: "LLMClientKit", package: "LLMClientKit")]
+    ),
     .executableTarget(name: "OfferWatch", dependencies: ["OfferWatchSupport", "GmailDesktopAuth"]),
     .testTarget(
       name: "CockpitCoreTests",

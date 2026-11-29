@@ -36,6 +36,8 @@ struct OfferWatch {
       try await test(pairName: args[1], store: store)
     case "run":
       await runLoop(store: store)
+    case "report":
+      try OfferWatchReport.write(args: Array(args.dropFirst()), store: store)
     default: throw Usage.error
     }
   }
@@ -88,18 +90,22 @@ struct OfferWatch {
       },
       loadState: { try store.loadState() }, saveState: { try store.save($0) },
       loadPairings: { try store.loadPairings() }, removePairings: { try store.removePairings(ids: $0) },
-      log: { fputs($0 + "\n", stderr) })
+      log: { fputs($0 + "\n", stderr) },
+      mutedAddresses: { try store.mutedAddresses() },
+      filterAlertsEnabled: { try store.configuration().filterAlerts })
     let runner = OfferWatchRunner(
       configuration: .init(hasClientPath: hasClient, hasAPNsKey: !pem.isEmpty,
         hasAPNsIdentity: !keyID.isEmpty && !teamID.isEmpty), dependencies: dependencies)
     await runner.run()
   }
+
+
 }
 
 enum Usage: LocalizedError {
   case error
   var errorDescription: String? {
-    "usage: offerwatch auth --client <secret.json> | apns-key <path> | pair <name> <token> <production|sandbox> | pairs | test <pair-name> | run"
+    "usage: offerwatch auth --client <secret.json> | apns-key <path> | pair <name> <token> <production|sandbox> | pairs | test <pair-name> | report [--days N] | run"
   }
 }
 

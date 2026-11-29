@@ -68,7 +68,12 @@ public struct GmailInboxAPI: Sendable {
     accountID: String, since historyID: String, promotionsSince: Date
   ) async throws -> GmailInboxSnapshot {
     async let profile: GmailProfile = get(path: "profile")
-    let history = try await listHistory(since: historyID)
+    let history: (messageIDs: [String], pageCount: Int)
+    do {
+      history = try await listHistory(since: historyID)
+    } catch let error as GmailInboxError where error.status == 404 {
+      throw GmailInboxHistoryError.expiredCursor
+    }
     let resolvedProfile = try await profile
     guard GmailInboxIngestor.canonicalAccountID(resolvedProfile.emailAddress)
       == GmailInboxIngestor.canonicalAccountID(accountID)

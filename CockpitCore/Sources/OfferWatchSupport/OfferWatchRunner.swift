@@ -1,6 +1,7 @@
 import Foundation
 import CockpitCore
 import GmailDesktopAuth
+import LLMClientKit
 
 public enum OfferWatchStatusKind: String, Sendable {
   case notAuthorized
@@ -51,6 +52,10 @@ public struct OfferWatchRuntimeDependencies: Sendable {
   public var calendar: @Sendable () -> Calendar
   public var sleep: @Sendable (Duration) async throws -> Void
   public var log: @Sendable (String) -> Void
+  public var inboxClient: @Sendable (String) -> GmailInboxClient
+  public var filterEvaluator: OfferWatchFilterEvaluator
+  public var mutedAddresses: @Sendable () throws -> Set<String>
+  public var filterAlertsEnabled: @Sendable () throws -> Bool
 
   public init(
     accessToken: @escaping @Sendable () async throws -> String,
@@ -66,7 +71,11 @@ public struct OfferWatchRuntimeDependencies: Sendable {
     now: @escaping @Sendable () -> Date = Date.init,
     calendar: @escaping @Sendable () -> Calendar = { .current },
     sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-    log: @escaping @Sendable (String) -> Void = { _ in }
+    log: @escaping @Sendable (String) -> Void = { _ in },
+    inboxClient: @escaping @Sendable (String) -> GmailInboxClient = { GmailInboxClient.live(accessToken: $0) },
+    filterEvaluator: OfferWatchFilterEvaluator = OfferWatchFilterEvaluator(),
+    mutedAddresses: @escaping @Sendable () throws -> Set<String> = { [] },
+    filterAlertsEnabled: @escaping @Sendable () throws -> Bool = { false }
   ) {
     self.accessToken = accessToken
     self.accountID = accountID
@@ -82,6 +91,10 @@ public struct OfferWatchRuntimeDependencies: Sendable {
     self.calendar = calendar
     self.sleep = sleep
     self.log = log
+    self.inboxClient = inboxClient
+    self.filterEvaluator = filterEvaluator
+    self.mutedAddresses = mutedAddresses
+    self.filterAlertsEnabled = filterAlertsEnabled
   }
 }
 
@@ -164,6 +177,16 @@ public struct OfferWatchRunner: Sendable {
       log: dependencies.log)
     let deadIDs = try await processor.poll(
       state: &state, pairings: pairings, now: now, calendar: calendar)
+    // The filter route is silent and on trial: its failure must not back off Watched alerts.
+    do {
+      try await OfferWatchFilterPolling.poll(
+        state: &state, pairings: pairings, accountID: account, token: token, now: now,
+        calendar: calendar, dependencies: dependencies)
+    } catch is CancellationError {
+      throw CancellationError()
+    } catch {
+      dependencies.log("Offer Watch filter route failed; Watched alerts continue: \(error.localizedDescription)")
+    }
     if !deadIDs.isEmpty { try await dependencies.removePairings(deadIDs) }
     await processor.sendHeartbeat(
       state: &state, pairings: pairings.filter { !deadIDs.contains($0.id) },

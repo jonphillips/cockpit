@@ -1,6 +1,6 @@
 # Effort — Offer watch
 
-Status: Ready
+Status: Blocked
 Summary: A read-only client on Jon's Mac alerts his iPad and iPhone about mail from senders he lists, then adds an on-device filter for other offers and polling of restaurants' own sites, each proven silently first.
 
 Implements: [ADR-0003](../ADR-0003-OFFER-WATCH-CLIENT.md) and [DECISIONS.md](../DECISIONS.md) §34. Read

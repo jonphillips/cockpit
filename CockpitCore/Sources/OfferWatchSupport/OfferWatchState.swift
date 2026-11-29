@@ -15,11 +15,34 @@ public struct OfferWatchLedgerEntry: Codable, Equatable, Sendable {
   public let messageID: String
   public let recordedAt: Date
   public let outcome: Outcome
+  public var route: Route?
+  public var sender: String?
+  public var subject: String?
+  public var kind: String?
+  public var title: String?
+  public var when: String?
+  public var deadline: String?
+  public var evidence: String?
+  public var reason: String?
+  public var verdictDelay: TimeInterval?
+  public var imageOnly: Bool?
+  public var bulkMail: Bool?
+  public enum Route: String, Codable, Sendable { case watched, filter }
   public enum Outcome: String, Codable, Sendable {
     case sent, passive, rejectedAddress, rejectedAuthentication, undeliverable, stale
+    case filterWouldAlert, filterNo, gateRejected, muted, rejectedEvidence, modelUnavailable
   }
-  public init(messageID: String, recordedAt: Date, outcome: Outcome) {
+  public init(
+    messageID: String, recordedAt: Date, outcome: Outcome, route: Route = .watched,
+    sender: String? = nil, subject: String? = nil, kind: String? = nil, title: String? = nil,
+    when: String? = nil, deadline: String? = nil, evidence: String? = nil, reason: String? = nil,
+    verdictDelay: TimeInterval? = nil, imageOnly: Bool = false, bulkMail: Bool? = nil
+  ) {
     self.messageID = messageID; self.recordedAt = recordedAt; self.outcome = outcome
+    self.route = route; self.sender = sender; self.subject = subject; self.kind = kind
+    self.title = title; self.when = when; self.deadline = deadline; self.evidence = evidence
+    self.reason = reason; self.verdictDelay = verdictDelay; self.imageOnly = imageOnly
+    self.bulkMail = bulkMail
   }
 }
 
@@ -31,6 +54,9 @@ public struct OfferWatchState: Codable, Sendable {
   public var lastStatusAt: [String: Date]
   public var senders: [String: Date]
   public var ledger: [OfferWatchLedgerEntry]
+  public var historyID: String?
+  public var promotionsSince: Date?
+  public var cursorGaps: [Date]?
 
   public init(now: Date) {
     startedAt = now
