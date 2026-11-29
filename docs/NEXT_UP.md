@@ -1,6 +1,5 @@
-# Next Up — Offer Watch stable signing, S-s1
+# Next Up — nothing dispatched
 
-**Slices:** effort `offer-watch-signing` · S-s1
-**Briefs:** [docs/efforts/offer-watch-signing.md](efforts/offer-watch-signing.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)
