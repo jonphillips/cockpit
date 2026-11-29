@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-11-28 — Offer Watch, S-w1b — APNs refusals are visible (`effort/offer-watch-s-w1b`)
+
+- **Result:** APNs refusals now include status, reason, apns-id, delivery kind, pairing, and environment without logging tokens. HTTP 403 leaves messages retryable, and offerwatch test verifies a pairing without changing state.
+- **Verification:** Ran against 0f97fcc (pushed to origin/effort/offer-watch-s-w1b). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swift test --package-path CockpitCore; swiftlint lint --strict --no-cache. Failed: none. 396 Swift tests passed; strict SwiftLint, the unsigned iOS build, and the simulator test-target build passed. Jon’s live pairing test remains owed.
+- **Owed:** offer-watch S-w1b's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-11-28 — iPhone, S-i1 — Universal build (`effort/iphone-s-i1`)
 
 - **Result:** Cockpit now targets iPhone and iPad. Compact split views open on their useful content, with Process opening on the queue on iPhone.

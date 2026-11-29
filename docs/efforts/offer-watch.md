@@ -8,8 +8,7 @@ ADR-0003 first; its D1, D2, and D7 boundaries bind every slice. There's no chang
 schema or CloudKit in any slice. If a slice seems to need one, stop and raise a
 `question-for-architect`.
 
-S-w1 has shipped. **S-w1b is next**: the live setup found that refused deliveries are invisible. Its PR trims
-it from this brief, and S-w2 stays Ready. The PR that completes **S-w2** sets `Status: Blocked` on the filter trial, and the
+S-w1 and S-w1b have shipped. The S-w1b PR made refused deliveries visible, and S-w2 stays Ready. The PR that completes **S-w2** sets `Status: Blocked` on the filter trial, and the
 architect adds the trial to `device-passes.md` in review. **S-w3 opens when that trial passes**, because it
 relies on the same on-device judgment. Everything runs on any Mac, so nothing has to wait for the Mini.
 
