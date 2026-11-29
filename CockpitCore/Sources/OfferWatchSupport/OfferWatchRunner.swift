@@ -177,16 +177,22 @@ public struct OfferWatchRunner: Sendable {
       log: dependencies.log)
     let deadIDs = try await processor.poll(
       state: &state, pairings: pairings, now: now, calendar: calendar)
-    try await OfferWatchFilterPolling.poll(
-      state: &state, pairings: pairings, accountID: account, token: token, now: now,
-      calendar: calendar, dependencies: dependencies)
+    // The filter route is silent and on trial: its failure must not back off Watched alerts.
+    do {
+      try await OfferWatchFilterPolling.poll(
+        state: &state, pairings: pairings, accountID: account, token: token, now: now,
+        calendar: calendar, dependencies: dependencies)
+    } catch is CancellationError {
+      throw CancellationError()
+    } catch {
+      dependencies.log("Offer Watch filter route failed; Watched alerts continue: \(error.localizedDescription)")
+    }
     if !deadIDs.isEmpty { try await dependencies.removePairings(deadIDs) }
     await processor.sendHeartbeat(
       state: &state, pairings: pairings.filter { !deadIDs.contains($0.id) },
       now: now, calendar: calendar)
     try await dependencies.saveState(state)
   }
-
 
   private func report(_ kind: OfferWatchStatusKind, state: inout OfferWatchState) async {
     let now = dependencies.now()

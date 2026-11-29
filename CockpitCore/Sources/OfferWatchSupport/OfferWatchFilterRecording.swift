@@ -6,7 +6,7 @@ extension OfferWatchFilterPolling {
     _ message: GmailInboxMessage, muted: Set<String>, alertsEnabled: Bool,
     state: OfferWatchState, pairings: [OfferWatchPairing], now: Date, calendar: Calendar,
     dependencies: OfferWatchRuntimeDependencies
-  ) async -> OfferWatchLedgerEntry {
+  ) async -> OfferWatchLedgerEntry? {
     let sender = OfferWatchState.address(from: message.header(named: "From"))?.lowercased() ?? ""
     let subject = message.header(named: "Subject") ?? "(no subject)"
     let body = message.bodyPlainText.flatMap { HTMLText.normalizedText(from: $0) }
@@ -29,7 +29,6 @@ extension OfferWatchFilterPolling {
     switch result {
     case .modelUnavailable:
       dependencies.log("Offer Watch filter modelUnavailable.")
-      await reportModelUnavailable(pairings: pairings, dependencies: dependencies)
       return .init(messageID: message.id, recordedAt: now, outcome: .modelUnavailable, route: .filter,
         sender: sender, subject: subject, reason: "on-device model unavailable", imageOnly: imageOnly)
     case let .failed(reason):
@@ -47,7 +46,7 @@ extension OfferWatchFilterPolling {
     body: String, imageOnly: Bool, alertsEnabled: Bool, state: OfferWatchState,
     pairings: [OfferWatchPairing], now: Date, calendar: Calendar,
     dependencies: OfferWatchRuntimeDependencies
-  ) async -> OfferWatchLedgerEntry {
+  ) async -> OfferWatchLedgerEntry? {
     let evidenceSource = imageOnly ? subject : body
     guard OfferWatchFilterGate.evidence(verdict.evidence, appearsIn: evidenceSource) else {
       return .init(messageID: message.id, recordedAt: now, outcome: .rejectedEvidence, route: .filter,
@@ -66,11 +65,15 @@ extension OfferWatchFilterPolling {
         ($0.outcome == .sent || $0.outcome == .passive) && calendar.isDate($0.recordedAt, inSameDayAs: now)
       }.count
       let passive = sentToday >= OfferWatchState.dailyInterruptingCap
-      let alert = OfferWatchPayload.status(
-        title: sender.isEmpty ? "Offer" : sender, body: verdict.title,
-        collapseID: "offer-watch-filter-\(message.id)")
-      outcome = await deliver(alert, pairings: pairings, passive: passive, dependencies: dependencies)
-        ? (passive ? .passive : .sent) : .undeliverable
+      // The S-w1 mail payload, so a tap opens the message.
+      let alert = OfferWatchPayload.alert(
+        from: message.header(named: "From"), subject: verdict.title.isEmpty ? subject : verdict.title,
+        messageID: message.id)
+      switch await deliver(alert, pairings: pairings, passive: passive, dependencies: dependencies) {
+      case .accepted: outcome = passive ? .passive : .sent
+      case .refused: outcome = .undeliverable
+      case .credentialsRefused: return nil
+      }
     } else {
       outcome = .filterWouldAlert
     }
@@ -80,28 +83,48 @@ extension OfferWatchFilterPolling {
       verdictDelay: delay, imageOnly: imageOnly)
   }
 
+  enum FilterDelivery { case accepted, refused, credentialsRefused }
+
   static func deliver(
     _ alert: OfferWatchAlert, pairings: [OfferWatchPairing], passive: Bool,
     dependencies: OfferWatchRuntimeDependencies
-  ) async -> Bool {
+  ) async -> FilterDelivery {
     var accepted = false
+    var credentialsRefused = false
     for pairing in pairings {
-      guard let result = try? await dependencies.send(alert, pairing, passive) else { continue }
+      let result: APNsDelivery
+      do {
+        result = try await dependencies.send(alert, pairing, passive)
+      } catch {
+        APNsRefusalLogger.log(kind: "filter", pairing: pairing, delivery: nil, log: dependencies.log)
+        continue
+      }
       APNsRefusalLogger.log(kind: "filter", pairing: pairing, delivery: result, log: dependencies.log)
-      accepted = accepted || result.accepted
+      if result.statusCode == 403 { credentialsRefused = true }
+      else if result.accepted { accepted = true }
     }
-    return accepted
+    if accepted { return .accepted }
+    return credentialsRefused ? .credentialsRefused : .refused
   }
 
+  /// Once per local day, like the runner's other self-reports.
   static func reportModelUnavailable(
-    pairings: [OfferWatchPairing], dependencies: OfferWatchRuntimeDependencies
+    state: inout OfferWatchState, pairings: [OfferWatchPairing], now: Date, calendar: Calendar,
+    dependencies: OfferWatchRuntimeDependencies
   ) async {
+    let key = "modelUnavailable"
+    if let previous = state.lastStatusAt[key], calendar.isDate(previous, inSameDayAs: now) { return }
+    state.lastStatusAt[key] = now
     let report = OfferWatchPayload.status(
       title: "Offer Watch needs attention", body: "The on-device offer filter is unavailable.",
       collapseID: "offer-watch-status-model-unavailable")
     for pairing in pairings {
-      guard let delivery = try? await dependencies.send(report, pairing, true) else { continue }
-      APNsRefusalLogger.log(kind: "status", pairing: pairing, delivery: delivery, log: dependencies.log)
+      do {
+        let delivery = try await dependencies.send(report, pairing, true)
+        APNsRefusalLogger.log(kind: "status", pairing: pairing, delivery: delivery, log: dependencies.log)
+      } catch {
+        APNsRefusalLogger.log(kind: "status", pairing: pairing, delivery: nil, log: dependencies.log)
+      }
     }
   }
 }

@@ -27,19 +27,36 @@ enum OfferWatchFilterPolling {
     let muted = try dependencies.mutedAddresses()
     let filterAlertsEnabled = try dependencies.filterAlertsEnabled()
     let known = Set(state.ledger.map(\.messageID))
+    var holdCursor = !snapshot.failures.isEmpty
+    var modelUnavailable = false
     for message in snapshot.messages where !known.contains(message.id) {
-      let entry = await record(
+      // A watched sender's mail belongs to the Watched route, whose search may not have indexed it yet.
+      // Recording it here would make that route skip it.
+      if isWatched(message, state: state) { continue }
+      guard let entry = await record(
         message, muted: muted, alertsEnabled: filterAlertsEnabled, state: state,
         pairings: pairings, now: now, calendar: calendar, dependencies: dependencies)
+      else {
+        // APNs refused the watcher's credentials (S-w1b): read this batch again next poll.
+        holdCursor = true
+        continue
+      }
+      if entry.outcome == .modelUnavailable { modelUnavailable = true }
       state.ledger.append(entry)
     }
-    if snapshot.failures.isEmpty {
-      state.historyID = snapshot.historyID
-    } else {
-      for failure in snapshot.failures {
-        dependencies.log("Offer Watch filter held cursor for failed message \(failure.messageID): \(failure.description)")
-      }
+    if modelUnavailable {
+      await reportModelUnavailable(
+        state: &state, pairings: pairings, now: now, calendar: calendar, dependencies: dependencies)
     }
+    for failure in snapshot.failures {
+      dependencies.log("Offer Watch filter held cursor for failed message \(failure.messageID): \(failure.description)")
+    }
+    if !holdCursor { state.historyID = snapshot.historyID }
+  }
+
+  static func isWatched(_ message: GmailInboxMessage, state: OfferWatchState) -> Bool {
+    guard let sender = OfferWatchState.address(from: message.header(named: "From"))?.lowercased() else { return false }
+    return state.senders[sender] != nil
   }
 
 }

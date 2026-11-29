@@ -214,6 +214,115 @@ struct OfferWatchTests {
     #expect(enabled.ledger.last?.outcome == .passive)
   }
 
+  @Test("The filter leaves a watched sender's mail to the Watched route")
+  func filterSkipsWatchedSenders() async throws {
+    let client = filterClient(
+      baseline: { .init(accountID: "jon@example.com", historyID: "h0", messages: []) },
+      changes: { _, _, _ in .init(accountID: "jon@example.com", historyID: "h2", messages: [self.filterMessage()]) })
+    let calls = LockedBox(0)
+    let evaluator = OfferWatchFilterEvaluator(modelClient: StubModelClient { _ in
+      calls.update { $0 += 1 }
+      throw ModelClientError.onDeviceUnavailable
+    })
+    var state = OfferWatchState(now: start)
+    state.historyID = "h1"; state.promotionsSince = start
+    state.senders["offers@example.com"] = start
+    try await OfferWatchFilterPolling.poll(state: &state, pairings: [phone], accountID: "jon@example.com",
+      token: "token", now: start, calendar: .current,
+      dependencies: filterDependencies(client: client, evaluator: evaluator))
+    #expect(state.ledger.isEmpty)
+    #expect(calls.get() == 0)
+    #expect(state.historyID == "h2")
+  }
+
+  @Test("modelUnavailable is recorded per message, the loop continues, and the self-report is daily")
+  func filterModelUnavailableReportsOncePerDay() async throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    let client = filterClient(
+      baseline: { .init(accountID: "jon@example.com", historyID: "h0", messages: []) },
+      changes: { _, _, _ in .init(accountID: "jon@example.com", historyID: "h2", messages: [
+        self.filterMessage(id: "a"), self.filterMessage(id: "b"),
+      ]) })
+    let evaluator = OfferWatchFilterEvaluator(modelClient: StubModelClient { _ in
+      throw ModelClientError.onDeviceUnavailable
+    })
+    let sent = LockedBox(0)
+    let send: @Sendable (OfferWatchAlert, OfferWatchPairing, Bool) async throws -> APNsDelivery = { _, _, _ in
+      sent.update { $0 += 1 }
+      return APNsDelivery(statusCode: 200)
+    }
+    var state = OfferWatchState(now: start)
+    state.historyID = "h1"; state.promotionsSince = start
+    try await OfferWatchFilterPolling.poll(state: &state, pairings: [phone], accountID: "jon@example.com",
+      token: "token", now: start, calendar: calendar,
+      dependencies: filterDependencies(client: client, evaluator: evaluator, send: send))
+    #expect(state.ledger.map(\.outcome) == [.modelUnavailable, .modelUnavailable])
+    #expect(sent.get() == 1)
+
+    state.ledger = []
+    try await OfferWatchFilterPolling.poll(state: &state, pairings: [phone], accountID: "jon@example.com",
+      token: "token", now: start.addingTimeInterval(120), calendar: calendar,
+      dependencies: filterDependencies(client: client, evaluator: evaluator, send: send))
+    #expect(sent.get() == 1)
+  }
+
+  @Test("An enabled filter alert refused with 403 holds the cursor, then sends the mail payload")
+  func filterCredentialRefusalRetries() async throws {
+    let client = filterClient(
+      baseline: { .init(accountID: "jon@example.com", historyID: "h0", messages: []) },
+      changes: { _, _, _ in .init(accountID: "jon@example.com", historyID: "h2", messages: [self.filterMessage()]) })
+    let evaluator = OfferWatchFilterEvaluator(modelClient: StubModelClient.constant(
+      #"{"isScarceOffer":true,"kind":"dinner","title":"Winemaker dinner","when":"Friday","deadline":"Today","evidence":"Limited seats"}"#))
+    var state = OfferWatchState(now: start)
+    state.historyID = "h1"; state.promotionsSince = start
+    try await OfferWatchFilterPolling.poll(state: &state, pairings: [phone], accountID: "jon@example.com",
+      token: "token", now: start, calendar: .current,
+      dependencies: filterDependencies(client: client, evaluator: evaluator, enabled: true) { _, _, _ in
+        APNsDelivery(statusCode: 403, reason: "InvalidProviderToken")
+      })
+    #expect(state.ledger.isEmpty)
+    #expect(state.historyID == "h1")
+
+    let alerts = LockedBox<[OfferWatchAlert]>([])
+    try await OfferWatchFilterPolling.poll(state: &state, pairings: [phone], accountID: "jon@example.com",
+      token: "token", now: start.addingTimeInterval(120), calendar: .current,
+      dependencies: filterDependencies(client: client, evaluator: evaluator, enabled: true) { alert, _, _ in
+        alerts.update { $0.append(alert) }
+        return APNsDelivery(statusCode: 200)
+      })
+    #expect(state.ledger.map(\.outcome) == [.sent])
+    #expect(state.historyID == "h2")
+    #expect(alerts.get().first?.sourceID == "mail")
+  }
+
+  @Test("A failing filter route doesn't stop the poll or back off Watched alerts")
+  func filterFailureIsIsolated() async {
+    let saved = LockedBox<OfferWatchState?>(nil)
+    let lines = LockedBox<[String]>([])
+    var seeded = OfferWatchState(now: start)
+    seeded.historyID = "h1"; seeded.promotionsSince = start
+    let initial = seeded
+    let client = filterClient(
+      baseline: { .init(accountID: "jon@example.com", historyID: "h0", messages: []) },
+      changes: { _, _, _ in throw URLError(.timedOut) })
+    let dependencies = OfferWatchRuntimeDependencies(
+      accessToken: { "token" }, accountID: { _ in "jon@example.com" },
+      watchedAddresses: { WatchedAddressList(addresses: [], source: .local) },
+      listIDs: { _, _, _ in [] },
+      fetchMessage: { id, _ in WatchedMail(id: id, from: nil, subject: "", authenticationResults: nil, internalDate: nil) },
+      send: { _, _, _ in APNsDelivery(statusCode: 200) }, loadState: { initial }, saveState: { saved.set($0) },
+      loadPairings: { [phone] }, removePairings: { _ in }, now: { start },
+      sleep: { _ in throw CancellationError() }, log: { line in lines.update { $0.append(line) } },
+      inboxClient: { _ in client })
+    await OfferWatchRunner(
+      configuration: .init(hasClientPath: true, hasAPNsKey: true, hasAPNsIdentity: true),
+      dependencies: dependencies).run()
+    #expect(saved.get() != nil)
+    #expect(lines.get().contains { $0.contains("filter route failed") })
+    #expect(!lines.get().contains { $0.contains("transient failure") })
+  }
+
   @Test("New sender old mail is rejected and known message IDs are never fetched")
   func recentWindowAndKnownIDs() async throws {
     var state = OfferWatchState(now: start)

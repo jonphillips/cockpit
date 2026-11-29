@@ -82,8 +82,10 @@ struct GmailInboxError: LocalizedError {
 }
 
 /// The watcher re-baselines its silent filter when Gmail has aged out a history cursor.
-public enum GmailInboxHistoryError: Error, Sendable, Equatable {
+public enum GmailInboxHistoryError: LocalizedError, Sendable, Equatable {
   case expiredCursor
+
+  public var errorDescription: String? { "Gmail's history cursor has expired." }
 }
 
 public enum GmailInboxAuthorization {
