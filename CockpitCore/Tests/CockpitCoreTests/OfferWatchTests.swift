@@ -170,6 +170,30 @@ struct OfferWatchTests {
     #expect(state.ledger.last?.outcome == .sent)
   }
 
+  @Test("A 403 on one device doesn't hold back mail another device accepted")
+  func partialCredentialRefusalIsDelivered() async throws {
+    var state = OfferWatchState(now: start)
+    state.senders["offers@example.com"] = start
+    let mail = WatchedMail(
+      id: "mail-split", from: "offers@example.com", subject: "Offer",
+      authenticationResults: "mx.google.com; dkim=pass header.d=example.com", internalDate: start)
+    let tablet = OfferWatchPairing(id: "tablet", name: "Tablet", token: "tablet-token", environment: .production)
+    let sent = LockedBox<[String]>([])
+    let processor = OfferWatchProcessor(
+      listIDs: { _, _ in ["mail-split"] }, fetchMessage: { _ in mail },
+      send: { _, pairing, _ in
+        sent.update { $0.append(pairing.id) }
+        return APNsDelivery(statusCode: pairing.id == "tablet" ? 200 : 403, reason: "BadEnvironmentKeyInToken")
+      })
+    _ = try await processor.poll(state: &state, pairings: [phone, tablet], now: start)
+    #expect(sent.get() == [phone.id, "tablet"])
+    #expect(state.ledger.map(\.messageID) == ["mail-split"])
+    #expect(state.ledger.last?.outcome == .sent)
+
+    _ = try await processor.poll(state: &state, pairings: [phone, tablet], now: start.addingTimeInterval(120))
+    #expect(sent.get().count == 2)
+  }
+
   @Test("A non-403 refusal logs and records the mail as undeliverable")
   func refusedMailIsUndeliverable() async throws {
     var state = OfferWatchState(now: start)

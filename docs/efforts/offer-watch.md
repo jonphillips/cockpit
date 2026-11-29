@@ -15,42 +15,6 @@ relies on the same on-device judgment. Everything runs on any Mac, so nothing ha
 **Never, in any slice (ADR-0003 D7):** automated booking, fetching a booking platform's pages, or working
 around a block.
 
-## S-w1b — Refused deliveries are visible
-
-**Evidence.** On the first live setup (2026-11-28), the watcher connected to `api.sandbox.push.apple.com` on every
-poll and never recorded a heartbeat, so Apple refused every push. Nothing said why. The CloudKit Console then
-delivered a sandbox push to the same iPhone token and topic, and the key is Team Scoped for Sandbox & Production
-under team 7MQEE539G9. So the refusal is in the watcher's own request, most likely its provider token. `test` has to
-print Apple's reason, so the cause can be fixed. `sendHeartbeat` and the status
-reports drop the result with `try?`, and a refused mail alert is recorded `undeliverable` and logged as "no active
-pairing".
-
-**Log every refusal.** Any send that throws, or whose result isn't accepted, writes one stderr line with the kind
-(mail, heartbeat, status), the pairing name and environment, the HTTP status, Apple's `reason`, and the `apns-id`
-response header. Never log the device token, the JWT, the key, or the payload. This covers mail alerts, the heartbeat,
-status reports, and the dead-token report. Replace the "no active pairing" line with the refusals it stands for.
-
-**Don't lose an alert to a configuration error.** A `403` means Apple refused Offer Watch's credentials, not this
-message. Leave the message unrecorded so the next poll tries it again, under the existing lookback and stale rules,
-and log the refusal once per poll. Every other refusal keeps today's handling. A `410` or `BadDeviceToken` still
-removes the pairing.
-
-**`offerwatch test <pair-name>`.** Sends one passive status alert ("Offer Watch test") to that pairing through the
-same sender, prints the HTTP status and `reason`, and exits non-zero on a refusal. It doesn't touch state or the
-ledger, and doesn't print the token. Add it to the usage line, and to SETUP.md after the pairing step.
-
-**Tests** (injected sender): a refused heartbeat, status report, and mail alert each log status and reason, and no
-line contains the token; a `403` leaves the message unrecorded and the next poll sends it; a `400` is still recorded
-`undeliverable`; `410` still removes the pairing; `test` reports an accepted and a refused send, and leaves state
-unchanged.
-
-**SETUP.md, from the live run.** In step 5: the match is exact, so check each address against real mail first. A
-Toast sender's `no-reply+<tag>@toast-restaurants.com` tag is stable, but one tag can cover a whole restaurant group.
-`#` starts a comment. And replace "unverified until the live run": on 2026-11-28 macOS held the LaunchAgent's first
-read of the folder until Jon allowed an iCloud Drive access prompt, then it read normally.
-
-**Done when.** Tests and lint are green. Jon runs `offerwatch test` against each pairing: that's owed in the PR.
-
 ## S-w2 — Model filter, silent
 
 Add the second route, off by default. `offerwatch.json` has `"filterAlerts": false`, and nothing in this slice can

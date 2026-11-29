@@ -151,6 +151,7 @@ private enum OfferWatchDeliveryOperations {
     log: @Sendable (String) -> Void
   ) async throws -> MailResult {
     var accepted = false
+    var credentialsRefused = false
     for pairing in pairings where !deadPairingIDs.contains(pairing.id) {
       let result: APNsDelivery
       do {
@@ -160,11 +161,12 @@ private enum OfferWatchDeliveryOperations {
         throw error
       }
       APNsRefusalLogger.log(kind: "mail", pairing: pairing, delivery: result, log: log)
-      if result.statusCode == 403 { return MailResult(accepted: accepted, credentialsRefused: true) }
-      if result.isDeadToken { deadPairingIDs.insert(pairing.id) }
+      if result.statusCode == 403 { credentialsRefused = true }
+      else if result.isDeadToken { deadPairingIDs.insert(pairing.id) }
       else if result.accepted { accepted = true }
     }
-    return MailResult(accepted: accepted, credentialsRefused: false)
+    // A message any device accepted is delivered. Retrying it would repeat it on that device.
+    return MailResult(accepted: accepted, credentialsRefused: credentialsRefused && !accepted)
   }
 
   static func reportDeadTokens(
