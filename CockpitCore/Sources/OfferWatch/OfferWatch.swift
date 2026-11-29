@@ -31,6 +31,9 @@ struct OfferWatch {
       try store.savePairings(pairings)
     case "pairs":
       for pair in try store.loadPairings() { print("\(pair.name) (\(pair.environment.rawValue))") }
+    case "test":
+      guard args.count == 2 else { throw Usage.error }
+      try await test(pairName: args[1], store: store)
     case "run":
       await runLoop(store: store)
     default: throw Usage.error
@@ -38,6 +41,22 @@ struct OfferWatch {
   }
 
   private static let scope = "https://www.googleapis.com/auth/gmail.readonly"
+
+  private static func test(pairName: String, store: OfferWatchStore) async throws {
+    let pairings = try store.loadPairings()
+    let environment = ProcessInfo.processInfo.environment
+    let keyData = OfferWatchKeychain.load(account: "apns-p8")
+    guard let pem = keyData.flatMap({ String(data: $0, encoding: .utf8) }),
+      let keyID = environment["OFFERWATCH_APNS_KEY_ID"], !keyID.isEmpty,
+      let teamID = environment["OFFERWATCH_TEAM_ID"], !teamID.isEmpty
+    else { throw OfferWatchConfigurationError.missingAPNsIdentity }
+    let jwtProvider = APNsJWTProvider(keyID: keyID, teamID: teamID, pem: pem)
+    let delivery = try await OfferWatchTestCommand.send(pairName: pairName, pairings: pairings) { alert, pairing, passive in
+      try await APNsAlertSender().send(alert: alert, pairing: pairing, jwt: jwtProvider.token(), passive: passive)
+    }
+    print("APNs HTTP status: \(delivery.statusCode); reason: \(delivery.reason ?? "none")")
+    guard delivery.accepted else { throw APNsRefused(statusCode: delivery.statusCode, reason: delivery.reason) }
+  }
 
   private static func runLoop(store: OfferWatchStore) async {
     let environment = ProcessInfo.processInfo.environment
@@ -80,6 +99,17 @@ struct OfferWatch {
 enum Usage: LocalizedError {
   case error
   var errorDescription: String? {
-    "usage: offerwatch auth --client <secret.json> | apns-key <path> | pair <name> <token> <production|sandbox> | pairs | run"
+    "usage: offerwatch auth --client <secret.json> | apns-key <path> | pair <name> <token> <production|sandbox> | pairs | test <pair-name> | run"
   }
+}
+
+private enum OfferWatchConfigurationError: LocalizedError {
+  case missingAPNsIdentity
+  var errorDescription: String? { "Offer Watch APNs key or identity is missing." }
+}
+
+private struct APNsRefused: LocalizedError {
+  let statusCode: Int
+  let reason: String?
+  var errorDescription: String? { "APNs refused the test notification (HTTP \(statusCode), \(reason ?? "no reason"))." }
 }

@@ -14,10 +14,13 @@ stored in the login keychain.
 3. Run `offerwatch apns-key <key.p8>`. Put the APNs Key ID and Apple Team ID in the LaunchAgent's
    environment values.
 4. Run `offerwatch pair <device-name> <device-token> <production|sandbox>` for each Cockpit device.
-   `offerwatch pairs` lists pair names and environments only.
+   Run `offerwatch test <device-name>` for each pairing to send a passive test alert and confirm APNs
+   accepts it. `offerwatch pairs` lists pair names and environments only.
 5. Create `~/Library/Mobile Documents/com~apple~CloudDocs/Offer Watch/watched.txt`, one sender address
-   per line. Access to that folder from a LaunchAgent and whether macOS requires a privacy grant
-   are unverified until the live run. Resolve any macOS access prompt based on the observed request.
+   per line. The match is exact, so check each address against real mail first. A Toast sender's
+   `no-reply+<tag>@toast-restaurants.com` tag is stable, but one tag can cover a whole restaurant
+   group. Lines beginning with `#` are comments. Resolve any macOS access prompt based on the
+   observed request.
    The watcher mirrors readable contents to
    `~/Library/Application Support/OfferWatch/watched.txt`; if iCloud Drive cannot be read, it uses
    the last-good local copy and sends a status report. Full Disk Access has not been tested.

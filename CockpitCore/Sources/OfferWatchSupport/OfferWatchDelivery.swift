@@ -35,10 +35,19 @@ public struct APNsAlertSender: Sendable {
     request.setValue("com.jonphillips.cockpit", forHTTPHeaderField: "apns-topic")
     if let collapseID = alert.collapseID { request.setValue(collapseID, forHTTPHeaderField: "apns-collapse-id") }
     request.httpBody = try Self.payload(alert: alert, passive: passive)
-    let (data, response) = try await URLSession.shared.data(for: request)
+    let data: Data
+    let response: URLResponse
+    do {
+      (data, response) = try await URLSession.shared.data(for: request)
+    } catch {
+      throw APNsError.requestFailed
+    }
     guard let response = response as? HTTPURLResponse else { throw APNsError.noResponse }
     let reason = (try? JSONSerialization.jsonObject(with: data) as? [String: String])?["reason"]
-    return APNsDelivery(statusCode: response.statusCode, reason: reason)
+    return APNsDelivery(
+      statusCode: response.statusCode,
+      reason: reason,
+      apnsID: response.value(forHTTPHeaderField: "apns-id"))
   }
 
   public static func payload(alert: OfferWatchAlert, passive: Bool) throws -> Data {
@@ -71,9 +80,62 @@ public struct OfferWatchAlert: Sendable, Equatable {
 public struct APNsDelivery: Sendable, Equatable {
   public let statusCode: Int
   public let reason: String?
+  public let apnsID: String?
   public var accepted: Bool { (200..<300).contains(statusCode) }
   public var isDeadToken: Bool { statusCode == 410 || reason == "BadDeviceToken" }
-  public init(statusCode: Int, reason: String? = nil) { self.statusCode = statusCode; self.reason = reason }
+  public init(statusCode: Int, reason: String? = nil, apnsID: String? = nil) {
+    self.statusCode = statusCode
+    self.reason = reason
+    self.apnsID = apnsID
+  }
+}
+
+public enum APNsRefusalLogger {
+  public static func log(
+    kind: String,
+    pairing: OfferWatchPairing,
+    delivery: APNsDelivery?,
+    log: @Sendable (String) -> Void
+  ) {
+    guard delivery?.accepted != true else { return }
+    log([
+      "Offer Watch APNs refusal",
+      "kind=\(safe(kind))",
+      "pairing=\(safe(pairing.name))",
+      "environment=\(pairing.environment.rawValue)",
+      "status=\(delivery.map { String($0.statusCode) } ?? "none")",
+      "reason=\(delivery?.reason.map(safe) ?? "none")",
+      "apns-id=\(delivery?.apnsID.map(safe) ?? "none")",
+    ].joined(separator: " "))
+  }
+
+  private static func safe(_ value: String) -> String {
+    value.replacingOccurrences(of: "[\\r\\n\\t ]+", with: "_", options: .regularExpression)
+  }
+}
+
+public enum OfferWatchTestCommand {
+  public static func send(
+    pairName: String,
+    pairings: [OfferWatchPairing],
+    sender: @Sendable (OfferWatchAlert, OfferWatchPairing, Bool) async throws -> APNsDelivery
+  ) async throws -> APNsDelivery {
+    guard let pairing = pairings.first(where: { $0.name == pairName }) else {
+      throw OfferWatchTestError.pairingNotFound(pairName)
+    }
+    let alert = OfferWatchPayload.status(title: "Offer Watch test", body: "Offer Watch test", collapseID: "offer-watch-test")
+    return try await sender(alert, pairing, true)
+  }
+}
+
+public enum OfferWatchTestError: LocalizedError {
+  case pairingNotFound(String)
+
+  public var errorDescription: String? {
+    switch self {
+    case let .pairingNotFound(name): "No Offer Watch pairing named \(name)."
+    }
+  }
 }
 
 public actor APNsJWTProvider {
@@ -102,4 +164,13 @@ private extension Data {
   var base64URL: String { base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "") }
 }
 
-private enum APNsError: Error { case noResponse }
+private enum APNsError: LocalizedError {
+  case noResponse, requestFailed
+
+  var errorDescription: String? {
+    switch self {
+    case .noResponse: "APNs returned no HTTP response."
+    case .requestFailed: "APNs request failed."
+    }
+  }
+}
