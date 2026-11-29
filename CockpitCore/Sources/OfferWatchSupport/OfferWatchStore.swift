@@ -1,5 +1,10 @@
 import Foundation
 
+public struct OfferWatchConfiguration: Codable, Equatable, Sendable {
+  public var filterAlerts: Bool
+  public init(filterAlerts: Bool = false) { self.filterAlerts = filterAlerts }
+}
+
 public enum WatchedListSource: Sendable, Equatable {
   case iCloudDrive
   case local
@@ -107,6 +112,24 @@ public struct OfferWatchStore: @unchecked Sendable {
   public func removePairings(ids: Set<String>) throws {
     let current = try loadPairings()
     try savePairings(current.filter { !ids.contains($0.id) })
+  }
+
+  public func configuration() throws -> OfferWatchConfiguration {
+    let url = directory.appending(path: "offerwatch.json")
+    guard fileManager.fileExists(atPath: url.path) else {
+      let configuration = OfferWatchConfiguration()
+      try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+      try JSONEncoder().encode(configuration).write(to: url, options: .atomic)
+      return configuration
+    }
+    return try JSONDecoder().decode(OfferWatchConfiguration.self, from: Data(contentsOf: url))
+  }
+
+  public func mutedAddresses() throws -> Set<String> {
+    let url = directory.appending(path: "muted.txt")
+    guard fileManager.fileExists(atPath: url.path) else { return [] }
+    let text = try String(contentsOf: url, encoding: .utf8)
+    return Set(Self.parseAddresses(text))
   }
 }
 

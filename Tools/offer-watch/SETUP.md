@@ -1,4 +1,4 @@
-# Offer Watch setup (S-w1)
+# Offer Watch setup (S-w1, S-w2)
 
 Offer Watch is a read-only process running in Jon's login session. It has no listener. Build the
 `OfferWatch` executable in Release with
@@ -27,7 +27,12 @@ stored in the login keychain.
    The watcher mirrors readable contents to
    `~/Library/Application Support/OfferWatch/watched.txt`; if iCloud Drive cannot be read, it uses
    the last-good local copy and sends a status report. Full Disk Access has not been tested.
-6. Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.jonphillips.offerwatch.plist`.
+6. S-w2 also reads Primary and Promotions mail through Gmail's history cursor. Its local
+   `~/Library/Application Support/OfferWatch/offerwatch.json` is created with
+   `{"filterAlerts":false}`. Keep that value through the silent trial. The local `muted.txt` accepts
+   one sender address per line and prevents that sender's bulk mail from reaching the model.
+   `offerwatch report [--days N]` writes `report.md` in the same folder with trial rows and counts.
+7. Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.jonphillips.offerwatch.plist`.
    Inspect `~/Library/Logs/OfferWatch.error.log`; stop it with `launchctl bootout gui/$(id -u)/com.jonphillips.offerwatch`.
    After fixing a terminal error, restart it with `launchctl kickstart gui/$(id -u)/com.jonphillips.offerwatch`.
 
@@ -35,7 +40,9 @@ Choose one restart posture: keep FileVault on and unlock the Mac manually after 
 FileVault off and enable automatic login. Rebuilding the executable changes its ad-hoc signature;
 macOS may ask to allow the new binary to access its login-keychain items again; choose Always Allow
 for the Offer Watch keychain items if prompted. After a restart, the
-LaunchAgent starts when Jon logs in. The watcher searches watched addresses every two minutes, validates the exact
-From address and DKIM/SPF authentication result, then sends the subject as a short time-sensitive
-alert. It stores message IDs and outcomes locally for 90 days. A send immediately before a crash can
-repeat after restart. No mail body is sent in the push payload.
+LaunchAgent starts when Jon logs in. The watcher searches watched addresses and checks the silent
+filter every two minutes. Watched mail requires an exact From address and aligned DKIM/SPF
+authentication, then sends the subject as a short time-sensitive alert. The filter requires bulk
+headers and a scarcity marker before on-device judgment. Its would-alert rows stay silent until
+`filterAlerts` is deliberately enabled after the trial. It stores message IDs and outcomes locally
+for 90 days. No mail body is sent in the push payload.
