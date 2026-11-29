@@ -10,6 +10,8 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 ## Live
 
-- [offer-watch.md](offer-watch.md) — **Ready** · A read-only client on Jon's Mac alerts his iPad and iPhone about
+- [offer-watch-signing.md](offer-watch-signing.md) — **Ready** · One install script builds, signs, and restarts Offer
+  Watch with Jon's Apple Development identity, so a rebuild no longer stalls the watcher on a keychain prompt.
+- [offer-watch.md](offer-watch.md) — **Blocked** (the S-w2 filter trial) · A read-only client on Jon's Mac alerts his iPad and iPhone about
   mail from senders he lists, then adds an on-device filter for other offers and polling of restaurants' own sites,
   each proven silently first.
