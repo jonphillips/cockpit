@@ -19,7 +19,10 @@ around a block.
 ## S-w1b — Refused deliveries are visible
 
 **Evidence.** On the first live setup (2026-11-28), the watcher connected to `api.sandbox.push.apple.com` on every
-poll and never recorded a heartbeat, so Apple refused every push. Nothing said why. `sendHeartbeat` and the status
+poll and never recorded a heartbeat, so Apple refused every push. Nothing said why. The CloudKit Console then
+delivered a sandbox push to the same iPhone token and topic, and the key is Team Scoped for Sandbox & Production
+under team 7MQEE539G9. So the refusal is in the watcher's own request, most likely its provider token. `test` has to
+print Apple's reason, so the cause can be fixed. `sendHeartbeat` and the status
 reports drop the result with `try?`, and a refused mail alert is recorded `undeliverable` and logged as "no active
 pairing".
 
