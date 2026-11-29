@@ -3,7 +3,7 @@
 Status: Ready
 Summary: One install script builds, signs, and restarts Offer Watch with Jon's Apple Development identity, so a rebuild no longer stalls the watcher on a keychain prompt.
 
-Implements: [ADR-0003](../ADR-0003-OFFER-WATCH-CLIENT.md) D1's Mac-client boundary, unchanged. No change to the watcher's
+Implements: [ADR-0003](../../ADR-0003-OFFER-WATCH-CLIENT.md) D1's Mac-client boundary, unchanged. No change to the watcher's
 behavior, Cockpit's schema, or CloudKit. If the slice seems to need one, stop and raise a `question-for-architect`.
 
 **Evidence (2026-11-28 live setup).** `swift build` signs `OfferWatch` ad hoc, so every rebuild has a new code identity.

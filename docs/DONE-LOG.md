@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-11-29 — Offer Watch stable signing (`effort/offer-watch-signing-s-s1`)
+
+- **Result:** Added a Release installer that stages, signs, verifies, and atomically installs Offer Watch with the stable Apple Development identity, then restarts or prints the LaunchAgent load step.
+- **Verification:** Ran against 7865d41 (pushed to origin/effort/offer-watch-signing-s-s1). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache; swift test --package-path CockpitCore. Failed: none. bash -n Tools/offer-watch/install; dry-run printed all five phases without running commands.
+- **Owed:** offer-watch-signing S-s1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-11-28 — S-w2: model filter (`effort/offer-watch-s-w2`)
 
 - **Result:** Added silent Gmail history filtering for bulk offer mail with on-device structured judgments, evidence checks, local trial reporting, and an off-by-default alert switch.
