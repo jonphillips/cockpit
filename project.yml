@@ -65,6 +65,13 @@ targets:
         GIDClientID: 305782585157-80plee5p6augqkg5l5ps60bft7fe8r29.apps.googleusercontent.com
         OfferWatchAPNSEnvironment: $(OFFER_WATCH_APNS_ENVIRONMENT)
         UILaunchScreen: {}
+        UISupportedInterfaceOrientations~iphone:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         UIBackgroundModes: [remote-notification, fetch]
         BGTaskSchedulerPermittedIdentifiers:
           - com.jonphillips.cockpit.morning-prep
@@ -99,7 +106,7 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         PRODUCT_BUNDLE_IDENTIFIER: com.jonphillips.cockpit
         CODE_SIGN_ENTITLEMENTS: CockpitApp/Cockpit.entitlements
-        TARGETED_DEVICE_FAMILY: "2"
+        TARGETED_DEVICE_FAMILY: "1,2"
       configs:
         Debug:
           OFFER_WATCH_APNS_ENVIRONMENT: sandbox

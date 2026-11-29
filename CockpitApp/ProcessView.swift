@@ -7,9 +7,10 @@ struct ProcessView: View {
   @Bindable var tailModel: EditionModel
   let isActive: Bool
   let didChangeQueue: @MainActor () async -> Void
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
   var body: some View {
-    NavigationSplitView {
+    NavigationSplitView(preferredCompactColumn: compactColumnBinding) {
       ProcessQueueSidebar(model: model, didChangeQueue: didChangeQueue)
     } detail: {
       ProcessQueueDetail(
@@ -22,7 +23,9 @@ struct ProcessView: View {
     .navigationSplitViewStyle(.balanced)
     .task {
       await model.reload()
-      if model.selectedContentPieceID == nil {
+      if model.selectedContentPieceID == nil,
+        TodayReadingQueueModel.shouldSelectInitialPiece(isCompactWidth: horizontalSizeClass == .compact)
+      {
         model.selectedContentPieceID = model.rows.first?.id
       }
     }
@@ -44,6 +47,13 @@ struct ProcessView: View {
         .background(.regularMaterial)
       }
     }
+  }
+
+  private var compactColumnBinding: Binding<NavigationSplitViewColumn> {
+    Binding(
+      get: { model.preferredCompactColumn.navigationSplitViewColumn },
+      set: { model.preferredCompactColumn = CompactNavigationColumn($0) }
+    )
   }
 }
 

@@ -146,6 +146,9 @@ public struct ListedFeedsRequest: FetchKeyRequest {
 @Observable
 @MainActor
 public final class ListedFeedsModel {
+  /// Feeds' detail is the story list; showing its filter sidebar alone would leave the screen empty.
+  public var preferredCompactColumn: CompactNavigationColumn = .detail
+
   @ObservationIgnored @Fetch public var content = ListedFeedsRequest.Value()
   @ObservationIgnored private var lastDismissedIDs: Set<ContentPiece.ID> = []
   @ObservationIgnored private let database: any DatabaseWriter

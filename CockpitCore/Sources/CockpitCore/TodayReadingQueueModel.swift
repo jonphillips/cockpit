@@ -8,6 +8,9 @@ import SQLiteData
 @MainActor
 @Observable
 public final class TodayReadingQueueModel {
+  /// Process opens on the queue so the user can choose a piece before entering the Reader.
+  public var preferredCompactColumn: CompactNavigationColumn = .sidebar
+
   public struct Section: Equatable, Identifiable, Sendable {
     public let role: ContentRole
     public let rows: [TodayReadingQueueRequest.Row]
@@ -66,6 +69,17 @@ public final class TodayReadingQueueModel {
 
   public var rows: [TodayReadingQueueRequest.Row] {
     content.rows.filter { !dispositionQueue.hiddenContentPieceIDs.contains($0.id) }
+  }
+
+  public static func shouldSelectInitialPiece(isCompactWidth: Bool) -> Bool {
+    !isCompactWidth
+  }
+
+  /// Opens a piece chosen outside Process, such as a Today story. At compact width Process shows
+  /// that piece in the Reader rather than the queue it was picked from.
+  public func open(_ contentPieceID: ContentPiece.ID) {
+    selectedContentPieceID = contentPieceID
+    preferredCompactColumn = .detail
   }
 
   public var selectedRole: ContentRole? {

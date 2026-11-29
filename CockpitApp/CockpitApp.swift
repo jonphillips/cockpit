@@ -143,7 +143,7 @@ private struct CockpitRootView: View {
     .task {
       shellModel.connectProcessSelection { contentPieceID in
         if let contentPieceID {
-          readingQueueModel.selectedContentPieceID = contentPieceID
+          readingQueueModel.open(contentPieceID)
         }
       }
       await readingQueueModel.reload()

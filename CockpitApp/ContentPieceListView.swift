@@ -9,7 +9,7 @@ struct ContentPieceListView: View {
   private var title: String { destination.rawValue }
 
   var body: some View {
-    NavigationSplitView {
+    NavigationSplitView(preferredCompactColumn: compactColumnBinding) {
       List(selection: $selectedContentPieceID) {
         ForEach(model.rows) { row in
           ContentPieceRowView(row: row)
@@ -40,6 +40,13 @@ struct ContentPieceListView: View {
       }
     }
     .task { await loadDestination() }
+  }
+
+  private var compactColumnBinding: Binding<NavigationSplitViewColumn> {
+    Binding(
+      get: { model.preferredCompactColumn.navigationSplitViewColumn },
+      set: { model.preferredCompactColumn = CompactNavigationColumn($0) }
+    )
   }
 
   private func loadDestination() async {

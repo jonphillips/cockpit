@@ -10,8 +10,6 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 ## Live
 
-- [iphone.md](iphone.md) — **Ready** · Cockpit installs on the iPhone with the iPad's screens at compact width, so
-  Offer Watch can pair the phone; only what's broken on a phone gets fixed.
 - [offer-watch.md](offer-watch.md) — **Ready** · A read-only client on Jon's Mac alerts his iPad and iPhone about
   mail from senders he lists, then adds an on-device filter for other offers and polling of restaurants' own sites,
   each proven silently first.
