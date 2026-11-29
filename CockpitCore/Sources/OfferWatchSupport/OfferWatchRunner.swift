@@ -179,7 +179,12 @@ public struct OfferWatchRunner: Sendable {
       title: kind.title, body: kind.message, collapseID: "offer-watch-status-\(kind.rawValue)")
     if let pairings = try? await dependencies.loadPairings() {
       for pairing in pairings {
-        _ = try? await dependencies.send(alert, pairing, true)
+        do {
+          let delivery = try await dependencies.send(alert, pairing, true)
+          APNsRefusalLogger.log(kind: "status", pairing: pairing, delivery: delivery, log: dependencies.log)
+        } catch {
+          APNsRefusalLogger.log(kind: "status", pairing: pairing, delivery: nil, log: dependencies.log)
+        }
       }
     }
     state.lastStatusAt[kind.rawValue] = now

@@ -133,6 +133,158 @@ struct OfferWatchTests {
     #expect(reads.get() == 1)
   }
 
+  @Test("A 403 is logged without its token and leaves the message eligible for the next poll")
+  func refusedCredentialsRetry() async throws {
+    var state = OfferWatchState(now: start)
+    state.senders["offers@example.com"] = start
+    let mail = WatchedMail(
+      id: "mail-403", from: "offers@example.com", subject: "Offer",
+      authenticationResults: "mx.google.com; dkim=pass header.d=example.com", internalDate: start)
+    let additionalMail = WatchedMail(
+      id: "mail-403-second", from: "offers@example.com", subject: "Second offer",
+      authenticationResults: "mx.google.com; dkim=pass header.d=example.com", internalDate: start)
+    let lines = LockedBox<[String]>([])
+    let sendCount = LockedBox(0)
+    let processor = OfferWatchProcessor(
+      listIDs: { _, _ in ["mail-403", "mail-403-second"] },
+      fetchMessage: { $0 == mail.id ? mail : additionalMail },
+      send: { _, _, _ in
+        sendCount.update { $0 += 1 }
+        return APNsDelivery(statusCode: 403, reason: "InvalidProviderToken", apnsID: "request-1")
+      },
+      log: { line in lines.update { $0.append(line) } })
+    _ = try await processor.poll(state: &state, pairings: [phone], now: start)
+    #expect(state.ledger.isEmpty)
+    #expect(lines.get().count == 1)
+    #expect(sendCount.get() == 1)
+    #expect(lines.get()[0].contains("kind=mail pairing=Phone environment=sandbox status=403"))
+    #expect(lines.get()[0].contains("reason=InvalidProviderToken apns-id=request-1"))
+    #expect(!lines.get()[0].contains(phone.token))
+
+    let retry = OfferWatchProcessor(
+      listIDs: { _, _ in ["mail-403", "mail-403-second"] },
+      fetchMessage: { $0 == mail.id ? mail : additionalMail },
+      send: { _, _, _ in APNsDelivery(statusCode: 200) })
+    _ = try await retry.poll(state: &state, pairings: [phone], now: start.addingTimeInterval(120))
+    #expect(state.ledger.map(\.messageID) == ["mail-403", "mail-403-second"])
+    #expect(state.ledger.last?.outcome == .sent)
+  }
+
+  @Test("A 403 on one device doesn't hold back mail another device accepted")
+  func partialCredentialRefusalIsDelivered() async throws {
+    var state = OfferWatchState(now: start)
+    state.senders["offers@example.com"] = start
+    let mail = WatchedMail(
+      id: "mail-split", from: "offers@example.com", subject: "Offer",
+      authenticationResults: "mx.google.com; dkim=pass header.d=example.com", internalDate: start)
+    let tablet = OfferWatchPairing(id: "tablet", name: "Tablet", token: "tablet-token", environment: .production)
+    let sent = LockedBox<[String]>([])
+    let processor = OfferWatchProcessor(
+      listIDs: { _, _ in ["mail-split"] }, fetchMessage: { _ in mail },
+      send: { _, pairing, _ in
+        sent.update { $0.append(pairing.id) }
+        return APNsDelivery(statusCode: pairing.id == "tablet" ? 200 : 403, reason: "BadEnvironmentKeyInToken")
+      })
+    _ = try await processor.poll(state: &state, pairings: [phone, tablet], now: start)
+    #expect(sent.get() == [phone.id, "tablet"])
+    #expect(state.ledger.map(\.messageID) == ["mail-split"])
+    #expect(state.ledger.last?.outcome == .sent)
+
+    _ = try await processor.poll(state: &state, pairings: [phone, tablet], now: start.addingTimeInterval(120))
+    #expect(sent.get().count == 2)
+  }
+
+  @Test("A non-403 refusal logs and records the mail as undeliverable")
+  func refusedMailIsUndeliverable() async throws {
+    var state = OfferWatchState(now: start)
+    state.senders["offers@example.com"] = start
+    let mail = WatchedMail(
+      id: "mail-400", from: "offers@example.com", subject: "Offer",
+      authenticationResults: "mx.google.com; dkim=pass header.d=example.com", internalDate: start)
+    let lines = LockedBox<[String]>([])
+    let processor = OfferWatchProcessor(
+      listIDs: { _, _ in ["mail-400"] }, fetchMessage: { _ in mail },
+      send: { _, _, _ in APNsDelivery(statusCode: 400, reason: "BadPayload", apnsID: "request-2") },
+      log: { line in lines.update { $0.append(line) } })
+    _ = try await processor.poll(state: &state, pairings: [phone], now: start)
+    #expect(state.ledger.last?.outcome == .undeliverable)
+    #expect(lines.get().count == 1)
+    #expect(lines.get()[0].contains("status=400 reason=BadPayload apns-id=request-2"))
+    #expect(!lines.get()[0].contains(phone.token))
+  }
+
+  @Test("A thrown mail send is logged without exposing transport details and remains retryable")
+  func thrownMailSendIsRetryable() async throws {
+    var state = OfferWatchState(now: start)
+    state.senders["offers@example.com"] = start
+    let mail = WatchedMail(
+      id: "mail-transport", from: "offers@example.com", subject: "Offer",
+      authenticationResults: "mx.google.com; dkim=pass header.d=example.com", internalDate: start)
+    let lines = LockedBox<[String]>([])
+    let processor = OfferWatchProcessor(
+      listIDs: { _, _ in ["mail-transport"] }, fetchMessage: { _ in mail },
+      send: { _, _, _ in throw URLError(.cannotConnectToHost) },
+      log: { line in lines.update { $0.append(line) } })
+    do {
+      _ = try await processor.poll(state: &state, pairings: [phone], now: start)
+      Issue.record("Expected the transport failure to trigger a retry")
+    } catch {}
+    #expect(state.ledger.isEmpty)
+    #expect(lines.get().count == 1)
+    #expect(lines.get()[0].contains("kind=mail pairing=Phone environment=sandbox status=none reason=none apns-id=none"))
+    #expect(!lines.get()[0].contains(phone.token))
+    #expect(!lines.get()[0].contains("cannotConnectToHost"))
+  }
+
+  @Test("Heartbeat and status refusals log their kind, pairing, environment, and response")
+  func statusRefusalLogging() async {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    let lines = LockedBox<[String]>([])
+    let delivery = APNsDelivery(statusCode: 400, reason: "BadPayload", apnsID: "request-3")
+    let processor = OfferWatchProcessor(
+      listIDs: { _, _ in [] }, fetchMessage: { _ in throw CancellationError() },
+      send: { _, _, _ in delivery }, log: { line in lines.update { $0.append(line) } })
+    var heartbeatState = OfferWatchState(now: start)
+    let day = calendar.startOfDay(for: start).addingTimeInterval(8 * 60 * 60)
+    await processor.sendHeartbeat(state: &heartbeatState, pairings: [phone], now: day, calendar: calendar)
+    #expect(lines.get().first?.contains("kind=heartbeat pairing=Phone environment=sandbox status=400") == true)
+
+    let state = LockedBox(OfferWatchState(now: start))
+    let dependencies = OfferWatchRuntimeDependencies(
+      accessToken: { throw CancellationError() }, accountID: { _ in "account" },
+      watchedAddresses: { WatchedAddressList(addresses: [], source: .local) },
+      listIDs: { _, _, _ in [] }, fetchMessage: { _, _ in throw CancellationError() },
+      send: { _, _, _ in delivery }, loadState: { state.get() }, saveState: { state.set($0) },
+      loadPairings: { [phone] }, removePairings: { _ in }, now: { start },
+      sleep: { _ in throw CancellationError() }, log: { line in lines.update { $0.append(line) } })
+    await OfferWatchRunner(
+      configuration: .init(hasClientPath: false, hasAPNsKey: true, hasAPNsIdentity: true),
+      dependencies: dependencies).run()
+    #expect(lines.get().contains { $0.contains("kind=status pairing=Phone environment=sandbox status=400") })
+    #expect(lines.get().allSatisfy { $0.contains("reason=BadPayload apns-id=request-3") })
+    #expect(lines.get().allSatisfy { !$0.contains(phone.token) })
+  }
+
+  @Test("The test command uses a passive status alert and returns accepted or refused responses")
+  func testCommandSend() async throws {
+    let accepted = try await OfferWatchTestCommand.send(pairName: "Phone", pairings: [phone]) { alert, pairing, passive in
+      #expect(alert.title == "Offer Watch test")
+      #expect(alert.body == "Offer Watch test")
+      #expect(alert.sourceID == nil)
+      #expect(pairing == phone)
+      #expect(passive)
+      return APNsDelivery(statusCode: 200, apnsID: "accepted-id")
+    }
+    #expect(accepted.accepted)
+
+    let refused = try await OfferWatchTestCommand.send(pairName: "Phone", pairings: [phone]) { _, _, _ in
+      APNsDelivery(statusCode: 403, reason: "InvalidProviderToken", apnsID: "refused-id")
+    }
+    #expect(!refused.accepted)
+    #expect(refused.reason == "InvalidProviderToken")
+  }
+
   @Test("Heartbeat starts after 08:00, counts the prior 24 hours and sends once per day")
   func heartbeat() async {
     var calendar = Calendar(identifier: .gregorian)

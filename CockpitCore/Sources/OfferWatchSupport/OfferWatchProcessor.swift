@@ -51,6 +51,7 @@ public struct OfferWatchProcessor: Sendable {
     }.count
     var knownIDs = Set(state.ledger.map(\.messageID))
     var deadPairingIDs = Set<String>()
+    var credentialsRefusedThisPoll = false
 
     for (address, firstSeenAt) in state.senders.sorted(by: { $0.key < $1.key }) {
       let recentWindowStart = now.addingTimeInterval(-Self.lookbackWindow)
@@ -75,32 +76,28 @@ public struct OfferWatchProcessor: Sendable {
 
         let passive = sendsToday >= OfferWatchState.dailyInterruptingCap
         let alert = OfferWatchPayload.alert(from: message.from, subject: message.subject, messageID: message.id)
-        var didSend = false
-        for pairing in pairings where !deadPairingIDs.contains(pairing.id) {
-          let result = try await send(alert, pairing, passive)
-          if result.isDeadToken { deadPairingIDs.insert(pairing.id) }
-          else if result.accepted { didSend = true }
+        if credentialsRefusedThisPoll { continue }
+        // APNs credentials are shared by the watcher. Keep this message eligible for the next
+        // poll instead of recording Apple's configuration refusal as a message-level outcome.
+        let delivery = try await OfferWatchDeliveryOperations.sendMail(
+          alert: alert, pairings: pairings, excluding: &deadPairingIDs,
+          passive: passive, send: send, log: log)
+        if delivery.credentialsRefused {
+          credentialsRefusedThisPoll = true
+          continue
         }
-        let outcome: OfferWatchLedgerEntry.Outcome = if didSend {
+        let outcome: OfferWatchLedgerEntry.Outcome = if delivery.accepted {
           passive ? .passive : .sent
         } else {
           .undeliverable
         }
         state.ledger.append(.init(messageID: message.id, recordedAt: now, outcome: outcome))
-        if didSend { sendsToday += 1 }
-        else { log("Offer Watch could not deliver message \(message.id): no active pairing.") }
+        if delivery.accepted { sendsToday += 1 }
       }
     }
 
-    if !deadPairingIDs.isEmpty {
-      let deadNames = pairings.filter { deadPairingIDs.contains($0.id) }.map(\.name)
-      let remaining = pairings.filter { !deadPairingIDs.contains($0.id) }
-      let report = OfferWatchAlert(
-        title: "Offer Watch", body: "A paired device token was rejected. Pair that device again.",
-        collapseID: "offer-watch-status")
-      for pairing in remaining { _ = try? await send(report, pairing, true) }
-      if remaining.isEmpty { log("Offer Watch removed dead pairing(s): \(deadNames.formatted()).") }
-    }
+    await OfferWatchDeliveryOperations.reportDeadTokens(
+      deadPairingIDs, pairings: pairings, send: send, log: log)
     return deadPairingIDs
   }
 
@@ -125,12 +122,75 @@ public struct OfferWatchProcessor: Sendable {
       collapseID: "offer-watch-heartbeat")
     var delivered = false
     for pairing in pairings {
-      if let result = try? await send(alert, pairing, true), result.accepted { delivered = true }
+      do {
+        let result = try await send(alert, pairing, true)
+        APNsRefusalLogger.log(kind: "heartbeat", pairing: pairing, delivery: result, log: log)
+        if result.accepted { delivered = true }
+      } catch {
+        APNsRefusalLogger.log(kind: "heartbeat", pairing: pairing, delivery: nil, log: log)
+      }
     }
     if delivered { state.lastHeartbeatAt = now }
   }
 
   public static let lookbackWindow: TimeInterval = 7 * 24 * 60 * 60
+}
+
+private enum OfferWatchDeliveryOperations {
+  struct MailResult {
+    let accepted: Bool
+    let credentialsRefused: Bool
+  }
+
+  static func sendMail(
+    alert: OfferWatchAlert,
+    pairings: [OfferWatchPairing],
+    excluding deadPairingIDs: inout Set<String>,
+    passive: Bool,
+    send: @Sendable (OfferWatchAlert, OfferWatchPairing, Bool) async throws -> APNsDelivery,
+    log: @Sendable (String) -> Void
+  ) async throws -> MailResult {
+    var accepted = false
+    var credentialsRefused = false
+    for pairing in pairings where !deadPairingIDs.contains(pairing.id) {
+      let result: APNsDelivery
+      do {
+        result = try await send(alert, pairing, passive)
+      } catch {
+        APNsRefusalLogger.log(kind: "mail", pairing: pairing, delivery: nil, log: log)
+        throw error
+      }
+      APNsRefusalLogger.log(kind: "mail", pairing: pairing, delivery: result, log: log)
+      if result.statusCode == 403 { credentialsRefused = true }
+      else if result.isDeadToken { deadPairingIDs.insert(pairing.id) }
+      else if result.accepted { accepted = true }
+    }
+    // A message any device accepted is delivered. Retrying it would repeat it on that device.
+    return MailResult(accepted: accepted, credentialsRefused: credentialsRefused && !accepted)
+  }
+
+  static func reportDeadTokens(
+    _ deadPairingIDs: Set<String>,
+    pairings: [OfferWatchPairing],
+    send: @Sendable (OfferWatchAlert, OfferWatchPairing, Bool) async throws -> APNsDelivery,
+    log: @Sendable (String) -> Void
+  ) async {
+    guard !deadPairingIDs.isEmpty else { return }
+    let deadNames = pairings.filter { deadPairingIDs.contains($0.id) }.map(\.name)
+    let remaining = pairings.filter { !deadPairingIDs.contains($0.id) }
+    let report = OfferWatchAlert(
+      title: "Offer Watch", body: "A paired device token was rejected. Pair that device again.",
+      collapseID: "offer-watch-status")
+    for pairing in remaining {
+      do {
+        let result = try await send(report, pairing, true)
+        APNsRefusalLogger.log(kind: "status", pairing: pairing, delivery: result, log: log)
+      } catch {
+        APNsRefusalLogger.log(kind: "status", pairing: pairing, delivery: nil, log: log)
+      }
+    }
+    if remaining.isEmpty { log("Offer Watch removed dead pairing(s): \(deadNames.formatted()).") }
+  }
 }
 
 public enum OfferWatchPayload {
