@@ -37,28 +37,52 @@ quote_command() {
 
 run() {
   quote_command "$@"
-  if [[ "$dry_run" != true ]]; then
-    "$@"
-  fi
+  "$@"
 }
 
+# An Apple Development certificate's common name carries a per-person ID in parentheses, not
+# the team ID; the team is the subject's OU. Match on the OU, and sign by the identity's SHA-1
+# hash so a renewed certificate with the same name can't make the choice ambiguous.
 resolve_identity() {
   if [[ -n "$identity" ]]; then
     return
   fi
-  local candidates
+  local listing hash name subject matches="" match_names="" count=0
+  local ou_pattern="(^|[/ ,])OU ?= ?${signing_team}([/,]|$)"
   quote_command security find-identity -v -p codesigning
-  candidates="$(security find-identity -v -p codesigning \
-    | awk -F '"' -v team="$signing_team" \
-      '$2 ~ /^Apple Development:/ && $2 ~ ("\\(" team "\\)$") { print $2 }')"
-  case "$(printf '%s\n' "$candidates" | awk 'NF { count += 1 } END { print count + 0 }')" in
-    1) identity="$candidates" ;;
+  listing="$(security find-identity -v -p codesigning \
+    | awk -F '"' '$2 ~ /^Apple Development:/ { split($1, f, " "); print f[2] "\t" $2 }' \
+    | sort -u)"
+  while IFS=$'\t' read -r hash name; do
+    [[ -n "$hash" ]] || continue
+    quote_command security find-certificate -a -Z -c "$name" -p
+    subject="$(security find-certificate -a -Z -c "$name" -p \
+      | awk -v want="$hash" '
+          /^SHA-1 hash:/ { take = ($3 == want); next }
+          take && /BEGIN CERTIFICATE/ { printing = 1 }
+          printing { print }
+          printing && /END CERTIFICATE/ { exit }' \
+      | /usr/bin/openssl x509 -noout -subject)" || {
+      printf 'Could not read the certificate for %s.\n' "$name" >&2
+      return 1
+    }
+    if [[ "$subject" =~ $ou_pattern ]]; then
+      matches="$hash"
+      match_names="${match_names}  ${name} (${hash})"$'\n'
+      count=$((count + 1))
+    fi
+  done <<<"$listing"
+  case "$count" in
+    1)
+      identity="$matches"
+      printf 'Signing with:\n%s' "$match_names"
+      ;;
     0)
       printf 'No valid Apple Development signing identity was found for team %s. Set OFFERWATCH_SIGNING_IDENTITY.\n' "$signing_team" >&2
       return 1
       ;;
     *)
-      printf 'More than one valid Apple Development signing identity was found for team %s. Set OFFERWATCH_SIGNING_IDENTITY.\n' "$signing_team" >&2
+      printf 'More than one valid Apple Development signing identity was found for team %s:\n%sSet OFFERWATCH_SIGNING_IDENTITY to one of them.\n' "$signing_team" "$match_names" >&2
       return 1
       ;;
   esac
@@ -73,14 +97,17 @@ print_dry_run() {
   quote_command "$quiet_run" swift build -c release --package-path CockpitCore --product OfferWatch
   printf '2. Stage beside the install path at %s.\n' "$binary_path"
   quote_command mkdir -p "$(dirname "$binary_path")"
+  quote_command mktemp "${binary_path}.tmp.XXXXXX"
   quote_command cp -p "$build_path" "<temporary file beside ${binary_path}>"
+  quote_command chmod 0700 "<temporary file beside ${binary_path}>"
   printf '3. Sign the staged binary with the stable identity.\n'
   if [[ -n "$identity" ]]; then
     printf '   Using OFFERWATCH_SIGNING_IDENTITY=%s\n' "$identity"
   else
     quote_command security find-identity -v -p codesigning
+    printf '   For each Apple Development identity, read its certificate and keep the one whose OU is %s:\n' "$signing_team"
+    quote_command security find-certificate -a -Z -c "<identity name>" -p
   fi
-  quote_command mktemp "${binary_path}.tmp.XXXXXX"
   quote_command codesign --force --sign "$identity_description" --identifier "$binary_identifier" "<temporary file beside ${binary_path}>"
   printf '4. Verify the staged binary, print its requirement, then atomically install it.\n'
   quote_command codesign --verify --strict "<temporary file beside ${binary_path}>"
@@ -114,6 +141,8 @@ quote_command mktemp "${binary_path}.tmp.XXXXXX"
 temporary_binary="$(mktemp "${binary_path}.tmp.XXXXXX")"
 trap 'rm -f "$temporary_binary"' EXIT
 run cp -p "$build_path" "$temporary_binary"
+# SETUP.md: the binary must be readable by Jon only.
+run chmod 0700 "$temporary_binary"
 
 resolve_identity
 run codesign --force --sign "$identity" --identifier "$binary_identifier" "$temporary_binary"
