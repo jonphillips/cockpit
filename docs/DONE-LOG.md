@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-11-28 — iPhone, S-i1 — Universal build (`effort/iphone-s-i1`)
+
+- **Result:** Cockpit now targets iPhone and iPad. Compact split views open on their useful content, with Process opening on the queue on iPhone.
+- **Verification:** Ran against aca1af8 (pushed to origin/effort/iphone-s-i1). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache; swift test --package-path CockpitCore. Failed: none.
+- **Owed:** iphone S-i1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-11-28 — Offer watch S-w1: watched senders and alerts (`effort/offer-watch`)
 
 - **Result:** Added the `OfferWatch` Mac client: it searches Watched senders every two minutes, checks the exact From and an aligned Google authentication result, and alerts paired devices through APNs, with the five-a-day cap, a morning heartbeat, typed self-reports, and refresh-only OAuth. Cockpit gained the Offer alerts Settings row and tap routing to the Reader, with Retry and Open in Gmail when a message isn't synced.

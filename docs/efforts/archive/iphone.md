@@ -3,7 +3,7 @@
 Status: Ready
 Summary: Cockpit installs on the iPhone with the iPad's screens at compact width, so Offer Watch can pair the phone; only what's broken on a phone gets fixed.
 
-Implements: [DECISIONS.md](../DECISIONS.md) §36. There's no change to the persisted schema, CloudKit, Edition, or
+Implements: [DECISIONS.md](../../DECISIONS.md) §36. There's no change to the persisted schema, CloudKit, Edition, or
 any provider behavior. If the slice seems to need one, stop and raise a `question-for-architect`. Also follow
 jon-platform `docs/ios/ui-and-platforms.md` § A screen inside the app shell brings no navigation container of its own.
 

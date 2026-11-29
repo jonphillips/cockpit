@@ -1508,7 +1508,7 @@ leaves the alert promise broken for an unknown time, to protect a layout nobody 
 **Still out.** iPhone-specific navigation or screens. Hiding management tasks on iPhone. A Mac app. Widgets and Live
 Activities.
 
-**Amends.** §35 ("Why not the Mac mini" said Cockpit is iPad-only). Brief: `docs/efforts/iphone.md`.
+**Amends.** §35 ("Why not the Mac mini" said Cockpit is iPad-only). Brief: `docs/efforts/archive/iphone.md`.
 
 ---
 
