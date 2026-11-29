@@ -17,4 +17,14 @@ import Testing
     #expect(!TodayReadingQueueModel.shouldSelectInitialPiece(isCompactWidth: true))
     #expect(TodayReadingQueueModel.shouldSelectInitialPiece(isCompactWidth: false))
   }
+
+  @Test func openingAPieceFromOutsideProcessShowsTheReader() {
+    let process = TodayReadingQueueModel()
+    let id = ContentPiece.ID(uuidString: "00000000-0000-0000-0000-000000000036")!
+
+    process.open(id)
+
+    #expect(process.selectedContentPieceID == id)
+    #expect(process.preferredCompactColumn == .detail)
+  }
 }

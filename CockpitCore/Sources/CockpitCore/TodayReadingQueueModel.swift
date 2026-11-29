@@ -75,6 +75,13 @@ public final class TodayReadingQueueModel {
     !isCompactWidth
   }
 
+  /// Opens a piece chosen outside Process, such as a Today story. At compact width Process shows
+  /// that piece in the Reader rather than the queue it was picked from.
+  public func open(_ contentPieceID: ContentPiece.ID) {
+    selectedContentPieceID = contentPieceID
+    preferredCompactColumn = .detail
+  }
+
   public var selectedRole: ContentRole? {
     Self.selectedRole(for: selectedContentPieceID, in: sections)
   }
