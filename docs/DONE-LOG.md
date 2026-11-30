@@ -6,6 +6,10 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-11-29 — Gate cleared: offer-watch-signing S-s1
+
+- **Result:** Jon ran `Tools/offer-watch/install`, chose Always Allow for both keychain prompts, ran it again, and got no second prompt. The LaunchAgent was running afterwards (pid started 20:28 EST) and kept writing `state.json` and `watched.txt`. Today's 13:01Z heartbeat went through with no APNs refusal logged; the last `InvalidProviderToken` 403s date from 2026-11-28, before the re-signed install.
+
 ## 2026-11-29 — Offer Watch stable signing (`effort/offer-watch-signing-s-s1`)
 
 - **Result:** Added a Release installer that stages, signs, verifies, and atomically installs Offer Watch with the stable Apple Development identity, then restarts or prints the LaunchAgent load step.
