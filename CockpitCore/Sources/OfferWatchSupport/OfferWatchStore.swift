@@ -1,4 +1,5 @@
 import Foundation
+import CockpitCore
 
 public struct OfferWatchConfiguration: Codable, Equatable, Sendable {
   public var filterAlerts: Bool
@@ -25,14 +26,14 @@ public enum WatchedListError: Error, LocalizedError {
 public struct OfferWatchStore: @unchecked Sendable {
   public let directory: URL
   public let watchedListURL: URL
-  private let cloudFolder: URL
+  let cloudFolder: URL
   private let fileManager: FileManager
 
   public init(directory: URL, cloudFolder: URL? = nil, fileManager: FileManager = .default) {
     self.directory = directory
     watchedListURL = directory.appending(path: "watched.txt")
-    self.cloudFolder = cloudFolder ?? fileManager.homeDirectoryForCurrentUser
-      .appending(path: "Library/Mobile Documents/com~apple~CloudDocs/Offer Watch", directoryHint: .isDirectory)
+    self.cloudFolder = cloudFolder ?? SharediCloudDrive.rootURL(homeDirectory: fileManager.homeDirectoryForCurrentUser)
+      .appending(path: "Offer Watch", directoryHint: .isDirectory)
     self.fileManager = fileManager
   }
 

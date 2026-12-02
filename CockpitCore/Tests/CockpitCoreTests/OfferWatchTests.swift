@@ -736,6 +736,16 @@ struct OfferWatchTests {
     #expect(list.source == .lastGoodCopy)
   }
 
+  @Test("The default watched list folder is under the shared jon-platform container")
+  func defaultWatchedListFolderUsesSharedContainer() {
+    let home = FileManager.default.homeDirectoryForCurrentUser
+    let store = OfferWatchStore(directory: home.appending(path: "support"))
+    let expected = home.appending(path: SharediCloudDrive.rootPath, directoryHint: .isDirectory)
+      .appending(path: "Offer Watch", directoryHint: .isDirectory)
+
+    #expect(store.cloudFolder == expected)
+  }
+
   @Test("Terminal status is sent once per kind per local day")
   func statusRateLimit() async {
     let state = LockedBox(OfferWatchState(now: start))

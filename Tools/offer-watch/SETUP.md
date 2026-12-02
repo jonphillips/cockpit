@@ -23,12 +23,12 @@ future rebuilds.
    answer. It reads the same Key ID and Team ID as the LaunchAgent, so pass them in Terminal:
    `OFFERWATCH_APNS_KEY_ID=<key-id> OFFERWATCH_TEAM_ID=<team-id> offerwatch test <device-name>`.
    `offerwatch pairs` lists pair names and environments only.
-5. Create `~/Library/Mobile Documents/com~apple~CloudDocs/Offer Watch/watched.txt`, one sender address
+5. Create `~/Library/Mobile Documents/iCloud~com~jonphillips~platform/Documents/Offer Watch/watched.txt`, one sender address
    per line. The match is exact, so check each address against real mail first. A Toast sender's
    `no-reply+<tag>@toast-restaurants.com` tag is stable, but one tag can cover a whole restaurant
    group. Lines beginning with `#` are comments. On the first live run (2026-11-28), macOS held the
    LaunchAgent's first read of the folder until Jon allowed an iCloud Drive access prompt; after
-   that it read normally.
+   that it read normally. The new shared-container location may prompt once more.
    The watcher mirrors readable contents to
    `~/Library/Application Support/OfferWatch/watched.txt`; if iCloud Drive cannot be read, it uses
    the last-good local copy and sends a status report. Full Disk Access has not been tested.
