@@ -740,8 +740,10 @@ struct OfferWatchTests {
   func defaultWatchedListFolderUsesSharedContainer() {
     let home = FileManager.default.homeDirectoryForCurrentUser
     let store = OfferWatchStore(directory: home.appending(path: "support"))
-    let expected = home.appending(path: SharediCloudDrive.rootPath, directoryHint: .isDirectory)
-      .appending(path: "Offer Watch", directoryHint: .isDirectory)
+    let expected = home.appending(
+      path: "Library/Mobile Documents/iCloud~com~jonphillips~platform/Documents/Offer Watch",
+      directoryHint: .isDirectory
+    )
 
     #expect(store.cloudFolder == expected)
   }
