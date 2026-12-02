@@ -3,7 +3,7 @@
 Status: Ready
 Summary: Offer Watch reads `watched.txt` from `jon-platform/Offer Watch/` instead of a top-level *Offer Watch* folder, with the shared root named once in cockpit. The architect moves the file on the mini at deploy. No schema, sync, or sharing change.
 
-**Implements:** jon-platform [ADR-0013](../../../jon-platform/docs/adr/0013-one-jon-platform-folder-in-icloud-drive.md)
+**Implements:** jon-platform [ADR-0013](../../../../jon-platform/docs/adr/0013-one-jon-platform-folder-in-icloud-drive.md)
 Rollout step 3, per D5 and D6. Read the ADR first. Offer Watch is the smallest case: it only reads the folder,
 and it already falls back to its local last-good copy when the iCloud file is missing.
 
