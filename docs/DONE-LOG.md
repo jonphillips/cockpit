@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-02 — Offer Watch watched.txt moves under iCloud Drive's jon-platform folder (`effort/offer-watch-s-watched-txt-moves`)
+
+- **Result:** OfferWatchStore now reads watched.txt from the shared jon-platform container through one CockpitCore root constant; a regression test pins the default folder and the setup guide names the new path.
+- **Verification:** Ran against 0ecbe83 (NOT pushed: no upstream branch). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache; swift test --package-path CockpitCore. Failed: none. 410 Swift package tests passed; strict SwiftLint and both iOS build targets passed.
+- **Owed:** shared-icloud-folder Dispatch 1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-11-29 — Gate cleared: offer-watch-signing S-s1
 
 - **Result:** Jon ran `Tools/offer-watch/install`, chose Always Allow for both keychain prompts, ran it again, and got no second prompt. The LaunchAgent was running afterwards (pid started 20:28 EST) and kept writing `state.json` and `watched.txt`. Today's 13:01Z heartbeat went through with no APNs refusal logged; the last `InvalidProviderToken` 403s date from 2026-11-28, before the re-signed install.

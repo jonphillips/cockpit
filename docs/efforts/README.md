@@ -10,7 +10,6 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 ## Live
 
-- [shared-icloud-folder.md](shared-icloud-folder.md) — **Ready** · Offer Watch reads `watched.txt` from `jon-platform/Offer Watch/` instead of a top-level *Offer Watch* folder; the architect moves the file on the mini at deploy.
 - [offer-watch.md](offer-watch.md) — **Blocked** (the S-w2 filter trial) · A read-only client on Jon's Mac alerts his iPad and iPhone about
   mail from senders he lists, then adds an on-device filter for other offers and polling of restaurants' own sites,
   each proven silently first.
