@@ -103,7 +103,7 @@ private struct PendingFindListRow: View {
       PendingFindRowActions(row: row, model: model)
     }
     .swipeActions(edge: .trailing) {
-      if row.state == .pending {
+      if row.section == .needsDecision {
         Button("Dismiss", systemImage: "xmark", role: .destructive) {
           Task { await model.dismiss(row.id) }
         }
@@ -111,7 +111,7 @@ private struct PendingFindListRow: View {
           Task { await model.confirm(row.id) }
         }
         .tint(.accentColor)
-      } else if row.state == .dismissed {
+      } else if row.section == .dismissed {
         Button("Save", systemImage: "bookmark.fill") {
           Task { await model.confirm(row.id) }
         }
@@ -119,12 +119,12 @@ private struct PendingFindListRow: View {
       }
     }
     .contextMenu {
-      if row.state == .pending || row.state == .dismissed {
+      if row.section == .needsDecision || row.section == .dismissed {
         Button("Save", systemImage: "bookmark.fill") {
           Task { await model.confirm(row.id) }
         }
       }
-      if row.state == .pending {
+      if row.section == .needsDecision {
         Button("Dismiss", systemImage: "xmark", role: .destructive) {
           Task { await model.dismiss(row.id) }
         }
@@ -179,7 +179,8 @@ private struct PendingFindRowLabel: View {
   }
 
   private var stateLabel: String {
-    switch row.state {
+    if row.section == .dismissed { return "Dismissed" }
+    return switch row.state {
     case .pending: "Needs a decision"
     case .confirmed: "Saved"
     case .referred: "Sent to Yes Chef"
@@ -204,13 +205,13 @@ private struct PendingFindRowActions: View {
   var body: some View {
     if hasDecisionActions {
       HStack(spacing: 12) {
-        if row.state == .pending || row.state == .dismissed {
+        if row.section == .needsDecision || row.section == .dismissed {
           Button("Save", systemImage: "bookmark.fill") {
             Task { await model.confirm(row.id) }
           }
           .tint(.accentColor)
         }
-        if row.state == .pending {
+        if row.section == .needsDecision {
           Button("Dismiss", systemImage: "xmark", role: .destructive) {
             Task { await model.dismiss(row.id) }
           }
@@ -248,6 +249,6 @@ private struct PendingFindRowActions: View {
   }
 
   private var hasDecisionActions: Bool {
-    row.state == .pending || row.state == .dismissed || canSendToYesChef
+    row.section == .needsDecision || row.section == .dismissed || canSendToYesChef
   }
 }

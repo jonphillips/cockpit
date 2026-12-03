@@ -1,6 +1,5 @@
-# Next Up — An offer's proposed Find is decided with the offer
+# Next Up — nothing dispatched
 
-**Slices:** effort `offer-find-resolution`
-**Briefs:** [docs/efforts/offer-find-resolution.md](efforts/offer-find-resolution.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)
