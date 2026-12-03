@@ -4,19 +4,17 @@ import SQLiteData
 public struct PendingFindListRequest: FetchKeyRequest {
   @Selection
   struct SelectedFind: Equatable, Identifiable, Sendable {
-    public let id: PendingFind.ID
-    public let contentPieceID: ContentPiece.ID
-    public let kind: String
-    public let name: String
-    public let descriptor: String
-    public let rationale: String
-    public let state: PendingFindState
-    public let sourceURL: String?
-    public let publishedAt: Date?
-    public let createdAt: Date
-
-    public var sortDate: Date { publishedAt ?? createdAt }
-
+    let id: PendingFind.ID
+    let contentPieceID: ContentPiece.ID
+    let kind: String
+    let name: String
+    let descriptor: String
+    let rationale: String
+    let state: PendingFindState
+    let sourceURL: String?
+    let publishedAt: Date?
+    let createdAt: Date
+    let emailTreatment: EmailTreatment?
   }
 
   public struct Row: Equatable, Identifiable, Sendable {
@@ -87,17 +85,13 @@ public struct PendingFindListRequest: FetchKeyRequest {
         SelectedFind.Columns(
           id: $0.id, contentPieceID: $0.contentPieceID, kind: $0.kind, name: $0.name,
           descriptor: $0.descriptor, rationale: $0.rationale, state: $0.state, sourceURL: $0.sourceURL,
-          publishedAt: $1.publishedAt, createdAt: $1.createdAt)
+          publishedAt: $1.publishedAt, createdAt: $1.createdAt, emailTreatment: $1.emailTreatment)
       }
       .fetchAll(db)
-    let piecesByID = Dictionary(uniqueKeysWithValues: try ContentPiece.where {
-      $0.id.in(findSelections.map(\.contentPieceID))
-    }.fetchAll(db).map { ($0.id, $0) })
     var value = Value()
     value.rows = findSelections.map { selection in
-      let piece = piecesByID[selection.contentPieceID]
       let role = routing.role(for: selection.contentPieceID)
-      let isOffer = OfferPieces.isOffer(role: role, treatment: piece?.emailTreatment)
+      let isOffer = OfferPieces.isOffer(role: role, treatment: selection.emailTreatment)
       return Row(
         selection: selection, isOffer: isOffer,
         isOnToday: todayOfferIDs.contains(selection.contentPieceID))
