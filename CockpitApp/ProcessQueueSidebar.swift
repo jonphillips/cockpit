@@ -147,7 +147,7 @@ private struct ProcessQueueListRow: View {
             .foregroundStyle(Theme.inkTertiary)
             .accessibilityLabel("Followed Stream")
         }
-        Text(row.arrivedAt, format: .dateTime.hour().minute())
+        Text(TodayArrivalLabel.text(row.arrivedAt))
           .font(Theme.meta).foregroundStyle(Theme.inkTertiary)
       }
       Text(row.sourceLabel).font(Theme.byline).foregroundStyle(Theme.inkSecondary).lineLimit(1)

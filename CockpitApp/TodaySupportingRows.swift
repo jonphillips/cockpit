@@ -179,12 +179,3 @@ struct HeadlineText: View {
     .accessibilityLabel(isUnread ? "Unread. \(title)" : title)
   }
 }
-
-enum TodayArrivalLabel {
-  static func text(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
-    if calendar.isDate(date, inSameDayAs: now) {
-      return date.formatted(.dateTime.hour().minute())
-    }
-    return date.formatted(.dateTime.weekday(.abbreviated))
-  }
-}
