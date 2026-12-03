@@ -10,8 +10,6 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 ## Live
 
-- [row-dates.md](row-dates.md) — **Dispatched** · Today and Process rows show a time today, a weekday for the six days
-  before, and a date from seven days on.
 - [offer-find-resolution.md](offer-find-resolution.md) — **Ready** · An offer's pending Find reads as dismissed once the
   offer has left Today, so an offer is one decision, not two (DECISIONS §30, amended 2026-12-03).
 - [offer-watch.md](offer-watch.md) — **Blocked** (the S-w2 filter trial) · A read-only client on Jon's Mac alerts his iPad and iPhone about
