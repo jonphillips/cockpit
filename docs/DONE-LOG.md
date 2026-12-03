@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-03 — Today and Process arrival labels (`effort/today-and-process-rows-show-a-da`)
+
+- **Result:** Moved TodayArrivalLabel into CockpitCore and used it for Today and Process message rows, applying the calendar-day cutoff consistently.
+- **Verification:** Ran against e550a98 (NOT pushed: no upstream branch). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache; swift test --package-path CockpitCore. Failed: none.
+- **Owed:** row-dates Dispatch 1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-02 — Offer Watch watched.txt moves under iCloud Drive's jon-platform folder (`effort/offer-watch-s-watched-txt-moves`)
 
 - **Result:** OfferWatchStore now reads watched.txt from the shared jon-platform container through one CockpitCore root constant; a regression test pins the default folder and the setup guide names the new path.
