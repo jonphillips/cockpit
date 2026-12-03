@@ -1183,7 +1183,7 @@ the offer any other way while its proposal is still pending is no.
   Whatever stays under "Needs a decision" after this lands is their population, and the evidence for
   whether they need a Dismiss All or a better home than Settings.
 
-Brief: `docs/efforts/offer-find-resolution.md`.
+Brief: `docs/efforts/archive/offer-find-resolution.md`.
 
 ---
 

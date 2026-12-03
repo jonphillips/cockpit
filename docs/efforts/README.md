@@ -10,8 +10,6 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 ## Live
 
-- [offer-find-resolution.md](offer-find-resolution.md) — **Ready** · An offer's pending Find reads as dismissed once the
-  offer has left Today, so an offer is one decision, not two (DECISIONS §30, amended 2026-12-03).
 - [offer-watch.md](offer-watch.md) — **Blocked** (the S-w2 filter trial) · A read-only client on Jon's Mac alerts his iPad and iPhone about
   mail from senders he lists, then adds an on-device filter for other offers and polling of restaurants' own sites,
   each proven silently first.

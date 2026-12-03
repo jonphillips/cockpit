@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-03 — Offer Find resolution (`effort/offer-find-resolution`)
+
+- **Result:** Pending offer Finds now derive their section from the offer's Today membership. The Find state remains unchanged, and dismissed-looking proposals keep Save and recipe referral actions.
+- **Verification:** Ran against a4e8bef (NOT pushed: no upstream branch). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swift test --package-path CockpitCore; swiftlint lint --strict --no-cache. Failed: none. 415 CockpitCore tests passed; strict lint, iOS build, simulator build-for-testing passed.
+- **Owed:** offer-find-resolution's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-03 — Today and Process arrival labels (`effort/today-and-process-rows-show-a-da`)
 
 - **Result:** Moved TodayArrivalLabel into CockpitCore and used it for Today and Process message rows, applying the calendar-day cutoff consistently.
