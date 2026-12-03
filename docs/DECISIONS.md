@@ -1138,8 +1138,8 @@ between Offers being usable and not. Settled against the mockup `docs/mockups/M6
 - **Trash all N** trashes **every** email in the batch, kept ones included. A kept Find retains its
   name, details, and link, the same result as Save Find then Trash in the Reader. This is an explicit
   per-action disposition on a set Jon can see (ADR-0002 D7), not a policy. Each message still passes
-  the D4 barrier and writes its own D6 log entry. Unkept proposals stay pending: Trash all doesn't
-  dismiss them.
+  the D4 barrier and writes its own D6 log entry. *(Amended 2026-12-03, below: an unkept proposal now
+  reads as dismissed once its offer has left Today.)*
 - **One Undo for the batch.** Undo restores every email in the batch to the Inbox. Kept Finds stay
   kept. Recent Trash still lists each message individually.
 - **Not now** leaves everything as it is, and Keep choices persist because they were saved on tap.
@@ -1154,13 +1154,36 @@ between Offers being usable and not. Settled against the mockup `docs/mockups/M6
 
 **Still out.** Review mode for non-offer roles (Jon, 2026-09-26: offer roles only for now). Parsing,
 sorting, or comparing prices. Wine or product modeling beyond the existing Find (AGENTS.md). Auto-trash
-of reviewed offers. Any new model call. Dismissing unkept Finds as part of Trash all.
+of reviewed offers. Any new model call.
 
 **Relates to:** §3 (Finds), §7 and ADR-0002 D4/D6/D7 (explicit batch disposition, per-message barrier
 and log), §24 (Offers role), §25 (remote image loads), §27 (Promotions intake feeds it), S-r6
 (confirmed-Find barrier, unchanged for policies), Gate 4 D-F (amended), `TODAY-EXPERIENCE.md` tier 4
 (its "compact aggregate with drill-in" is this door). Slices: `docs/milestones/archive/M6-today-additions.md`
 S-t5 and S-t6.
+
+**Amended 2026-12-03 (Jon, dogfooding the Finds list): one decision per offer.** Settings › Finds had
+filled with "Needs a decision" proposals from offers Jon had already trashed. The emails were gone, so
+nothing would ever ask about those proposals again. An offer exists to answer one question, whether
+there's something worth keeping, and its proposed Find *is* that question. **Keep** is yes. Resolving
+the offer any other way while its proposal is still pending is no.
+
+- **The rule.** A pending Find on an offer piece needs a decision only while that offer is on Today
+  (behind its door). Once the offer leaves Today by any route, the Find reads as **dismissed**. The
+  routes are Trash all, Trash or Archive from the Reader or a landing group, Clear, and a departure made
+  directly in Gmail. **Leave in Inbox** doesn't count, because the offer stays on Today.
+- **Derived, not written.** `PendingFind.state` stays `pending`, and nothing new is stored or synced.
+  The Finds list reads the offer's Today membership, the same membership the offer door uses. So
+  **Undo**, which returns the email to Today, returns the Find to "Needs a decision" with no extra
+  bookkeeping, and the backlog of already-resolved offers clears without a one-time sweep.
+- **Kept, sent, and resolved Finds are untouched.** So is **Save** on a dismissed-looking proposal,
+  from the Finds list or the Reader: it confirms the Find as before.
+- **Newsletter and article Finds are out of this rule.** Finishing a newsletter doesn't answer whether
+  a thing inside it was worth keeping, and auto-dismissing those would discard Finds Jon never saw.
+  Whatever stays under "Needs a decision" after this lands is their population, and the evidence for
+  whether they need a Dismiss All or a better home than Settings.
+
+Brief: `docs/efforts/offer-find-resolution.md`.
 
 ---
 
