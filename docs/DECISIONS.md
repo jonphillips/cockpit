@@ -1620,7 +1620,7 @@ and a background run that finds the morning ready stops as "already ready", so i
   rules (mail 5 minutes, feeds 30) are unchanged and absorb a run soon after Jon used the app.
 - **"Already ready" applies only before 7 AM.** Later background runs refresh even when the morning was ready.
 - **Today's line shows the newest run.** "Ready at" stays until a later run finishes, then the line reads "Updated
-  at" that run's time. The morning trial still reads "ready" the §35 way, from runs before the day's first open.
+  at" that run's time. The run Jon's first open of the day starts doesn't count, or Ready would never show. The morning trial still reads "ready" the §35 way, from runs before the day's first open.
 
 **Why not something else.** Several Time of Day automations work, but they're setup on every device and a schedule
 that lives outside the app. Event automations (charger connected, a Focus ending) are fine for Jon to add, but fire

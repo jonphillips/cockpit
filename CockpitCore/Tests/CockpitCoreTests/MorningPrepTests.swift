@@ -504,7 +504,7 @@ struct MorningPrepTests {
     #expect(model.todayStatus(at: now) == .updated(automationEnd))
   }
 
-  @Test("A later working run replaces the ready line, while an already-ready marker does not")
+  @Test("A later working run replaces the ready line; the first open's run and an already-ready marker do not")
   func laterRunReplacesReadyTodayStatus() {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(secondsFromGMT: 0)!
@@ -521,6 +521,15 @@ struct MorningPrepTests {
     let client = MorningPrepClient(
       lastMailSync: { nil }, syncMail: { 0 }, lastFeedPoll: { nil },
       pollFeeds: { _, _ in (0, 0) }, processOffers: { _ in (0, 0) })
+
+    // The run Jon's first open starts syncs mail, but the morning still reads Ready.
+    let firstOpenRun = storedRun(
+      trigger: .open, startedAt: firstOpen, endedAt: firstOpen.addingTimeInterval(20),
+      mail: .synced(1), feeds: .skippedFresh)
+    store.save(firstOpenRun, now: firstOpen.addingTimeInterval(20))
+    let openModel = MorningPrep(
+      client: client, store: store, now: { firstOpen.addingTimeInterval(20) }, calendar: { testCalendar })
+    #expect(openModel.todayStatus(at: firstOpen.addingTimeInterval(20)) == .ready(readyEnd))
 
     let laterSuccess = storedRun(
       trigger: .backgroundRefresh, startedAt: firstOpen.addingTimeInterval(60), endedAt: laterEnd,

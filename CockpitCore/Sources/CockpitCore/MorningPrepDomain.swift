@@ -23,6 +23,14 @@ public struct MorningPrepRequest: Sendable {
   }
 }
 
+/// How Settings › Morning prep labels one recorded run.
+public enum MorningPrepRunStatus: Equatable, Sendable {
+  case alreadyReady
+  case ready
+  case updated
+  case notReady
+}
+
 public struct MorningPrepSchedulerClient: Sendable {
   public var schedule: @MainActor @Sendable (Date) async throws -> Void
 

@@ -28,10 +28,3 @@ public enum MorningPrepSchedule {
     return min(nextMorning, proposedDaytimeRefresh)
   }
 }
-
-public enum MorningPrepRunStatus: Equatable, Sendable {
-  case alreadyReady
-  case ready
-  case updated
-  case notReady
-}

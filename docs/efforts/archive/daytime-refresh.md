@@ -42,7 +42,8 @@ on, a background run starts as usual, and the freshness rules skip what's fresh.
 ### 3. Today's line shows the newest run
 
 In `todayStatus(at:)`: `.ready(ready.endedAt)` only while no run that did work (`outcome == nil`) has started after the
-ready run ended. Once one has, the latest run decides the line as it already does without a ready run: interrupted or
+ready run ended, other than the run Jon's first open of the day started (opening the app always starts one).
+Once one has, the latest run decides the line as it already does without a ready run: interrupted or
 a problem, else `.updated(endedAt)`. A running run still shows `.running`.
 
 ### 4. Settings labels daytime runs as updates

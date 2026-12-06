@@ -31,8 +31,13 @@ extension MorningPrep {
     guard let latest = todayRuns.first else { return nil }
     if latest.state == .interrupted { return .problem("Update didn't finish") }
     if let day = days.first(where: { localCalendar.isDate($0.firstOpenAt, inSameDayAs: date) }),
-      let ready = readyRun(on: day), latest.startedAt <= (ready.endedAt ?? .distantPast) {
-      return .ready(ready.endedAt ?? latest.endedAt ?? date)
+      let ready = readyRun(on: day) {
+      // Opening the app starts a run of its own, so the run Jon's first open started keeps the Ready line.
+      // Any later run that did work replaces it.
+      let firstOpenRun = todayRuns.last { $0.trigger == .open && $0.startedAt >= day.firstOpenAt }
+      if latest.startedAt <= (ready.endedAt ?? .distantPast) || latest.id == firstOpenRun?.id {
+        return .ready(ready.endedAt ?? latest.endedAt ?? date)
+      }
     }
     if let problem = problemLine(for: latest) { return .problem(problem) }
     guard let endedAt = latest.endedAt else { return .problem("Update didn't finish") }
