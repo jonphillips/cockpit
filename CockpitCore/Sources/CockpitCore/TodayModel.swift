@@ -23,11 +23,9 @@ public final class TodayModel {
     public init(role: ContentRole, rows: [TodayRequest.Row], isExpanded: Bool = false) {
       self.role = role
       self.rows = rows
-      displayedRows = isExpanded ? rows : Array(rows.prefix(Self.rowLimit))
+      displayedRows = isExpanded ? rows : Array(rows.prefix(TodayModel.roleSectionRowLimit))
       hiddenCount = rows.count - displayedRows.count
     }
-
-    private static let rowLimit = TodayModel.roleSectionRowLimit
   }
 
   public struct OfferDoor: Equatable, Identifiable, Sendable {

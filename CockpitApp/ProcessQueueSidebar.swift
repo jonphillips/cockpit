@@ -133,7 +133,8 @@ private extension ProcessQueueSidebar {
             .background(isSelected ? Theme.accent.opacity(0.2) : Color.clear, in: Capsule())
           }
           .buttonStyle(.plain)
-          .accessibilityLabel("\(section.role.displayName), \(section.rows.count) items")
+          .accessibilityLabel(Text("\(section.role.displayName), ^[\(section.rows.count) item](inflect: true)"))
+          .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
       }
       .padding(.horizontal)
