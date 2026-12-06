@@ -13,7 +13,6 @@ extension TodayReadingQueueRequest {
     public let id: ContentPiece.ID
     public let title: String
     public let publisher: String
-    private let resolvedSourceLabel: String?
     public let summary: String?
     public let role: ContentRole
     public let arrivedAt: Date
@@ -30,7 +29,6 @@ extension TodayReadingQueueRequest {
       id: ContentPiece.ID,
       title: String,
       publisher: String,
-      sourceLabel: String? = nil,
       summary: String? = nil,
       role: ContentRole,
       arrivedAt: Date,
@@ -46,7 +44,6 @@ extension TodayReadingQueueRequest {
       self.id = id
       self.title = title
       self.publisher = publisher
-      resolvedSourceLabel = sourceLabel
       self.summary = summary
       self.role = role
       self.arrivedAt = arrivedAt
@@ -61,7 +58,7 @@ extension TodayReadingQueueRequest {
     }
 
     public var sourceLabel: String {
-      resolvedSourceLabel ?? ContentPieceSourceLabel.make(publisher: publisher, streamName: streamName)
+      ContentPieceSourceLabel.make(publisher: publisher, streamName: streamName)
     }
   }
 }
@@ -149,15 +146,12 @@ extension TodayReadingQueueRequest {
       isGmailSource || editionEntry != nil
     else { return nil }
 
-    let streamID = pieceArtifacts.compactMap(\.streamID)
-      .first(where: { inputs.streamByID[$0]?.followState == .active })
+    let stream = ContentPieceSourceLabel.followedStream(
+      streamIDs: pieceArtifacts.compactMap(\.streamID), streamsByID: inputs.streamByID)
     return Row(
       id: piece.id,
       title: piece.title,
       publisher: piece.publisher,
-      sourceLabel: ContentPieceSourceLabel.make(
-        publisher: piece.publisher, contentPieceID: piece.id,
-        artifactsByContentPieceID: inputs.artifactsByContentPieceID, streamsByID: inputs.streamByID),
       summary: piece.summary,
       role: routedRole ?? editionRole(for: editionEntry?.section),
       arrivedAt: ReceivedDate.resolve(
@@ -168,8 +162,8 @@ extension TodayReadingQueueRequest {
       isGmailSource: isGmailSource,
       isUnread: isUnread,
       isFollowedStreamPiece: followedStream,
-      streamID: streamID,
-      streamName: streamID.flatMap { inputs.streamByID[$0]?.name },
+      streamID: stream?.id,
+      streamName: stream?.name,
       editionEntryID: editionEntry?.id,
       editionRationale: editionEntry?.rationale,
       matchedPersonalKnowledgeClaimID: editionEntry?.matchedPersonalKnowledgeClaimID

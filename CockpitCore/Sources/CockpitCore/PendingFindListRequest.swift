@@ -85,10 +85,6 @@ public struct PendingFindListRequest: FetchKeyRequest {
       OfferPieces.isOffer(role: row.role, treatment: row.treatment) ? row.id : nil
     })
     let routing = try CurationRouting.snapshot(in: db)
-    let artifactsByContentPieceID = Dictionary(grouping: try Artifact.all.fetchAll(db).compactMap { artifact in
-      artifact.contentPieceID.map { ($0, artifact) }
-    }, by: \.0).mapValues { $0.map(\.1) }
-    let streamsByID = Dictionary(uniqueKeysWithValues: try Stream.all.fetchAll(db).map { ($0.id, $0) })
     let findSelections = try PendingFind
       .join(ContentPiece.all) { $0.contentPieceID.eq($1.id) }
       .select {
@@ -99,6 +95,8 @@ public struct PendingFindListRequest: FetchKeyRequest {
           publishedAt: $1.publishedAt, createdAt: $1.createdAt, emailTreatment: $1.emailTreatment)
       }
       .fetchAll(db)
+    let streamIDsByContentPieceID = try streamIDs(for: findSelections.map(\.contentPieceID), in: db)
+    let streamsByID = Dictionary(uniqueKeysWithValues: try Stream.all.fetchAll(db).map { ($0.id, $0) })
     var value = Value()
     value.rows = findSelections.map { selection in
       let role = routing.role(for: selection.contentPieceID)
@@ -106,8 +104,10 @@ public struct PendingFindListRequest: FetchKeyRequest {
       return Row(
         selection: selection,
         sourceLabel: ContentPieceSourceLabel.make(
-          publisher: selection.publisher, contentPieceID: selection.contentPieceID,
-          artifactsByContentPieceID: artifactsByContentPieceID, streamsByID: streamsByID),
+          publisher: selection.publisher,
+          streamName: ContentPieceSourceLabel.followedStream(
+            streamIDs: streamIDsByContentPieceID[selection.contentPieceID] ?? [],
+            streamsByID: streamsByID)?.name),
         isOffer: isOffer,
         isOnToday: todayOfferIDs.contains(selection.contentPieceID))
     }
@@ -119,5 +119,25 @@ public struct PendingFindListRequest: FetchKeyRequest {
         return $0.id.uuidString < $1.id.uuidString
       }
     return value
+  }
+}
+
+extension PendingFindListRequest {
+  /// Only the Stream IDs of the listed Finds' artifacts, so this live request never loads message bodies.
+  private func streamIDs(
+    for contentPieceIDs: [ContentPiece.ID], in db: Database
+  ) throws -> [ContentPiece.ID: [Stream.ID]] {
+    guard !contentPieceIDs.isEmpty else { return [:] }
+    let optionalIDs: [ContentPiece.ID?] = Array(Set(contentPieceIDs))
+    let pairs = try Artifact
+      .where { $0.contentPieceID.in(optionalIDs) }
+      .select { ($0.contentPieceID, $0.streamID) }
+      .fetchAll(db)
+    var result: [ContentPiece.ID: [Stream.ID]] = [:]
+    for (contentPieceID, streamID) in pairs {
+      guard let contentPieceID, let streamID else { continue }
+      result[contentPieceID, default: []].append(streamID)
+    }
+    return result
   }
 }

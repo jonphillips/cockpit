@@ -202,7 +202,7 @@ private struct FindsTab: TabContent {
     Tab("Finds", systemImage: "sparkle.magnifyingglass", value: .finds) {
       FindsView(model: model)
     }
-    .badge(model.needsDecisionCount == 0 ? nil : Text("\(model.needsDecisionCount)"))
+    .badge(model.needsDecisionCount)
   }
 }
 
