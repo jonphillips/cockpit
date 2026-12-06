@@ -10,6 +10,8 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 ## Live
 
+- [offer-watch-record-first.md](offer-watch-record-first.md) — **Ready** · Offer Watch saves each push's record before sending it,
+  so a restart can lose at most one alert but never repeat one, and Mac Health can restart it.
 - [offer-watch.md](offer-watch.md) — **Blocked** (the S-w2 filter trial) · A read-only client on Jon's Mac alerts his iPad and iPhone about
   mail from senders he lists, then adds an on-device filter for other offers and polling of restaurants' own sites,
   each proven silently first.

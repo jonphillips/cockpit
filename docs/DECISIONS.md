@@ -1631,6 +1631,28 @@ and any Gmail write without Jon there. Runs between 10 PM and 5:30 AM. A setting
 
 **Amends.** §35. Brief: `docs/efforts/archive/daytime-refresh.md` (Dispatch 1).
 
+## 39. Offer Watch records each push before sending it: a push can be lost, never repeated — RESOLVED when its plan PR merges (2026-12-06, Jon)
+
+**Evidence.** jon-platform's Mac Health restarts a stalled worker once before telling Jon, but only one a restart
+can't make repeat anything (jon-platform #258). `OfferWatchRunner` saves `state.json` only at the end of a poll, after
+its sends. So a restart, crash or reboot partway through a poll makes the next run push the same messages again, and
+Offer Watch stayed report-only.
+
+**Decision.**
+
+- **No record, no send.** Every push (mail alerts on both routes, the heartbeat, status reports) is recorded in
+  `state.json`, and that record is saved, before the push is sent.
+- **At most once.** If the watcher dies between that save and the device accepting the push, the message is marked
+  `interrupted` and never sent again. A lost alert is visible (in the log, the heartbeat's count, and `offerwatch
+  report`). A repeated alert is noise that Jon can't tell from a new one, and avoiding it is what lets Mac Health
+  restart the watcher.
+- **What's retried stays retried.** A push no device accepted (refused credentials, a send that throws before any
+  device accepted it, a heartbeat nobody took) is unrecorded again and retried, as today.
+
+**Still out.** Any change to what Offer Watch reads, decides or sends. It changes only when the record is written.
+
+**Amends.** Nothing; §34 and ADR-0003 hold. Brief: `docs/efforts/offer-watch-record-first.md` (Dispatch 1).
+
 ---
 
 # Deliberately deferred decisions
