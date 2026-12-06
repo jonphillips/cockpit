@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-06 — Today section limits and Process pills (`effort/today-process-navigation`)
+
+- **Result:** Today role sections show twenty rows with a per-role More control, and Process pills scroll to live queue sections without changing selection.
+- **Verification:** Ran against 7fbfab2 (pushed to origin/effort/today-process-navigation). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache; swift test --package-path CockpitCore. Failed: none. 424 CockpitCore tests passed; strict SwiftLint and both Xcode builds succeeded. Scrolling and layout remain Jon’s device gate.
+- **Owed:** today-process-navigation's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-06 — Finds is a tab, scanned and cleared fast · Dispatch 1 (`effort/finds-is-a-tab-scanned-and-clear`)
 
 - **Result:** Moved Finds into the shell, added source context and a live decision badge, and implemented transactional Dismiss All with guarded Undo.
