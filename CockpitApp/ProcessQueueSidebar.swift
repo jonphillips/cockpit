@@ -6,51 +6,56 @@ struct ProcessQueueSidebar: View {
   let didChangeQueue: @MainActor () async -> Void
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      ProcessQueueHeader(model: model)
-        .padding(.horizontal)
-        .padding(.vertical, 8)
-      List(selection: $model.selectedContentPieceID) {
-        ForEach(model.sections) { section in
-          Section {
-            ForEach(section.rows) { row in
-              ProcessQueueListRow(row: row, isSelected: model.selectedContentPieceID == row.id)
-                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                  if row.isGmailSource {
-                    Button("Trash", systemImage: "trash", role: .destructive) {
-                      dispose { await model.trash(row) }
-                    }
-                    Button("Archive", systemImage: "archivebox") {
-                      dispose { await model.archive(row) }
+    ScrollViewReader { proxy in
+      VStack(alignment: .leading, spacing: 0) {
+        ProcessQueueHeader(model: model)
+          .padding(.horizontal)
+          .padding(.vertical, 8)
+        if model.sections.count >= 2 {
+          sectionPills(using: proxy)
+        }
+        List(selection: $model.selectedContentPieceID) {
+          ForEach(model.sections) { section in
+            Section {
+              ForEach(section.rows) { row in
+                ProcessQueueListRow(row: row, isSelected: model.selectedContentPieceID == row.id)
+                  .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    if row.isGmailSource {
+                      Button("Trash", systemImage: "trash", role: .destructive) {
+                        dispose { await model.trash(row) }
+                      }
+                      Button("Archive", systemImage: "archivebox") {
+                        dispose { await model.archive(row) }
+                      }
                     }
                   }
-                }
-                .tag(row.id)
-                .id(row.id)
-            }
-          } header: {
-            HStack {
-              Text(section.role.displayName.uppercased())
-                .font(Theme.sectionLabel).tracking(Theme.sectionLabelTracking)
-              Spacer()
-              Text(section.rows.count, format: .number)
-                .font(Theme.sectionLabel).monospacedDigit()
+                  .tag(row.id)
+                  .id(row.id)
+              }
+            } header: {
+              HStack {
+                Text(section.role.displayName.uppercased())
+                  .font(Theme.sectionLabel).tracking(Theme.sectionLabelTracking)
+                Spacer()
+                Text(section.rows.count, format: .number)
+                  .font(Theme.sectionLabel).monospacedDigit()
+              }
             }
           }
         }
-      }
-      .scrollContentBackground(.hidden)
-      .background(Theme.paperSecondary)
-      .overlay {
-        if model.rows.isEmpty {
-          ContentUnavailableView(
-            "Nothing in the Queue", systemImage: "checkmark.circle",
-            description: Text("The morning reading queue is clear."))
+        .scrollContentBackground(.hidden)
+        .background(Theme.paperSecondary)
+        .overlay {
+          if model.rows.isEmpty {
+            ContentUnavailableView(
+              "Nothing in the Queue", systemImage: "checkmark.circle",
+              description: Text("The morning reading queue is clear."))
+          }
         }
       }
+      .background(Theme.paperSecondary)
     }
     .navigationTitle("Process")
-    .background(Theme.paperSecondary)
     .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
     .toolbar {
       ToolbarItemGroup(placement: .topBarLeading) {
@@ -101,6 +106,39 @@ struct ProcessQueueSidebar: View {
     Task {
       await operation()
       await didChangeQueue()
+    }
+  }
+}
+
+private extension ProcessQueueSidebar {
+  func sectionPills(using proxy: ScrollViewProxy) -> some View {
+    ScrollView(.horizontal, showsIndicators: false) {
+      HStack(spacing: 8) {
+        ForEach(model.sections) { section in
+          let isSelected = model.selectedRole == section.role
+          Button {
+            guard let target = model.scrollTarget(for: section.role) else { return }
+            withAnimation { proxy.scrollTo(target, anchor: .top) }
+          } label: {
+            HStack(spacing: 4) {
+              Text(section.role.displayName)
+                .fontWeight(isSelected ? .semibold : .regular)
+              Text(section.rows.count, format: .number)
+                .fontWeight(.semibold)
+            }
+            .font(Theme.meta)
+            .foregroundStyle(isSelected ? Theme.accent : Theme.inkSecondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(isSelected ? Theme.accent.opacity(0.2) : Color.clear, in: Capsule())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(Text("\(section.role.displayName), ^[\(section.rows.count) item](inflect: true)"))
+          .accessibilityAddTraits(isSelected ? .isSelected : [])
+        }
+      }
+      .padding(.horizontal)
+      .padding(.bottom, 8)
     }
   }
 }

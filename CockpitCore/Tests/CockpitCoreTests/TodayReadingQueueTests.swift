@@ -36,6 +36,33 @@ struct TodayReadingQueueTests {
     #expect(TodayReadingQueueModel.selectedRole(for: UUID(), in: sections) == nil)
   }
 
+  @MainActor
+  @Test("section scroll targets follow the first live row")
+  func sectionScrollTargets() {
+    let first = TodayReadingQueueRequest.Row(
+      id: UUID(10_041), title: "First", publisher: "Publisher", role: .forYou,
+      arrivedAt: .distantPast)
+    let second = TodayReadingQueueRequest.Row(
+      id: UUID(10_042), title: "Second", publisher: "Publisher", role: .forYou,
+      arrivedAt: .distantPast)
+    let wine = TodayReadingQueueRequest.Row(
+      id: UUID(10_043), title: "Wine", publisher: "Vinous", role: .wine,
+      arrivedAt: .distantPast)
+    let sections = [
+      TodayReadingQueueModel.Section(role: .forYou, rows: [first, second]),
+      TodayReadingQueueModel.Section(role: .wine, rows: [wine]),
+    ]
+    #expect(TodayReadingQueueModel.scrollTarget(for: .forYou, in: sections) == first.id)
+    #expect(TodayReadingQueueModel.scrollTarget(for: .wine, in: sections) == wine.id)
+
+    let afterFirstIsDisposed = [
+      TodayReadingQueueModel.Section(role: .forYou, rows: [second]),
+      sections[1],
+    ]
+    #expect(TodayReadingQueueModel.scrollTarget(for: .forYou, in: afterFirstIsDisposed) == second.id)
+    #expect(TodayReadingQueueModel.scrollTarget(for: .wine, in: afterFirstIsDisposed) == wine.id)
+  }
+
   @Test("queue order is one role-priority sequence across section boundaries")
   func rolePriorityOrder() {
     let rows = [

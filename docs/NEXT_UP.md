@@ -1,6 +1,5 @@
-# Next Up — Today sections show twenty, then More; Process gets its section pills back
+# Next Up — nothing dispatched
 
-**Slices:** effort `today-process-navigation`
-**Briefs:** [docs/efforts/today-process-navigation.md](efforts/today-process-navigation.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)

@@ -9,16 +9,22 @@ import SQLiteData
 @MainActor
 @Observable
 public final class TodayModel {
+  public nonisolated static let roleSectionRowLimit = 20
+
   public struct RoleSection: Equatable, Identifiable, Sendable {
     public let role: ContentRole
     public let rows: [TodayRequest.Row]
+    public let displayedRows: [TodayRequest.Row]
+    public let hiddenCount: Int
 
     public var id: ContentRole { role }
     public var title: String { role.displayName }
 
-    public init(role: ContentRole, rows: [TodayRequest.Row]) {
+    public init(role: ContentRole, rows: [TodayRequest.Row], isExpanded: Bool = false) {
       self.role = role
       self.rows = rows
+      displayedRows = isExpanded ? rows : Array(rows.prefix(TodayModel.roleSectionRowLimit))
+      hiddenCount = rows.count - displayedRows.count
     }
   }
 
@@ -50,6 +56,7 @@ public final class TodayModel {
   public var recentTrashes = RecentTrashRequest.Value()
   public var selectedContentPieceID: ContentPiece.ID?
   public var errorMessage: String?
+  public private(set) var expandedRoles: Set<ContentRole> = []
 
   public init(
     listedFeedsModel: ListedFeedsModel? = nil,
@@ -82,8 +89,13 @@ public final class TodayModel {
         $0.role == role && !OfferPieces.isOffer(role: $0.role, treatment: $0.treatment)
           && !dispositionQueue.hiddenContentPieceIDs.contains($0.id)
       }
-      return rows.isEmpty ? nil : RoleSection(role: role, rows: rows)
+      return rows.isEmpty ? nil : RoleSection(
+        role: role, rows: rows, isExpanded: expandedRoles.contains(role))
     }
+  }
+
+  public func expand(_ role: ContentRole) {
+    expandedRoles.insert(role)
   }
 
   /// One review door per role with a Today offer, in the same deterministic order as role sections.

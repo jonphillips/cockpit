@@ -146,7 +146,7 @@ private extension TodayLandingView {
     var result = model.sections.map { section in
       TodayDisplaySection(
         layout: .init(id: "role-\(section.role.rawValue)", sortOrder: section.role.sortOrder,
-                      rowCount: section.rows.count),
+                      rowCount: section.displayedRows.count + (section.hiddenCount > 0 ? 1 : 0)),
         content: .role(section))
     }
 
