@@ -33,7 +33,7 @@ Architect / executor, per jon-platform `AGENTS.md`.
 
 ## Shell naming
 
-The shell is Today / Process / Feeds / Later / Library / Settings (DECISIONS §31, §33). Edition is a domain entity shown as sections on Today,
+The shell is Today / Process / Feeds / Finds / Later / Library / Settings (DECISIONS §31, §33, §37). Edition is a domain entity shown as sections on Today,
 not a destination. Never reintroduce `Content` as a destination name — it's a broader domain term.
 Following lives under Settings: `Following` is the UI label, `Stream` the domain noun.
 

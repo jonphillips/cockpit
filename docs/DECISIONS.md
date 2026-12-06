@@ -21,10 +21,14 @@ The current shell is:
 Today
 Process
 Feeds
+Finds
 Later
 Library
 Settings
 ```
+
+**Amended 2026-12-06 by §37.** Finds moves out of Settings into its own tab, beside Feeds, badged with the
+Finds that need a decision.
 
 **Amended 2026-10-03 by §33.** Feeds holds the stories from Listed RSS Streams for seven days, as its own
 tab. Today carries a Feeds door as the indicator.
@@ -1181,7 +1185,8 @@ the offer any other way while its proposal is still pending is no.
 - **Newsletter and article Finds are out of this rule.** Finishing a newsletter doesn't answer whether
   a thing inside it was worth keeping, and auto-dismissing those would discard Finds Jon never saw.
   Whatever stays under "Needs a decision" after this lands is their population, and the evidence for
-  whether they need a Dismiss All or a better home than Settings.
+  whether they need a Dismiss All or a better home than Settings. *(Answered 2026-12-06 by §37: both. Finds
+  is a tab, and Needs a decision has Dismiss All with Undo.)*
 
 Brief: `docs/efforts/archive/offer-find-resolution.md`.
 
@@ -1257,7 +1262,8 @@ the slices can be built:
   confirmed on its slice's device pass, and a failure there is an amendment here, not a quiet revert.
 - **The Tail stays on Today** (Jon). Essentials, From the Tail, and Essential Backlog flow as ordinary
   sections after the role sections, and the compose/recompose control moves to the toolbar's More menu.
-- **Process drops the section rail and the draggable divider** (Jon). The split view is the system's,
+- **Process drops the section rail and the draggable divider** (Jon). *(Amended 2026-12-06 by §37: Process
+  gets section pills above the queue list. The divider stays gone.)* The split view is the system's,
   with its own column width. Today is the section overview, and "Process from here" jumps to any item.
 - **Offers on Today are one compact row per role door.** The mockup's single roll-up row is read as
   per-role, so §30's doors are unchanged in substance.
@@ -1348,7 +1354,7 @@ against the mockup `docs/mockups/M6-listed-feeds.html`.
   it promises Edition material can't age away and Listed pieces deliberately do (below). The Essential
   switch is disabled for a Listed Stream.
 - **The shell gains Feeds (amends §31).** Tabs are Today · Process · Feeds · Later · Library ·
-  Settings. Feeds is a place to go: it keeps its selection and scroll position like every tab, and it
+  Settings. *(Amended 2026-12-06 by §37: Finds joins after Feeds, with a badge, for the reason given there.)* Feeds is a place to go: it keeps its selection and scroll position like every tab, and it
   shows an honest empty state ("Nothing new in your feeds") rather than disappearing. The tab carries
   no badge, because Today's counts are orientation, not a badge to clear (`TODAY-EXPERIENCE.md`).
 - **The Feeds tab is a system split view.** The **sidebar** lists the sources: **All feeds** first,
@@ -1532,6 +1538,63 @@ leaves the alert promise broken for an unknown time, to protect a layout nobody 
 Activities.
 
 **Amends.** §35 ("Why not the Mac mini" said Cockpit is iPad-only). Brief: `docs/efforts/archive/iphone.md`.
+
+---
+
+## 37. Finds is a tab, scanned and cleared fast; Today sections show twenty; Process gets its section pills back — RESOLVED when its plan PR merges (2026-12-06, Jon)
+
+**Evidence (Jon, dogfooding after #151).** With offer Finds now decided with their offer (§30's 2026-12-03
+amendment), Settings › Finds reads as what it is for: things uncovered in newsletters and articles. Three
+problems remained. Jon forgets the list exists because it sits under Settings. He can't tell where a Find
+came from while scanning, because a row shows the Find but not its source. And there's no way to clear a
+list of proposals he doesn't want except one at a time. §30's amendment had named this population as the
+evidence for "a Dismiss All or a better home than Settings"; Jon's answer is both. Separately: a long role
+section on Today pushes everything below it out of reach, and Process lost the section pills Jon used to
+jump between sections (§31 dropped the rail when Process replaced the reading view).
+
+**Decision.**
+
+- **The shell gains Finds (amends §1, §31, §33).** Tabs are Today · Process · Feeds · Finds · Later · Library ·
+  Settings. Finds sits beside Feeds because both are places Jon goes to look over what his reading turned
+  up. Settings loses its Finds row. On iPhone the seventh tab overflows into More, as §36 already accepts.
+- **Finds is a list ∥ Reader split view, like Later and Library.** Selecting a Find opens its source piece in
+  the Reader beside the list, so reading the context behind a proposal doesn't lose Jon's place.
+- **The tab badge counts Finds that need a decision.** §33 gave Feeds no badge because Today's counts are
+  orientation, not something to clear. Finds is the opposite case: each one is a decision owed, the badge is
+  the remedy for forgetting, and Dismiss All makes it cheap to clear. Saved, resolved, and dismissed Finds
+  don't count.
+- **Every Find row names its source.** A line under the Find gives the piece's source and title joined with
+  a middle dot ("Eater NY · The 12 best new restaurants"), with the piece's date at the trailing edge by the
+  row-dates rule. The source is the label Process rows already use: the Stream's name, else the sender's
+  display name. One rule, factored, not copied.
+- **Dismiss All, with Undo.** The Needs a decision section carries Dismiss All. It dismisses exactly the rows
+  on screen in that section, and nothing that arrives afterwards. Undo returns those of them that are still
+  dismissed to Needs a decision. It's the "disappear, with Undo" rule (§31), not a confirmation dialog.
+  Undoing a dismissal is a new `dismissed → pending` transition, guarded like `unconfirm`: it's
+  allowed only from `dismissed`.
+- **Today's role sections show twenty rows, then More.** A role section with more than twenty rows shows the
+  first twenty and ends with a "Show N more" button that reveals the rest for as long as the app stays open.
+  The section's count still shows the total. Offer doors and the Tail sections are unchanged: offers are one
+  row per role already, and the Tail is finite by construction (§14).
+- **Process gets its section pills back (amends §31's architect resolution).** A row of pills above the
+  queue list, one per section in queue order, labeled with the section's name and count (`Newsletters 12`,
+  per the Controls rules in jon-platform). Tapping one scrolls the list to that section. It doesn't change
+  the selected item. The pill for the selected item's section shows as selected. The draggable divider stays
+  gone.
+
+**Why not something else.** Leaving Finds in Settings with a badge on the Settings tab would teach Jon that a
+Settings badge means work, which nothing else there does. A swipe-to-dismiss-only list keeps the
+one-at-a-time cost that is the complaint. Paging Today or collapsing sections to headers would hide the
+morning's shape that Today exists to show. Twenty keeps a normal morning fully open, since §31 sizes the iPad
+layout for about twenty items on screen.
+
+**Still out.** Bulk Save, or Dismiss All anywhere but Needs a decision. Grouping or filtering Finds by kind or
+source. A Finds count on Today. Remembering which Today sections were expanded across launches. Changing the
+Process queue's order or contents.
+
+**Relates to:** §1 (shell), §3 (Finds), §30 (offer Finds; its amendment's open question is answered here),
+§31 (quick look, "disappear, with Undo", the rail), §33 (Feeds tab, badges), §36 (iPhone overflow).
+Briefs: `docs/efforts/finds-tab.md` (Dispatch 1), `docs/efforts/today-process-navigation.md` (queued).
 
 ---
 

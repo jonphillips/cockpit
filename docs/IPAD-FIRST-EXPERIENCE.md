@@ -15,6 +15,7 @@ Both device families share the same conceptual destinations:
 Today
 Process
 Feeds
+Finds
 Later
 Library
 Settings
@@ -22,7 +23,8 @@ Settings
 
 Following lives under Settings. Edition is not a destination: since DECISIONS §24 it is the screened
 tail on Today, and Process is the reading queue as its own tab (§1, amended by §31). Feeds holds
-Listed RSS stories as its own tab (§33).
+Listed RSS stories as its own tab (§33). Finds is its own tab, badged with the Finds that need a decision
+(§37).
 
 The product model is shared; navigation/composition may be device-appropriate.
 
