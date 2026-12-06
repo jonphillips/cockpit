@@ -4,9 +4,9 @@ import Foundation
 extension OfferWatchFilterPolling {
   static func record(
     _ message: GmailInboxMessage, muted: Set<String>, alertsEnabled: Bool,
-    state: OfferWatchState, pairings: [OfferWatchPairing], now: Date, calendar: Calendar,
+    state: inout OfferWatchState, pairings: [OfferWatchPairing], now: Date, calendar: Calendar,
     dependencies: OfferWatchRuntimeDependencies
-  ) async -> OfferWatchLedgerEntry? {
+  ) async throws -> OfferWatchLedgerEntry? {
     let sender = OfferWatchState.address(from: message.header(named: "From"))?.lowercased() ?? ""
     let subject = message.header(named: "Subject") ?? "(no subject)"
     let body = message.bodyPlainText.flatMap { HTMLText.normalizedText(from: $0) }
@@ -35,18 +35,18 @@ extension OfferWatchFilterPolling {
       return .init(messageID: message.id, recordedAt: now, outcome: .filterNo, route: .filter,
         sender: sender, subject: subject, reason: reason, imageOnly: imageOnly)
     case let .verdict(verdict):
-      return await record(verdict, message: message, sender: sender, subject: subject, body: body,
-        imageOnly: imageOnly, alertsEnabled: alertsEnabled, state: state,
+      return try await record(verdict, message: message, sender: sender, subject: subject, body: body,
+        imageOnly: imageOnly, alertsEnabled: alertsEnabled, state: &state,
         pairings: pairings, now: now, calendar: calendar, dependencies: dependencies)
     }
   }
 
   static func record(
     _ verdict: OfferWatchFilterVerdict, message: GmailInboxMessage, sender: String, subject: String,
-    body: String, imageOnly: Bool, alertsEnabled: Bool, state: OfferWatchState,
+    body: String, imageOnly: Bool, alertsEnabled: Bool, state: inout OfferWatchState,
     pairings: [OfferWatchPairing], now: Date, calendar: Calendar,
     dependencies: OfferWatchRuntimeDependencies
-  ) async -> OfferWatchLedgerEntry? {
+  ) async throws -> OfferWatchLedgerEntry? {
     let evidenceSource = imageOnly ? subject : body
     guard OfferWatchFilterGate.evidence(verdict.evidence, appearsIn: evidenceSource) else {
       return .init(messageID: message.id, recordedAt: now, outcome: .rejectedEvidence, route: .filter,
@@ -59,28 +59,56 @@ extension OfferWatchFilterPolling {
         when: verdict.when, deadline: verdict.deadline, evidence: verdict.evidence,
         reason: "model said no", imageOnly: imageOnly)
     }
-    let outcome: OfferWatchLedgerEntry.Outcome
     if alertsEnabled {
-      let sentToday = state.ledger.filter {
-        ($0.outcome == .sent || $0.outcome == .passive) && calendar.isDate($0.recordedAt, inSameDayAs: now)
-      }.count
-      let passive = sentToday >= OfferWatchState.dailyInterruptingCap
-      // The S-w1 mail payload, so a tap opens the message.
-      let alert = OfferWatchPayload.alert(
-        from: message.header(named: "From"), subject: verdict.title.isEmpty ? subject : verdict.title,
-        messageID: message.id)
-      switch await deliver(alert, pairings: pairings, passive: passive, dependencies: dependencies) {
-      case .accepted: outcome = passive ? .passive : .sent
-      case .refused: outcome = .undeliverable
-      case .credentialsRefused: return nil
-      }
-    } else {
-      outcome = .filterWouldAlert
+      return try await deliverAlert(
+        verdict, message: message, sender: sender, subject: subject, imageOnly: imageOnly,
+        delay: delay, state: &state, pairings: pairings, now: now, calendar: calendar,
+        dependencies: dependencies)
     }
-    return .init(messageID: message.id, recordedAt: now, outcome: outcome, route: .filter,
+    return .init(messageID: message.id, recordedAt: now, outcome: .filterWouldAlert, route: .filter,
       sender: sender, subject: subject, kind: verdict.kind, title: verdict.title,
       when: verdict.when, deadline: verdict.deadline, evidence: verdict.evidence,
       verdictDelay: delay, imageOnly: imageOnly)
+  }
+
+  private static func deliverAlert(
+    _ verdict: OfferWatchFilterVerdict, message: GmailInboxMessage, sender: String, subject: String,
+    imageOnly: Bool, delay: TimeInterval?, state: inout OfferWatchState, pairings: [OfferWatchPairing],
+    now: Date, calendar: Calendar, dependencies: OfferWatchRuntimeDependencies
+  ) async throws -> OfferWatchLedgerEntry? {
+    let sentToday = state.ledger.filter {
+      ($0.outcome == .sent || $0.outcome == .passive || $0.outcome == .interrupted)
+        && calendar.isDate($0.recordedAt, inSameDayAs: now)
+    }.count
+    let passive = sentToday >= OfferWatchState.dailyInterruptingCap
+    let alert = OfferWatchPayload.alert(
+      from: message.header(named: "From"), subject: verdict.title.isEmpty ? subject : verdict.title,
+      messageID: message.id)
+    let pending = OfferWatchLedgerEntry(
+      messageID: message.id, recordedAt: now, outcome: .sending, route: .filter,
+      sender: sender, subject: subject, kind: verdict.kind, title: verdict.title,
+      when: verdict.when, deadline: verdict.deadline, evidence: verdict.evidence,
+      verdictDelay: delay, imageOnly: imageOnly)
+    let ledgerIndex = state.ledger.count
+    state.ledger.append(pending)
+    do { try await dependencies.saveState(state) }
+    catch {
+      state.ledger.remove(at: ledgerIndex)
+      throw error
+    }
+    let delivery = await deliver(alert, pairings: pairings, passive: passive, dependencies: dependencies)
+    let outcome: OfferWatchLedgerEntry.Outcome
+    switch delivery {
+    case .accepted: outcome = passive ? .passive : .sent
+    case .refused: outcome = .undeliverable
+    case .credentialsRefused:
+      state.ledger.remove(at: ledgerIndex)
+      try await dependencies.saveState(state)
+      return nil
+    }
+    state.ledger[ledgerIndex].outcome = outcome
+    try await dependencies.saveState(state)
+    return state.ledger[ledgerIndex]
   }
 
   enum FilterDelivery { case accepted, refused, credentialsRefused }
@@ -111,10 +139,16 @@ extension OfferWatchFilterPolling {
   static func reportModelUnavailable(
     state: inout OfferWatchState, pairings: [OfferWatchPairing], now: Date, calendar: Calendar,
     dependencies: OfferWatchRuntimeDependencies
-  ) async {
+  ) async throws {
     let key = "modelUnavailable"
     if let previous = state.lastStatusAt[key], calendar.isDate(previous, inSameDayAs: now) { return }
+    let previous = state.lastStatusAt[key]
     state.lastStatusAt[key] = now
+    do { try await dependencies.saveState(state) }
+    catch {
+      if let previous { state.lastStatusAt[key] = previous } else { state.lastStatusAt.removeValue(forKey: key) }
+      throw error
+    }
     let report = OfferWatchPayload.status(
       title: "Offer Watch needs attention", body: "The on-device offer filter is unavailable.",
       collapseID: "offer-watch-status-model-unavailable")

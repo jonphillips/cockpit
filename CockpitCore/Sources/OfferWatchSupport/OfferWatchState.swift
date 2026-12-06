@@ -14,7 +14,7 @@ public struct OfferWatchPairing: Codable, Equatable, Sendable, Identifiable {
 public struct OfferWatchLedgerEntry: Codable, Equatable, Sendable {
   public let messageID: String
   public let recordedAt: Date
-  public let outcome: Outcome
+  public var outcome: Outcome
   public var route: Route?
   public var sender: String?
   public var subject: String?
@@ -29,7 +29,7 @@ public struct OfferWatchLedgerEntry: Codable, Equatable, Sendable {
   public var bulkMail: Bool?
   public enum Route: String, Codable, Sendable { case watched, filter }
   public enum Outcome: String, Codable, Sendable {
-    case sent, passive, rejectedAddress, rejectedAuthentication, undeliverable, stale
+    case sending, interrupted, sent, passive, rejectedAddress, rejectedAuthentication, undeliverable, stale
     case filterWouldAlert, filterNo, gateRejected, muted, rejectedEvidence, modelUnavailable
   }
   public init(

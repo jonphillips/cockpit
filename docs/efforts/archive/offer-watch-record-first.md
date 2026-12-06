@@ -3,7 +3,7 @@
 Status: Ready
 Summary: Offer Watch saves a record of every push to `state.json` before it sends it, so a crash, a reboot or a restart by Mac Health can lose at most one alert but never repeat one, and Mac Health can then restart it.
 
-Implements: [DECISIONS.md](../DECISIONS.md) §39, inside [ADR-0003](../ADR-0003-OFFER-WATCH-CLIENT.md)'s boundaries,
+Implements: [DECISIONS.md](../../DECISIONS.md) §39, inside [ADR-0003](../../ADR-0003-OFFER-WATCH-CLIENT.md)'s boundaries,
 unchanged. No change to Cockpit's schema, CloudKit or the iPad app: `state.json` is the watcher's own local file. If
 the slice seems to need more, stop and raise a `question-for-architect`.
 

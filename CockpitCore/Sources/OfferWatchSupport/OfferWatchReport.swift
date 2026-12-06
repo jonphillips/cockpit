@@ -1,13 +1,12 @@
 import Foundation
-import OfferWatchSupport
 
 enum OfferWatchReportError: Error { case invalidArguments }
 
-enum OfferWatchReport {
+public enum OfferWatchReport {
   // The trial's proposed minimum observation window is two weeks.
   private static let defaultWindowDays = 14
 
-  static func write(args: [String], store: OfferWatchStore) throws {
+  public static func write(args: [String], store: OfferWatchStore) throws {
     var days = defaultWindowDays
     if let index = args.firstIndex(of: "--days") {
       guard args.indices.contains(index + 1), let parsed = Int(args[index + 1]), parsed > 0 else { throw OfferWatchReportError.invalidArguments }
@@ -26,6 +25,10 @@ enum OfferWatchReport {
     lines += ["", "## Model said no", ""]
     for row in entries where row.outcome == .filterNo || row.outcome == .rejectedEvidence || row.outcome == .modelUnavailable {
       lines.append("- \(row.recordedAt.formatted(.iso8601)) · \(cell(row.sender)) · \(cell(row.subject)) — \(row.outcome.rawValue): \(cell(row.reason))")
+    }
+    lines += ["", "## Interrupted messages", ""]
+    for row in state.ledger where row.outcome == .interrupted {
+      lines.append("- \(row.recordedAt.formatted(.iso8601)) · \(cell(row.sender)) · \(cell(row.subject)) (\(row.messageID))")
     }
     lines += ["", "## Bulk mail that failed the gate", ""]
     for row in entries where row.outcome == .gateRejected && row.bulkMail == true {

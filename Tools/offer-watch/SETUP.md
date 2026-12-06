@@ -9,6 +9,8 @@ identity for team `7MQEE539G9`; use `OFFERWATCH_SIGNING_IDENTITY` to name it exp
 The binary and OAuth client JSON must be readable by Jon only; the refresh token and APNs key are
 stored in the login keychain.
 
+Do not reinstall an older build over this one's `state.json`; older builds cannot read its new delivery outcomes.
+
 The first signed launch prompts once for each keychain item (the APNs key, then the Gmail refresh
 token). Choose Always Allow for both. The stable signing identity keeps those permissions across
 future rebuilds.
