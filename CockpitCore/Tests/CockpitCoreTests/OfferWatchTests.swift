@@ -425,6 +425,7 @@ struct OfferWatchTests {
   func sendingRowInterruptedOnStartup() async {
     var initial = OfferWatchState(now: start)
     initial.senders["offers@example.com"] = start
+    initial.lastHeartbeatAt = start
     initial.ledger = [
       .init(messageID: "sent-before-crash", recordedAt: start, outcome: .sent),
       .init(messageID: "crashed-during-send", recordedAt: start, outcome: .sending,
