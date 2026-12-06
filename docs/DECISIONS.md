@@ -1479,6 +1479,9 @@ and alerts, S-w2 the silent filter and its trial, S-w3 restaurants' own sites).
 
 ## 35. Morning prep: the iPad refreshes mail and feeds unattended, best effort — RESOLVED when its plan PR merges (2026-11-25, Jon)
 
+**Amended 2026-12-06 by §38.** Background refresh also asks for a run every two hours from 7 AM to 10 PM, so
+Cockpit is fresh when Jon comes back during the day, not only in the morning.
+
 **Evidence.** Jon asked how specific "start a background process at 7AM … and get Cockpit ready for Jon to just open
 and go" could be. The code has no background refresh at all, although ADR-0001 D1 and §13 said one was registered. Feeds
 poll only on a cold launch, so a morning return to a suspended app shows yesterday's. And iPadOS gives an app no
@@ -1595,6 +1598,38 @@ Process queue's order or contents.
 **Relates to:** §1 (shell), §3 (Finds), §30 (offer Finds; its amendment's open question is answered here),
 §31 (quick look, "disappear, with Undo", the rail), §33 (Feeds tab, badges), §36 (iPhone overflow).
 Briefs: `docs/efforts/archive/finds-tab.md` (Dispatch 1), `docs/efforts/archive/today-process-navigation.md` (Dispatch 1).
+
+---
+
+## 38. Daytime refresh: background refresh also asks for a run every two hours, 7 AM to 10 PM — RESOLVED when its plan PR merges (2026-12-06, Jon)
+
+**Evidence (Jon, 2026-12-06).** Jon wants prep to run more often than once a morning. A Shortcuts Time of Day
+automation repeats at most daily, so the only Shortcuts route is one automation per time, which he doesn't want.
+The code already has the other trigger: §35's backup background refresh. But it always asks for the next 5:30 AM,
+and a background run that finds the morning ready stops as "already ready", so it does at most one useful run a day.
+
+**Decision.**
+
+- **Background refresh asks for a run every two hours from 7 AM to 10 PM local, as well as at 5:30 AM.** Each request
+  is for the earlier of the next 5:30 AM and two hours from now, where two hours from now counts only if it falls
+  between 7 AM and 10 PM.
+- **It's still "not before", never "at" (§35).** iPadOS decides when a run happens and runs apps it sees used more
+  often. Two hours is the shortest gap Cockpit asks for, not a promise. Shortcuts automations stay as they are.
+- **Same operation, same limits.** A daytime run is a `backgroundRefresh` run under §35: mail, then feeds, then
+  on-device offer summaries, within the 20-second budget, with no Gmail write and no frontier call. The freshness
+  rules (mail 5 minutes, feeds 30) are unchanged and absorb a run soon after Jon used the app.
+- **"Already ready" applies only before 7 AM.** Later background runs refresh even when the morning was ready.
+- **Today's line shows the newest run.** "Ready at" stays until a later run finishes, then the line reads "Updated
+  at" that run's time. The morning trial still reads "ready" the §35 way, from runs before the day's first open.
+
+**Why not something else.** Several Time of Day automations work, but they're setup on every device and a schedule
+that lives outside the app. Event automations (charger connected, a Focus ending) are fine for Jon to add, but fire
+only when the event happens. A silent push from the Mac mini stays out (§35).
+
+**Still out.** Everything §35 keeps out: notifications, silent push, composing the tail early, `BGProcessingTask`,
+and any Gmail write without Jon there. Runs between 10 PM and 5:30 AM. A setting for the interval or the hours.
+
+**Amends.** §35. Brief: `docs/efforts/daytime-refresh.md` (Dispatch 1).
 
 ---
 
