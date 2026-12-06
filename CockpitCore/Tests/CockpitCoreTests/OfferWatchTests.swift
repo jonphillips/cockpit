@@ -296,6 +296,33 @@ struct OfferWatchTests {
     #expect(alerts.get().first?.sourceID == "mail")
   }
 
+  @Test("Enabled filter alerts persist sending before APNs and sent after acceptance")
+  func filterAlertPersistsBeforeDelivery() async throws {
+    let client = filterClient(
+      baseline: { .init(accountID: "jon@example.com", historyID: "h0", messages: []) },
+      changes: { _, _, _ in .init(accountID: "jon@example.com", historyID: "h2", messages: [self.filterMessage()]) })
+    let evaluator = OfferWatchFilterEvaluator(modelClient: StubModelClient.constant(
+      #"{"isScarceOffer":true,"kind":"dinner","title":"Winemaker dinner","when":"Friday","deadline":"Today","evidence":"Limited seats"}"#))
+    let latest = LockedBox<OfferWatchState?>(nil)
+    let events = LockedBox<[String]>([])
+    var dependencies = filterDependencies(client: client, evaluator: evaluator, enabled: true) { alert, _, _ in
+      #expect(latest.get()?.ledger.last?.outcome == .sending)
+      #expect(latest.get()?.ledger.last?.messageID == alert.sourceID)
+      events.update { $0.append("send") }
+      return APNsDelivery(statusCode: 200)
+    }
+    dependencies.saveState = { saved in
+      latest.set(saved)
+      events.update { $0.append("save-\(saved.ledger.last?.outcome.rawValue ?? "none")") }
+    }
+    var state = OfferWatchState(now: start)
+    state.historyID = "h1"; state.promotionsSince = start
+    try await OfferWatchFilterPolling.poll(state: &state, pairings: [phone], accountID: "jon@example.com",
+      token: "token", now: start, calendar: .current, dependencies: dependencies)
+    #expect(events.get() == ["save-sending", "send", "save-sent"])
+    #expect(state.ledger.last?.outcome == .sent)
+  }
+
   @Test("A failing filter route doesn't stop the poll or back off Watched alerts")
   func filterFailureIsIsolated() async {
     let saved = LockedBox<OfferWatchState?>(nil)
@@ -347,6 +374,78 @@ struct OfferWatchTests {
     #expect(fetched.get() == ["old", "fresh"])
     #expect(state.ledger.map(\.messageID) == ["known", "old", "fresh"])
     #expect(state.ledger.first(where: { $0.messageID == "old" })?.outcome == .stale)
+  }
+
+  @Test("Each watched mail row is saved as sending before APNs, then finalized")
+  func watchedSendPersistsBeforeDelivery() async throws {
+    var state = OfferWatchState(now: start)
+    state.senders["offers@example.com"] = start
+    let latest = LockedBox<OfferWatchState?>(nil)
+    let events = LockedBox<[String]>([])
+    let processor = OfferWatchProcessor(
+      listIDs: { _, _ in ["mail-order"] },
+      fetchMessage: { id in WatchedMail(
+        id: id, from: "Club <offers@example.com>", subject: "Today only",
+        authenticationResults: "mx.google.com; dkim=pass header.d=example.com", internalDate: start)
+      },
+      send: { alert, _, _ in
+        #expect(latest.get()?.ledger.last?.outcome == .sending)
+        #expect(latest.get()?.ledger.last?.messageID == alert.sourceID)
+        events.update { $0.append("send") }
+        return APNsDelivery(statusCode: 200)
+      })
+    _ = try await processor.poll(state: &state, pairings: [phone], now: start) { saved in
+      latest.set(saved)
+      events.update { $0.append("save-\(saved.ledger.last?.outcome.rawValue ?? "none")") }
+    }
+    #expect(events.get() == ["save-sending", "send", "save-sent"])
+    #expect(state.ledger.last?.outcome == .sent)
+  }
+
+  @Test("A failed pre-send save prevents APNs delivery")
+  func failedPreSendSaveDoesNotSend() async throws {
+    var state = OfferWatchState(now: start)
+    state.senders["offers@example.com"] = start
+    let sends = LockedBox(0)
+    let processor = OfferWatchProcessor(
+      listIDs: { _, _ in ["mail-save-failure"] },
+      fetchMessage: { id in WatchedMail(
+        id: id, from: "offers@example.com", subject: "Offer",
+        authenticationResults: "mx.google.com; dkim=pass header.d=example.com", internalDate: start)
+      },
+      send: { _, _, _ in sends.update { $0 += 1 }; return APNsDelivery(statusCode: 200) })
+    do {
+      _ = try await processor.poll(state: &state, pairings: [phone], now: start) { _ in throw URLError(.cannotWriteToFile) }
+      Issue.record("Expected the pre-send save to fail")
+    } catch {}
+    #expect(sends.get() == 0)
+  }
+
+  @Test("A persisted sending row becomes interrupted on restart and is never sent again")
+  func sendingRowInterruptedOnStartup() async {
+    var initial = OfferWatchState(now: start)
+    initial.senders["offers@example.com"] = start
+    initial.ledger = [
+      .init(messageID: "sent-before-crash", recordedAt: start, outcome: .sent),
+      .init(messageID: "crashed-during-send", recordedAt: start, outcome: .sending,
+        sender: "offers@example.com", subject: "Maybe delivered"),
+    ]
+    let state = LockedBox(initial)
+    let sends = LockedBox(0)
+    let dependencies = OfferWatchRuntimeDependencies(
+      accessToken: { "token" }, accountID: { _ in "jon@example.com" },
+      watchedAddresses: { WatchedAddressList(addresses: ["offers@example.com"], source: .local) },
+      listIDs: { _, _, _ in ["sent-before-crash", "crashed-during-send"] },
+      fetchMessage: { _, _ in Issue.record("Known messages must not be fetched"); throw CancellationError() },
+      send: { _, _, _ in sends.update { $0 += 1 }; return APNsDelivery(statusCode: 200) },
+      loadState: { state.get() }, saveState: { state.set($0) }, loadPairings: { [phone] },
+      removePairings: { _ in }, now: { start }, sleep: { _ in throw CancellationError() })
+    await OfferWatchRunner(
+      configuration: .init(hasClientPath: true, hasAPNsKey: true, hasAPNsIdentity: true),
+      dependencies: dependencies).run()
+    #expect(state.get().ledger.map(\.outcome) == [.sent, .interrupted])
+    #expect(state.get().ledger.last?.messageID == "crashed-during-send")
+    #expect(sends.get() == 0)
   }
 
   @Test("A fresh sender baseline prevents old mail from being listed")
@@ -418,6 +517,41 @@ struct OfferWatchTests {
     #expect(state.ledger.last?.outcome == .undeliverable)
     _ = try await processor.poll(state: &state, pairings: [], now: start.addingTimeInterval(120))
     #expect(reads.get() == 1)
+  }
+
+  @Test("Dead pairings are removed before the persisted dead-token status is sent")
+  func deadPairingRemovalPrecedesStatus() async {
+    var initial = OfferWatchState(now: start)
+    initial.senders["offers@example.com"] = start
+    let state = LockedBox(initial)
+    let events = LockedBox<[String]>([])
+    let mail = WatchedMail(
+      id: "dead-token-mail", from: "offers@example.com", subject: "Offer",
+      authenticationResults: "mx.google.com; dkim=pass header.d=example.com", internalDate: start)
+    let tablet = OfferWatchPairing(id: "tablet", name: "Tablet", token: "tablet-token", environment: .production)
+    let dependencies = OfferWatchRuntimeDependencies(
+      accessToken: { "token" }, accountID: { _ in "jon@example.com" },
+      watchedAddresses: { WatchedAddressList(addresses: ["offers@example.com"], source: .local) },
+      listIDs: { _, _, _ in [mail.id] }, fetchMessage: { _, _ in mail },
+      send: { alert, pairing, _ in
+        if alert.sourceID == mail.id {
+          return APNsDelivery(statusCode: pairing.id == phone.id ? 410 : 200)
+        }
+        #expect(state.get().lastStatusAt["deadToken"] == start)
+        events.update { $0.append("status") }
+        return APNsDelivery(statusCode: 200)
+      },
+      loadState: { state.get() },
+      saveState: { saved in
+        state.set(saved)
+        if saved.lastStatusAt["deadToken"] != nil { events.update { $0.append("save-status") } }
+      },
+      loadPairings: { [phone, tablet] }, removePairings: { _ in events.update { $0.append("remove") } },
+      now: { start }, sleep: { _ in throw CancellationError() })
+    await OfferWatchRunner(
+      configuration: .init(hasClientPath: true, hasAPNsKey: true, hasAPNsIdentity: true),
+      dependencies: dependencies).run()
+    #expect(Array(events.get().prefix(3)) == ["remove", "save-status", "status"])
   }
 
   @Test("A 403 is logged without its token and leaves the message eligible for the next poll")
@@ -521,10 +655,61 @@ struct OfferWatchTests {
     #expect(lines.get()[0].contains("kind=mail pairing=Phone environment=sandbox status=none reason=none apns-id=none"))
     #expect(!lines.get()[0].contains(phone.token))
     #expect(!lines.get()[0].contains("cannotConnectToHost"))
+    let retrySends = LockedBox(0)
+    let retry = OfferWatchProcessor(
+      listIDs: { _, _ in ["mail-transport"] }, fetchMessage: { _ in mail },
+      send: { _, _, _ in retrySends.update { $0 += 1 }; return APNsDelivery(statusCode: 200) })
+    _ = try await retry.poll(state: &state, pairings: [phone], now: start.addingTimeInterval(120))
+    #expect(retrySends.get() == 1)
+    #expect(state.ledger.last?.outcome == .sent)
+  }
+
+  @Test("A throw after one device accepts records delivery and prevents a duplicate")
+  func partialAcceptedThenThrowIsNotRetried() async throws {
+    var state = OfferWatchState(now: start)
+    state.senders["offers@example.com"] = start
+    let mail = WatchedMail(
+      id: "mail-partial-throw", from: "offers@example.com", subject: "Offer",
+      authenticationResults: "mx.google.com; dkim=pass header.d=example.com", internalDate: start)
+    let tablet = OfferWatchPairing(id: "tablet", name: "Tablet", token: "tablet-token", environment: .production)
+    let attempted = LockedBox<[String]>([])
+    let processor = OfferWatchProcessor(
+      listIDs: { _, _ in ["mail-partial-throw"] }, fetchMessage: { _ in mail },
+      send: { _, pairing, _ in
+        attempted.update { $0.append(pairing.id) }
+        if pairing.id == "tablet" { throw URLError(.cannotConnectToHost) }
+        return APNsDelivery(statusCode: 200)
+      })
+    do {
+      _ = try await processor.poll(state: &state, pairings: [phone, tablet], now: start)
+      Issue.record("Expected the second device send to fail")
+    } catch {}
+    #expect(state.ledger.last?.outcome == .sent)
+    _ = try await processor.poll(state: &state, pairings: [phone, tablet], now: start.addingTimeInterval(120))
+    #expect(attempted.get() == [phone.id, "tablet"])
+  }
+
+  @Test("Interrupted messages count toward the daily interrupting cap")
+  func interruptedCountsTowardCap() async throws {
+    var state = OfferWatchState(now: start)
+    state.senders["offers@example.com"] = start
+    state.ledger = (0..<OfferWatchState.dailyInterruptingCap).map {
+      .init(messageID: "interrupted-\($0)", recordedAt: start, outcome: .interrupted)
+    }
+    let passive = LockedBox<Bool?>(nil)
+    let processor = OfferWatchProcessor(
+      listIDs: { _, _ in ["new-mail"] },
+      fetchMessage: { id in WatchedMail(
+        id: id, from: "offers@example.com", subject: "Offer",
+        authenticationResults: "mx.google.com; dkim=pass header.d=example.com", internalDate: start)
+      },
+      send: { _, _, isPassive in passive.set(isPassive); return APNsDelivery(statusCode: 200) })
+    _ = try await processor.poll(state: &state, pairings: [phone], now: start)
+    #expect(passive.get() == true)
   }
 
   @Test("Heartbeat and status refusals log their kind, pairing, environment, and response")
-  func statusRefusalLogging() async {
+  func statusRefusalLogging() async throws {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(secondsFromGMT: 0)!
     let lines = LockedBox<[String]>([])
@@ -534,7 +719,7 @@ struct OfferWatchTests {
       send: { _, _, _ in delivery }, log: { line in lines.update { $0.append(line) } })
     var heartbeatState = OfferWatchState(now: start)
     let day = calendar.startOfDay(for: start).addingTimeInterval(8 * 60 * 60)
-    await processor.sendHeartbeat(state: &heartbeatState, pairings: [phone], now: day, calendar: calendar)
+    try await processor.sendHeartbeat(state: &heartbeatState, pairings: [phone], now: day, calendar: calendar)
     #expect(lines.get().first?.contains("kind=heartbeat pairing=Phone environment=sandbox status=400") == true)
 
     let state = LockedBox(OfferWatchState(now: start))
@@ -573,7 +758,7 @@ struct OfferWatchTests {
   }
 
   @Test("Heartbeat starts after 08:00, counts the prior 24 hours and sends once per day")
-  func heartbeat() async {
+  func heartbeat() async throws {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(secondsFromGMT: 0)!
     let day = calendar.startOfDay(for: start)
@@ -583,19 +768,43 @@ struct OfferWatchTests {
     let processor = OfferWatchProcessor(
       listIDs: { _, _ in [] }, fetchMessage: { _ in throw CancellationError() },
       send: { alert, _, _ in sent.update { $0.append(alert) }; return APNsDelivery(statusCode: 200) })
-    await processor.sendHeartbeat(state: &state, pairings: [phone], now: beforeEight, calendar: calendar)
+    try await processor.sendHeartbeat(state: &state, pairings: [phone], now: beforeEight, calendar: calendar)
     #expect(sent.get().isEmpty)
     let eight = calendar.date(byAdding: .minute, value: 2, to: day.addingTimeInterval(8 * 3600))!
     state.ledger = [
       .init(messageID: "a", recordedAt: eight.addingTimeInterval(-60), outcome: .sent),
       .init(messageID: "b", recordedAt: eight.addingTimeInterval(-60), outcome: .rejectedAuthentication),
+      .init(messageID: "c", recordedAt: eight.addingTimeInterval(-60), outcome: .interrupted),
       .init(messageID: "old", recordedAt: eight.addingTimeInterval(-25 * 3600), outcome: .sent),
     ]
-    await processor.sendHeartbeat(state: &state, pairings: [phone], now: eight, calendar: calendar)
+    try await processor.sendHeartbeat(state: &state, pairings: [phone], now: eight, calendar: calendar)
     #expect(sent.get().count == 1)
-    #expect(sent.get()[0].body.contains("2 screened, 1 alerts"))
-    await processor.sendHeartbeat(state: &state, pairings: [phone], now: eight.addingTimeInterval(60), calendar: calendar)
+    #expect(sent.get()[0].body.contains("3 screened, 1 alerts, 1 interrupted"))
+    try await processor.sendHeartbeat(state: &state, pairings: [phone], now: eight.addingTimeInterval(60), calendar: calendar)
     #expect(sent.get().count == 1)
+  }
+
+  @Test("Heartbeat state is saved before send and restored when no device accepts")
+  func heartbeatPersistenceOrderAndRollback() async throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    let day = calendar.startOfDay(for: start).addingTimeInterval(9 * 60 * 60)
+    let stateBox = LockedBox(OfferWatchState(now: start))
+    let events = LockedBox<[String]>([])
+    let processor = OfferWatchProcessor(
+      listIDs: { _, _ in [] }, fetchMessage: { _ in throw CancellationError() },
+      send: { _, _, _ in
+        #expect(stateBox.get().lastHeartbeatAt == day)
+        events.update { $0.append("send") }
+        return APNsDelivery(statusCode: 400)
+      })
+    var state = stateBox.get()
+    try await processor.sendHeartbeat(state: &state, pairings: [phone], now: day, calendar: calendar) { saved in
+      stateBox.set(saved)
+      events.update { $0.append("save-\(saved.lastHeartbeatAt == day ? "set" : "restored")") }
+    }
+    #expect(events.get() == ["save-set", "send", "save-restored"])
+    #expect(state.lastHeartbeatAt == nil)
   }
 
   @Test("JWT has APNs claims and a verifiable ES256 signature")
@@ -756,7 +965,11 @@ struct OfferWatchTests {
       accessToken: { throw CancellationError() }, accountID: { _ in "account" },
       watchedAddresses: { WatchedAddressList(addresses: [], source: .local) },
       listIDs: { _, _, _ in [] }, fetchMessage: { _, _ in throw CancellationError() },
-      send: { alert, _, _ in sent.update { $0.append(alert) }; return APNsDelivery(statusCode: 200) },
+      send: { alert, _, _ in
+        #expect(state.get().lastStatusAt[OfferWatchStatusKind.missingConfiguration.rawValue] == start)
+        sent.update { $0.append(alert) }
+        return APNsDelivery(statusCode: 200)
+      },
       loadState: { state.get() }, saveState: { state.set($0) }, loadPairings: { [phone] },
       removePairings: { _ in }, now: { start }, sleep: { _ in throw CancellationError() })
     let runner = OfferWatchRunner(

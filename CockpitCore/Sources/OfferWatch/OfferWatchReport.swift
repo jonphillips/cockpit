@@ -27,6 +27,10 @@ enum OfferWatchReport {
     for row in entries where row.outcome == .filterNo || row.outcome == .rejectedEvidence || row.outcome == .modelUnavailable {
       lines.append("- \(row.recordedAt.formatted(.iso8601)) · \(cell(row.sender)) · \(cell(row.subject)) — \(row.outcome.rawValue): \(cell(row.reason))")
     }
+    lines += ["", "## Interrupted messages", ""]
+    for row in state.ledger where row.outcome == .interrupted {
+      lines.append("- \(row.recordedAt.formatted(.iso8601)) · \(cell(row.sender)) · \(cell(row.subject)) (\(row.messageID))")
+    }
     lines += ["", "## Bulk mail that failed the gate", ""]
     for row in entries where row.outcome == .gateRejected && row.bulkMail == true {
       lines.append("- \(cell(row.sender)) · \(cell(row.subject))")

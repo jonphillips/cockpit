@@ -102,7 +102,7 @@ public struct OfferWatchRunner: Sendable {
   public static let pollInterval: Duration = .seconds(120)
   public static let maximumBackoff: Duration = .seconds(30 * 60)
   private let configuration: OfferWatchRunnerConfiguration
-  private let dependencies: OfferWatchRuntimeDependencies
+  let dependencies: OfferWatchRuntimeDependencies
 
   public init(configuration: OfferWatchRunnerConfiguration, dependencies: OfferWatchRuntimeDependencies) {
     self.configuration = configuration
@@ -117,13 +117,24 @@ public struct OfferWatchRunner: Sendable {
     } catch {
       dependencies.log("Offer Watch state could not be read: \(error.localizedDescription)")
       var reportingState = OfferWatchState(now: dependencies.now())
-      await report(.unreadableState, state: &reportingState)
+      await report(.unreadableState, state: &reportingState, persistBeforeSend: false)
       return
+    }
+    let interruptedIDs = state.ledger.indices.filter { state.ledger[$0].outcome == .sending }
+    for index in interruptedIDs {
+      state.ledger[index].outcome = .interrupted
+      dependencies.log("Offer Watch interrupted message \(state.ledger[index].messageID).")
+    }
+    if !interruptedIDs.isEmpty {
+      do { try await dependencies.saveState(state) }
+      catch {
+        dependencies.log("Offer Watch interrupted state could not be saved: \(error.localizedDescription)")
+        return
+      }
     }
     state.establishBaseline(at: dependencies.now())
     guard configuration.hasClientPath, configuration.hasAPNsKey, configuration.hasAPNsIdentity else {
       await report(.missingConfiguration, state: &state)
-      try? await dependencies.saveState(state)
       return
     }
 
@@ -139,13 +150,11 @@ public struct OfferWatchRunner: Sendable {
         switch error {
         case .accountChanged:
           await report(.accountChanged, state: &state)
-          try? await dependencies.saveState(state)
           return
         }
       } catch {
         if let kind = Self.terminalStatus(for: error) {
           await report(kind, state: &state)
-          try? await dependencies.saveState(state)
           return
         }
         dependencies.log("Offer Watch transient failure; retrying in \(backoff): \(error.localizedDescription)")
@@ -176,7 +185,8 @@ public struct OfferWatchRunner: Sendable {
       send: dependencies.send,
       log: dependencies.log)
     let deadIDs = try await processor.poll(
-      state: &state, pairings: pairings, now: now, calendar: calendar)
+      state: &state, pairings: pairings, now: now, calendar: calendar,
+      persist: dependencies.saveState)
     // The filter route is silent and on trial: its failure must not back off Watched alerts.
     do {
       try await OfferWatchFilterPolling.poll(
@@ -187,30 +197,14 @@ public struct OfferWatchRunner: Sendable {
     } catch {
       dependencies.log("Offer Watch filter route failed; Watched alerts continue: \(error.localizedDescription)")
     }
-    if !deadIDs.isEmpty { try await dependencies.removePairings(deadIDs) }
-    await processor.sendHeartbeat(
-      state: &state, pairings: pairings.filter { !deadIDs.contains($0.id) },
-      now: now, calendar: calendar)
-    try await dependencies.saveState(state)
-  }
-
-  private func report(_ kind: OfferWatchStatusKind, state: inout OfferWatchState) async {
-    let now = dependencies.now()
-    if let previous = state.lastStatusAt[kind.rawValue],
-      dependencies.calendar().isDate(previous, inSameDayAs: now) { return }
-    let alert = OfferWatchPayload.status(
-      title: kind.title, body: kind.message, collapseID: "offer-watch-status-\(kind.rawValue)")
-    if let pairings = try? await dependencies.loadPairings() {
-      for pairing in pairings {
-        do {
-          let delivery = try await dependencies.send(alert, pairing, true)
-          APNsRefusalLogger.log(kind: "status", pairing: pairing, delivery: delivery, log: dependencies.log)
-        } catch {
-          APNsRefusalLogger.log(kind: "status", pairing: pairing, delivery: nil, log: dependencies.log)
-        }
-      }
+    if !deadIDs.isEmpty {
+      try await dependencies.removePairings(deadIDs)
+      await reportDeadTokens(deadIDs, pairings: pairings, state: &state, now: now)
     }
-    state.lastStatusAt[kind.rawValue] = now
+    try await processor.sendHeartbeat(
+      state: &state, pairings: pairings.filter { !deadIDs.contains($0.id) },
+      now: now, calendar: calendar, persist: dependencies.saveState)
+    try await dependencies.saveState(state)
   }
 
   private static func terminalStatus(for error: any Error) -> OfferWatchStatusKind? {

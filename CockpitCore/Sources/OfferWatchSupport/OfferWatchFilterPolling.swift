@@ -33,10 +33,16 @@ enum OfferWatchFilterPolling {
       // A watched sender's mail belongs to the Watched route, whose search may not have indexed it yet.
       // Recording it here would make that route skip it.
       if isWatched(message, state: state) { continue }
-      guard let entry = await record(
-        message, muted: muted, alertsEnabled: filterAlertsEnabled, state: state,
-        pairings: pairings, now: now, calendar: calendar, dependencies: dependencies)
-      else {
+      let entry: OfferWatchLedgerEntry?
+      do {
+        entry = try await record(
+          message, muted: muted, alertsEnabled: filterAlertsEnabled, state: state,
+          pairings: pairings, now: now, calendar: calendar, dependencies: dependencies)
+      } catch let error as FilterSendFailure {
+        if let recorded = error.recorded { state.ledger.append(recorded) }
+        throw error.underlying
+      }
+      guard let entry else {
         // APNs refused the watcher's credentials (S-w1b): read this batch again next poll.
         holdCursor = true
         continue
@@ -45,7 +51,7 @@ enum OfferWatchFilterPolling {
       state.ledger.append(entry)
     }
     if modelUnavailable {
-      await reportModelUnavailable(
+      try await reportModelUnavailable(
         state: &state, pairings: pairings, now: now, calendar: calendar, dependencies: dependencies)
     }
     for failure in snapshot.failures {
