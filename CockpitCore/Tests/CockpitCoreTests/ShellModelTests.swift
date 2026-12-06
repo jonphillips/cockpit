@@ -21,6 +21,16 @@ struct ShellModelTests {
     }
   }
 
+  @Test("Finds is between Feeds and Later")
+  func findsTabOrder() {
+    expectNoDifference(
+      ShellModel.Destination.allCases,
+      [.today, .process, .feeds, .finds, .later, .library, .settings])
+    let model = ShellModel()
+    model.select(.finds)
+    expectNoDifference(model.selection, .finds)
+  }
+
   @Test("Process selects the destination, targets an ID, and preserves selection for nil")
   func processRouting() {
     let model = ShellModel()
@@ -63,18 +73,18 @@ struct ShellModelTests {
     let model = ShellModel()
     let reader = SettingsRoute.reader(contentPieceID: UUID(7))
 
-    model.pushSettings(.pendingFinds)
+    model.pushSettings(.following)
     model.pushSettings(reader)
     model.popSettings(ifShowing: reader)
-    expectNoDifference(model.settingsPath, [.pendingFinds])
+    expectNoDifference(model.settingsPath, [.following])
 
-    // Jon already tapped Back before the disposition finished: the Finds list stays.
+    // Jon already tapped Back before the disposition finished: the Settings path stays put.
     model.popSettings(ifShowing: reader)
-    expectNoDifference(model.settingsPath, [.pendingFinds])
+    expectNoDifference(model.settingsPath, [.following])
 
     model.pushSettings(.reader(contentPieceID: UUID(8)))
     model.popSettings(ifShowing: reader)
-    expectNoDifference(model.settingsPath, [.pendingFinds, .reader(contentPieceID: UUID(8))])
+    expectNoDifference(model.settingsPath, [.following, .reader(contentPieceID: UUID(8))])
   }
 
   @Test("An empty Edition starts with no materialized rows")

@@ -5,6 +5,18 @@ import Testing
 
 @Suite("Today reading queue")
 struct TodayReadingQueueTests {
+  @Test("Process source labels prefer the Stream and otherwise use the sender display name")
+  func sourceLabels() {
+    let stream = TodayReadingQueueRequest.Row(
+      id: UUID(10_030), title: "Article", publisher: "Author <a@example.com>", role: .forYou,
+      arrivedAt: .distantPast, streamName: "Stream Name")
+    let sender = TodayReadingQueueRequest.Row(
+      id: UUID(10_029), title: "Mail", publisher: "\"Jane Example\" <jane@example.com>", role: .forYou,
+      arrivedAt: .distantPast)
+    #expect(stream.sourceLabel == "Stream Name")
+    #expect(sender.sourceLabel == "Jane Example")
+  }
+
   @MainActor
   @Test("selected role follows the selected row and is nil without a selection")
   func selectedRole() {

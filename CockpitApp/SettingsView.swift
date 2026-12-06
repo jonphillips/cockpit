@@ -5,7 +5,6 @@ import SwiftUI
 struct SettingsView: View {
   let model: ShellModel
   let followingModel: FollowingModel
-  let pendingFindModel: PendingFindListModel
   let dailyLinkModel: DailyLinkModel
   let morningPrep: MorningPrep
   let offerAlerts: OfferAlertsModel
@@ -53,9 +52,6 @@ struct SettingsView: View {
           NavigationLink(value: SettingsRoute.ai) {
             Label("AI Settings", systemImage: "brain")
           }
-          NavigationLink(value: SettingsRoute.pendingFinds) {
-            Label("Finds", systemImage: "sparkle.magnifyingglass")
-          }
         }
 
         Section {
@@ -96,8 +92,6 @@ struct SettingsView: View {
           PersonalKnowledgeView()
         case .ai:
           AISettingsView()
-        case .pendingFinds:
-          PendingFindListView(model: pendingFindModel)
         case .dailyLinks:
           DailyLinksView(model: dailyLinkModel)
         case let .reader(contentPieceID):

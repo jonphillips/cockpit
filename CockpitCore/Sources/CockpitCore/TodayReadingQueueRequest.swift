@@ -13,6 +13,7 @@ extension TodayReadingQueueRequest {
     public let id: ContentPiece.ID
     public let title: String
     public let publisher: String
+    private let resolvedSourceLabel: String?
     public let summary: String?
     public let role: ContentRole
     public let arrivedAt: Date
@@ -29,6 +30,7 @@ extension TodayReadingQueueRequest {
       id: ContentPiece.ID,
       title: String,
       publisher: String,
+      sourceLabel: String? = nil,
       summary: String? = nil,
       role: ContentRole,
       arrivedAt: Date,
@@ -44,6 +46,7 @@ extension TodayReadingQueueRequest {
       self.id = id
       self.title = title
       self.publisher = publisher
+      resolvedSourceLabel = sourceLabel
       self.summary = summary
       self.role = role
       self.arrivedAt = arrivedAt
@@ -58,8 +61,7 @@ extension TodayReadingQueueRequest {
     }
 
     public var sourceLabel: String {
-      if let streamName, !streamName.isEmpty { return streamName }
-      return SenderDisplayName.make(from: publisher)
+      resolvedSourceLabel ?? ContentPieceSourceLabel.make(publisher: publisher, streamName: streamName)
     }
   }
 }
@@ -153,6 +155,9 @@ extension TodayReadingQueueRequest {
       id: piece.id,
       title: piece.title,
       publisher: piece.publisher,
+      sourceLabel: ContentPieceSourceLabel.make(
+        publisher: piece.publisher, contentPieceID: piece.id,
+        artifactsByContentPieceID: inputs.artifactsByContentPieceID, streamsByID: inputs.streamByID),
       summary: piece.summary,
       role: routedRole ?? editionRole(for: editionEntry?.section),
       arrivedAt: ReceivedDate.resolve(
