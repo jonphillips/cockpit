@@ -255,25 +255,60 @@ struct MorningPrepTests {
     #expect(model.readyRun(on: store.days[0]) != nil)
   }
 
-  @Test("The next refresh is 5:30 local across midnight and daylight-saving changes")
+  @Test("The next refresh follows the 5:30 and daytime schedule across local-time edges")
   func nextRefreshDate() {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    let earlyMorning = calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 3))!
+    let fiveAM = calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 5))!
+    let fiveThirtyAM = calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 5, minute: 30))!
+    let sixAM = calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 6))!
+    let oneFifteenPM = calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 13, minute: 15))!
+    let eightPM = calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 20))!
+    let eightOhOnePM = calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 20, minute: 0, second: 1))!
+    let eightThirtyPM = calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 20, minute: 30))!
+    let tenPM = calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 22))!
     let beforeFallBackDay = calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 5, minute: 31))!
     let lateEvening = calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 23, minute: 50))!
     let fallBackNextMorning = calendar.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 5, minute: 30))!
     let beforeBoundary = calendar.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 5, minute: 29))!
     let afterBoundary = calendar.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 5, minute: 31))!
     let nextDay = calendar.date(from: DateComponents(year: 2026, month: 11, day: 2, hour: 5, minute: 30))!
-    let springBeforeBoundary = calendar.date(from: DateComponents(year: 2026, month: 3, day: 7, hour: 5, minute: 31))!
-    let springNextDay = calendar.date(from: DateComponents(year: 2026, month: 3, day: 8, hour: 5, minute: 30))!
+    var daylightSavingComponents = DateComponents(year: 2026, month: 11, day: 1, hour: 1, minute: 30)
+    daylightSavingComponents.timeZone = calendar.timeZone
+    let fallBackOneThirty = calendar.nextDate(
+      after: calendar.date(from: DateComponents(year: 2026, month: 11, day: 1))!.addingTimeInterval(-1),
+      matching: daylightSavingComponents, matchingPolicy: .nextTime, repeatedTimePolicy: .first, direction: .forward
+    )!
+    let acrossFallBack = fallBackOneThirty.addingTimeInterval(MorningPrepSchedule.daytimeRefreshInterval)
 
-    #expect(MorningPrepSchedule.nextRefresh(after: beforeFallBackDay, calendar: calendar) == fallBackNextMorning)
+    #expect(MorningPrepSchedule.nextRefresh(after: earlyMorning, calendar: calendar) ==
+      calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 5, minute: 30)))
+    #expect(MorningPrepSchedule.nextRefresh(after: fiveAM, calendar: calendar) ==
+      calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 5, minute: 30)))
+    #expect(MorningPrepSchedule.nextRefresh(after: fiveThirtyAM, calendar: calendar) ==
+      calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 7, minute: 30)))
+    #expect(MorningPrepSchedule.nextRefresh(after: sixAM, calendar: calendar) ==
+      calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 8)))
+    #expect(MorningPrepSchedule.nextRefresh(after: oneFifteenPM, calendar: calendar) ==
+      calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 15, minute: 15)))
+    #expect(MorningPrepSchedule.nextRefresh(after: eightPM, calendar: calendar) == tenPM)
+    #expect(MorningPrepSchedule.nextRefresh(after: eightOhOnePM, calendar: calendar) == fallBackNextMorning)
+    #expect(MorningPrepSchedule.nextRefresh(after: eightThirtyPM, calendar: calendar) == fallBackNextMorning)
+    #expect(MorningPrepSchedule.nextRefresh(after: beforeFallBackDay, calendar: calendar) ==
+      calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 7, minute: 31)))
     #expect(MorningPrepSchedule.nextRefresh(after: lateEvening, calendar: calendar) == fallBackNextMorning)
     #expect(MorningPrepSchedule.nextRefresh(after: beforeBoundary, calendar: calendar) ==
       calendar.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 5, minute: 30)))
-    #expect(MorningPrepSchedule.nextRefresh(after: afterBoundary, calendar: calendar) == nextDay)
-    #expect(MorningPrepSchedule.nextRefresh(after: springBeforeBoundary, calendar: calendar) == springNextDay)
+    #expect(MorningPrepSchedule.nextRefresh(after: afterBoundary, calendar: calendar) ==
+      calendar.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 7, minute: 31)))
+    #expect(calendar.component(.hour, from: acrossFallBack) == 2)
+    #expect(calendar.timeZone.secondsFromGMT(for: acrossFallBack) !=
+      calendar.timeZone.secondsFromGMT(for: fallBackOneThirty))
+    #expect(MorningPrepSchedule.nextRefresh(after: fallBackOneThirty, calendar: calendar) ==
+      calendar.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 5, minute: 30)))
+    #expect(MorningPrepSchedule.nextRefresh(after: nextDay, calendar: calendar) ==
+      calendar.date(from: DateComponents(year: 2026, month: 11, day: 2, hour: 7, minute: 30)))
   }
 
   @Test("A background run reschedules first and reports a refused request")
@@ -308,7 +343,7 @@ struct MorningPrepTests {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "America/New_York")!
     let testCalendar = calendar
-    let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: 7))!
+    let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: 6, minute: 30))!
     let store = MorningPrepRecordStore.inMemory()
     var ready = MorningPrepRun(trigger: .automation, startedAt: now.addingTimeInterval(-600))
     ready.mail = .synced(2)
@@ -343,6 +378,33 @@ struct MorningPrepTests {
     let oldData = try #require(try? JSONSerialization.data(withJSONObject: oldRecord))
     let decoded = try #require(try? JSONDecoder().decode(MorningPrepRun.self, from: oldData))
     #expect(decoded.outcome == nil)
+  }
+
+  @Test("A daytime background refresh runs and skips data that is still fresh")
+  func daytimeBackgroundRefreshWithFreshData() async {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    let testCalendar = calendar
+    let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: 9))!
+    let store = MorningPrepRecordStore.inMemory()
+    var ready = storedRun(
+      trigger: .automation, startedAt: now.addingTimeInterval(-3 * 60 * 60),
+      endedAt: now.addingTimeInterval(-3 * 60 * 60 + 60), mail: .synced(2),
+      feeds: .completed(succeeded: 4, attempted: 4))
+    ready.summaries = .completed(done: 0, waiting: 0)
+    store.save(ready, now: now)
+    let client = MorningPrepClient(
+      lastMailSync: { now.addingTimeInterval(-60) },
+      syncMail: { 0 },
+      lastFeedPoll: { now.addingTimeInterval(-60) },
+      pollFeeds: { _, _ in (4, 4) }, processOffers: { _ in (0, 0) })
+    let model = MorningPrep(client: client, store: store, now: { now }, calendar: { testCalendar })
+
+    let result = await model.run(.init(trigger: .backgroundRefresh))
+
+    #expect(result.outcome == nil)
+    #expect(result.mail == .skippedFresh)
+    #expect(result.feeds == .skippedFresh)
   }
 
   @Test("Today status derives every state from today's run records")
@@ -422,7 +484,7 @@ struct MorningPrepTests {
     calendar.timeZone = TimeZone(identifier: "America/New_York")!
     let testCalendar = calendar
     let firstOpen = calendar.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: 6))!
-    let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: 7, minute: 30))!
+    let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: 6, minute: 59))!
     let store = MorningPrepRecordStore.inMemory()
     store.recordFirstOpen(at: firstOpen, calendar: testCalendar)
     // The automation finished after first open, so it can't make the day ready, but it stops a later background run.
@@ -440,6 +502,90 @@ struct MorningPrepTests {
 
     #expect(marker.outcome == .alreadyReady)
     #expect(model.todayStatus(at: now) == .updated(automationEnd))
+  }
+
+  @Test("A later working run replaces the ready line; the first open's run and an already-ready marker do not")
+  func laterRunReplacesReadyTodayStatus() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    let testCalendar = calendar
+    let firstOpen = calendar.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: 7))!
+    let readyEnd = firstOpen.addingTimeInterval(-60)
+    let laterEnd = firstOpen.addingTimeInterval(4 * 60)
+    let ready = storedRun(
+      trigger: .automation, startedAt: firstOpen.addingTimeInterval(-10 * 60), endedAt: readyEnd,
+      mail: .synced(2), feeds: .completed(succeeded: 9, attempted: 9))
+    let store = MorningPrepRecordStore.inMemory()
+    store.recordFirstOpen(at: firstOpen, calendar: testCalendar)
+    store.save(ready, now: firstOpen)
+    let client = MorningPrepClient(
+      lastMailSync: { nil }, syncMail: { 0 }, lastFeedPoll: { nil },
+      pollFeeds: { _, _ in (0, 0) }, processOffers: { _ in (0, 0) })
+
+    // The run Jon's first open starts syncs mail, but the morning still reads Ready.
+    let firstOpenRun = storedRun(
+      trigger: .open, startedAt: firstOpen, endedAt: firstOpen.addingTimeInterval(20),
+      mail: .synced(1), feeds: .skippedFresh)
+    store.save(firstOpenRun, now: firstOpen.addingTimeInterval(20))
+    let openModel = MorningPrep(
+      client: client, store: store, now: { firstOpen.addingTimeInterval(20) }, calendar: { testCalendar })
+    #expect(openModel.todayStatus(at: firstOpen.addingTimeInterval(20)) == .ready(readyEnd))
+
+    let laterSuccess = storedRun(
+      trigger: .backgroundRefresh, startedAt: firstOpen.addingTimeInterval(60), endedAt: laterEnd,
+      mail: .synced(0), feeds: .completed(succeeded: 9, attempted: 9))
+    store.save(laterSuccess, now: laterEnd)
+    let updatedModel = MorningPrep(client: client, store: store, now: { laterEnd }, calendar: { testCalendar })
+    #expect(updatedModel.todayStatus(at: laterEnd) == .updated(laterEnd))
+
+    let laterProblem = storedRun(
+      trigger: .backgroundRefresh, startedAt: laterEnd.addingTimeInterval(60),
+      endedAt: laterEnd.addingTimeInterval(4 * 60), mail: .notAuthorized,
+      feeds: .completed(succeeded: 9, attempted: 9))
+    store.save(laterProblem, now: laterProblem.endedAt!)
+    let problemModel = MorningPrep(client: client, store: store, now: { laterProblem.endedAt! }, calendar: { testCalendar })
+    #expect(problemModel.todayStatus(at: laterProblem.endedAt!) == .problem("Mail not updated: sign in to Gmail"))
+
+    let marker = MorningPrepRun(
+      trigger: .backgroundRefresh, startedAt: laterProblem.endedAt!, endedAt: laterProblem.endedAt!,
+      state: .finished, outcome: .alreadyReady)
+    store.save(marker, now: laterProblem.endedAt!)
+    let markerModel = MorningPrep(client: client, store: store, now: { laterProblem.endedAt! }, calendar: { testCalendar })
+    #expect(markerModel.todayStatus(at: laterProblem.endedAt!) == .problem("Mail not updated: sign in to Gmail"))
+  }
+
+  @Test("Settings run status covers ready, updated, not-ready, and already-ready")
+  func settingsRunStatus() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    let testCalendar = calendar
+    let firstOpen = calendar.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: 7))!
+    let ready = storedRun(
+      trigger: .automation, startedAt: firstOpen.addingTimeInterval(-10 * 60),
+      endedAt: firstOpen.addingTimeInterval(-8 * 60), mail: .synced(2),
+      feeds: .completed(succeeded: 9, attempted: 9))
+    let updated = storedRun(
+      trigger: .backgroundRefresh, startedAt: firstOpen, endedAt: firstOpen.addingTimeInterval(2 * 60),
+      mail: .skippedFresh, feeds: .skippedFresh)
+    let notReady = storedRun(
+      trigger: .manual, startedAt: firstOpen.addingTimeInterval(-15 * 60),
+      endedAt: firstOpen.addingTimeInterval(-14 * 60), mail: .failed("offline"),
+      feeds: .completed(succeeded: 0, attempted: 0))
+    let alreadyReady = MorningPrepRun(
+      trigger: .backgroundRefresh, startedAt: firstOpen.addingTimeInterval(3 * 60),
+      endedAt: firstOpen.addingTimeInterval(3 * 60), state: .finished, outcome: .alreadyReady)
+    let store = MorningPrepRecordStore.inMemory()
+    store.recordFirstOpen(at: firstOpen, calendar: testCalendar)
+    [ready, updated, notReady, alreadyReady].forEach { store.save($0, now: firstOpen) }
+    let client = MorningPrepClient(
+      lastMailSync: { nil }, syncMail: { 0 }, lastFeedPoll: { nil },
+      pollFeeds: { _, _ in (0, 0) }, processOffers: { _ in (0, 0) })
+    let model = MorningPrep(client: client, store: store, now: { firstOpen }, calendar: { testCalendar })
+
+    #expect(model.status(for: ready) == .ready)
+    #expect(model.status(for: updated) == .updated)
+    #expect(model.status(for: notReady) == .notReady)
+    #expect(model.status(for: alreadyReady) == .alreadyReady)
   }
 
   @Test("Today status text covers ready, running, updated, and problems")

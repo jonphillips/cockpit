@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-06 — Daytime background refresh (`effort/daytime-refresh-background-refre`)
+
+- **Result:** Adds two-hour background refreshes from 7 AM through 10 PM, keeps ready-state short-circuiting before 7 AM only, and reports the latest daytime run in Today and Settings.
+- **Verification:** Ran against ce346a5 (pushed to origin/effort/daytime-refresh-background-refre). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swift test --package-path CockpitCore; swiftlint lint --strict --no-cache. Failed: none. 427 CockpitCore tests across 63 suites passed; strict SwiftLint, unsigned iOS build, and app test-target build passed. Focused MorningPrepTests: 19 passed.
+- **Owed:** daytime-refresh Dispatch 1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-06 — Today section limits and Process pills (`effort/today-process-navigation`)
 
 - **Result:** Today role sections show twenty rows with a per-role More control, and Process pills scroll to live queue sections without changing selection.

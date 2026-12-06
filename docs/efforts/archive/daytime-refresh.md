@@ -3,8 +3,8 @@
 Status: Dispatched
 Summary: Background refresh asks for the next run every two hours from 7 AM to 10 PM as well as at 5:30 AM, refreshes even when the morning was ready, and Today and Settings report daytime runs honestly. No schema, sync, or sharing change.
 
-Implements: [DECISIONS.md](../DECISIONS.md) §38, which amends §35. Everything else in §35 and the archived
-[morning-prep brief](archive/morning-prep.md) stands: one `MorningPrep` operation, the 20-second unattended budget,
+Implements: [DECISIONS.md](../../DECISIONS.md) §38, which amends §35. Everything else in §35 and the archived
+[morning-prep brief](morning-prep.md) stands: one `MorningPrep` operation, the 20-second unattended budget,
 no Gmail write and no frontier call unattended, and the freshness rules. If a change here seems to need any of that
 to move, stop and raise a `question-for-architect`.
 
@@ -42,7 +42,8 @@ on, a background run starts as usual, and the freshness rules skip what's fresh.
 ### 3. Today's line shows the newest run
 
 In `todayStatus(at:)`: `.ready(ready.endedAt)` only while no run that did work (`outcome == nil`) has started after the
-ready run ended. Once one has, the latest run decides the line as it already does without a ready run: interrupted or
+ready run ended, other than the run Jon's first open of the day started (opening the app always starts one).
+Once one has, the latest run decides the line as it already does without a ready run: interrupted or
 a problem, else `.updated(endedAt)`. A running run still shows `.running`.
 
 ### 4. Settings labels daytime runs as updates

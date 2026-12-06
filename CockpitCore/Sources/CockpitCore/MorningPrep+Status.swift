@@ -32,11 +32,27 @@ extension MorningPrep {
     if latest.state == .interrupted { return .problem("Update didn't finish") }
     if let day = days.first(where: { localCalendar.isDate($0.firstOpenAt, inSameDayAs: date) }),
       let ready = readyRun(on: day) {
-      return .ready(ready.endedAt ?? latest.endedAt ?? date)
+      // Opening the app starts a run of its own, so the run Jon's first open started keeps the Ready line.
+      // Any later run that did work replaces it.
+      let firstOpenRun = todayRuns.last { $0.trigger == .open && $0.startedAt >= day.firstOpenAt }
+      if latest.startedAt <= (ready.endedAt ?? .distantPast) || latest.id == firstOpenRun?.id {
+        return .ready(ready.endedAt ?? latest.endedAt ?? date)
+      }
     }
     if let problem = problemLine(for: latest) { return .problem(problem) }
     guard let endedAt = latest.endedAt else { return .problem("Update didn't finish") }
     return .updated(endedAt)
+  }
+
+  public func status(for run: MorningPrepRun) -> MorningPrepRunStatus {
+    if run.outcome == .alreadyReady { return .alreadyReady }
+    guard let day = days.first(where: { value in
+      var localCalendar = Calendar(identifier: .gregorian)
+      localCalendar.timeZone = TimeZone(identifier: value.timeZoneID) ?? .current
+      return localCalendar.isDate(run.startedAt, inSameDayAs: value.firstOpenAt)
+    }) else { return .notReady }
+    if readyRun(on: day)?.id == run.id { return .ready }
+    return run.startedAt >= day.firstOpenAt ? .updated : .notReady
   }
 
   func readyUnattendedRun(at date: Date) -> MorningPrepRun? {

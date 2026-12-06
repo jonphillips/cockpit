@@ -70,8 +70,12 @@ public final class MorningPrep {
       }
       return existing
     }
-    if request.trigger == .backgroundRefresh, readyUnattendedRun(at: now()) != nil {
-      let startedAt = now()
+    let currentTime = now()
+    let isBeforeDaytimeRefresh = calendar().component(.hour, from: currentTime)
+      < MorningPrepSchedule.firstDaytimeRefreshHour
+    if request.trigger == .backgroundRefresh, isBeforeDaytimeRefresh,
+      readyUnattendedRun(at: currentTime) != nil {
+      let startedAt = currentTime
       let alreadyReady = MorningPrepRun(
         trigger: .backgroundRefresh, startedAt: startedAt, endedAt: startedAt,
         state: .finished, outcome: .alreadyReady)
