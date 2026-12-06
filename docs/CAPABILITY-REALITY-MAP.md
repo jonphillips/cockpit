@@ -241,7 +241,7 @@ Shapes live in `docs/IMPLEMENTATION-CONTRACT.md`; this map only says what is in 
 |---|---|
 | On-device ingestion, judgment, enrichment | V1 architecture |
 | Edition tail materialized on request, at most once a day | V1 |
-| Unattended mail and feed prep (Shortcuts automation, background refresh) | Planned, best effort, never relied upon (DECISIONS §35) |
+| Unattended mail and feed prep (Shortcuts automation; background refresh at 5:30 AM and every two hours 7 AM–10 PM) | Planned, best effort, never relied upon (DECISIONS §35, §38) |
 | Designated ingesting device | V1 |
 | Server / hosted worker / ingest service | Rejected for V1; reopenable at Gate 1 on cost and latency evidence |
 | Composition cost and latency recorded on `Edition` | V1 |
