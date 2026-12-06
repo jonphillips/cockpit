@@ -14,13 +14,22 @@ struct TodayRoleSectionView: View {
     VStack(alignment: .leading, spacing: 0) {
       SectionLabel(title: section.title, count: section.rows.count)
         .padding(.bottom, 2)
-      ForEach(Array(section.rows.enumerated()), id: \.element.id) { index, row in
+      ForEach(Array(section.displayedRows.enumerated()), id: \.element.id) { index, row in
         if section.role == .forYou && index == 0 {
           leadRow(row)
         } else {
           let hasLead = section.role == .forYou
           emailRow(row, showsTopRule: hasLead ? index > 1 : index > 0)
         }
+      }
+      if section.hiddenCount > 0 {
+        Button("Show \(section.hiddenCount) more") {
+          model.expand(section.role)
+        }
+        .font(Theme.byline)
+        .foregroundStyle(Theme.accent)
+        .buttonStyle(.plain)
+        .padding(.vertical, 9)
       }
     }
     .confirmationDialog(

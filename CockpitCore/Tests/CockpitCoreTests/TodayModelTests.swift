@@ -42,6 +42,43 @@ struct TodayModelTests {
     expectNoDifference(model.sections[1].rows.map(\.id), [transactional])
   }
 
+  @Test("Today role sections cap at twenty, expand independently, and fill after a clear")
+  func roleSectionExpansion() async throws {
+    let personalIDs = (0..<21).map { UUID(7_900 + $0) }
+    for (index, id) in personalIDs.enumerated() {
+      try await seed(id, treatment: .personal, receivedAt: TimeInterval(9_000 + index))
+    }
+    let transactionalID = UUID(7_930)
+    try await seed(transactionalID, treatment: .transactional, receivedAt: 9_950)
+
+    let model = TodayModel()
+    try await model.$content.load()
+    let personal = try #require(model.sections.first { $0.role == .forYou })
+    let transactional = try #require(model.sections.first { $0.role == .transactional })
+
+    #expect(TodayModel.RoleSection(role: .forYou, rows: Array(personal.rows.prefix(19))).displayedRows.count == 19)
+    #expect(TodayModel.RoleSection(role: .forYou, rows: Array(personal.rows.prefix(20))).hiddenCount == 0)
+    #expect(personal.displayedRows.count == 20)
+    #expect(personal.hiddenCount == 1)
+    #expect(transactional.displayedRows.count == 1)
+    #expect(transactional.hiddenCount == 0)
+
+    model.expand(.forYou)
+    let expanded = try #require(model.sections.first { $0.role == .forYou })
+    let stillCollapsed = try #require(model.sections.first { $0.role == .transactional })
+    #expect(expanded.displayedRows.count == 21)
+    #expect(expanded.hiddenCount == 0)
+    #expect(stillCollapsed.displayedRows.count == 1)
+
+    let collapsedModel = TodayModel()
+    try await collapsedModel.$content.load()
+    let collapsed = try #require(collapsedModel.sections.first { $0.role == .forYou })
+    await collapsedModel.clear(try #require(collapsed.rows.first))
+    let afterClear = try #require(collapsedModel.sections.first { $0.role == .forYou })
+    #expect(afterClear.displayedRows.count == 20)
+    #expect(afterClear.hiddenCount == 0)
+  }
+
   @Test("The Feeds door shows only new items and leaves Today's count alone")
   func feedsDoor() {
     let streamID = UUID(7_801)

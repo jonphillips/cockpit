@@ -16,6 +16,7 @@ public final class TodayReadingQueueModel {
     public let rows: [TodayReadingQueueRequest.Row]
 
     public var id: ContentRole { role }
+    public var firstRowID: ContentPiece.ID? { rows.first?.id }
 
     public init(role: ContentRole, rows: [TodayReadingQueueRequest.Row]) {
       self.role = role
@@ -149,5 +150,15 @@ public final class TodayReadingQueueModel {
   var dispositionService: GmailDispositionService {
     let date = now
     return GmailDispositionService(client: dispositionClient, now: { date })
+  }
+}
+
+public extension TodayReadingQueueModel {
+  func scrollTarget(for role: ContentRole) -> ContentPiece.ID? {
+    Self.scrollTarget(for: role, in: sections)
+  }
+
+  static func scrollTarget(for role: ContentRole, in sections: [Section]) -> ContentPiece.ID? {
+    sections.first { $0.role == role }?.firstRowID
   }
 }
