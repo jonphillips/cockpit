@@ -1651,7 +1651,7 @@ Offer Watch stayed report-only.
 
 **Still out.** Any change to what Offer Watch reads, decides or sends. It changes only when the record is written.
 
-**Amends.** Nothing; §34 and ADR-0003 hold. Brief: `docs/efforts/offer-watch-record-first.md` (Dispatch 1).
+**Amends.** Nothing; §34 and ADR-0003 hold. Brief: `docs/efforts/archive/offer-watch-record-first.md` (Dispatch 1).
 
 ---
 
