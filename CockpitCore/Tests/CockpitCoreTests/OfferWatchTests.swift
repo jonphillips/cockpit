@@ -323,6 +323,62 @@ struct OfferWatchTests {
     #expect(state.ledger.last?.outcome == .sent)
   }
 
+  @Test("A filter save failure after APNs acceptance keeps the message known for the next poll")
+  func filterPostSendSaveFailureCannotDuplicate() async throws {
+    let client = filterClient(
+      baseline: { .init(accountID: "jon@example.com", historyID: "h0", messages: []) },
+      changes: { _, _, _ in .init(accountID: "jon@example.com", historyID: "h2", messages: [self.filterMessage()]) })
+    let evaluator = OfferWatchFilterEvaluator(modelClient: StubModelClient.constant(
+      #"{"isScarceOffer":true,"kind":"dinner","title":"Winemaker dinner","when":"Friday","deadline":"Today","evidence":"Limited seats"}"#))
+    let saveCount = LockedBox(0)
+    let sends = LockedBox(0)
+    var dependencies = filterDependencies(client: client, evaluator: evaluator, enabled: true) { _, _, _ in
+      sends.update { $0 += 1 }
+      return APNsDelivery(statusCode: 200)
+    }
+    dependencies.saveState = { _ in
+      let count = saveCount.get() + 1
+      saveCount.set(count)
+      if count == 2 { throw URLError(.cannotWriteToFile) }
+    }
+    var state = OfferWatchState(now: start)
+    state.historyID = "h1"; state.promotionsSince = start
+    do {
+      try await OfferWatchFilterPolling.poll(state: &state, pairings: [phone], accountID: "jon@example.com",
+        token: "token", now: start, calendar: .current, dependencies: dependencies)
+      Issue.record("Expected the final filter state save to fail")
+    } catch {}
+    #expect(state.ledger.last?.outcome == .sent)
+    #expect(sends.get() == 1)
+
+    try await OfferWatchFilterPolling.poll(state: &state, pairings: [phone], accountID: "jon@example.com",
+      token: "token", now: start.addingTimeInterval(120), calendar: .current, dependencies: dependencies)
+    #expect(sends.get() == 1)
+  }
+
+  @Test("A throwing filter send still attempts every remaining pairing")
+  func filterSendThrowContinuesPairings() async throws {
+    let client = filterClient(
+      baseline: { .init(accountID: "jon@example.com", historyID: "h0", messages: []) },
+      changes: { _, _, _ in .init(accountID: "jon@example.com", historyID: "h2", messages: [self.filterMessage()]) })
+    let evaluator = OfferWatchFilterEvaluator(modelClient: StubModelClient.constant(
+      #"{"isScarceOffer":true,"kind":"dinner","title":"Winemaker dinner","when":"Friday","deadline":"Today","evidence":"Limited seats"}"#))
+    let tablet = OfferWatchPairing(id: "tablet", name: "Tablet", token: "tablet-token", environment: .production)
+    let attempted = LockedBox<[String]>([])
+    var dependencies = filterDependencies(client: client, evaluator: evaluator, enabled: true) { _, pairing, _ in
+      attempted.update { $0.append(pairing.id) }
+      if pairing.id == phone.id { throw URLError(.cannotConnectToHost) }
+      return APNsDelivery(statusCode: 200)
+    }
+    dependencies.saveState = { _ in }
+    var state = OfferWatchState(now: start)
+    state.historyID = "h1"; state.promotionsSince = start
+    try await OfferWatchFilterPolling.poll(state: &state, pairings: [phone, tablet], accountID: "jon@example.com",
+      token: "token", now: start, calendar: .current, dependencies: dependencies)
+    #expect(attempted.get() == [phone.id, tablet.id])
+    #expect(state.ledger.last?.outcome == .sent)
+  }
+
   @Test("A failing filter route doesn't stop the poll or back off Watched alerts")
   func filterFailureIsIsolated() async {
     let saved = LockedBox<OfferWatchState?>(nil)
@@ -433,13 +489,19 @@ struct OfferWatchTests {
     ]
     let state = LockedBox(initial)
     let sends = LockedBox(0)
+    let saveCount = LockedBox(0)
     let dependencies = OfferWatchRuntimeDependencies(
       accessToken: { "token" }, accountID: { _ in "jon@example.com" },
       watchedAddresses: { WatchedAddressList(addresses: ["offers@example.com"], source: .local) },
       listIDs: { _, _, _ in ["sent-before-crash", "crashed-during-send"] },
       fetchMessage: { _, _ in Issue.record("Known messages must not be fetched"); throw CancellationError() },
       send: { _, _, _ in sends.update { $0 += 1 }; return APNsDelivery(statusCode: 200) },
-      loadState: { state.get() }, saveState: { state.set($0) }, loadPairings: { [phone] },
+      loadState: { state.get() }, saveState: { saved in
+        let count = saveCount.get() + 1
+        saveCount.set(count)
+        if count == 1 { throw URLError(.cannotWriteToFile) }
+        state.set(saved)
+      }, loadPairings: { [phone] },
       removePairings: { _ in }, now: { start }, sleep: { _ in throw CancellationError() })
     await OfferWatchRunner(
       configuration: .init(hasClientPath: true, hasAPNsKey: true, hasAPNsIdentity: true),
@@ -447,6 +509,7 @@ struct OfferWatchTests {
     #expect(state.get().ledger.map(\.outcome) == [.sent, .interrupted])
     #expect(state.get().ledger.last?.messageID == "crashed-during-send")
     #expect(sends.get() == 0)
+    #expect(saveCount.get() >= 2)
   }
 
   @Test("A fresh sender baseline prevents old mail from being listed")
@@ -808,6 +871,21 @@ struct OfferWatchTests {
     #expect(state.lastHeartbeatAt == nil)
   }
 
+  @Test("A heartbeat timestamp saved by a prior run suppresses that day's retry")
+  func heartbeatSaveSurvivesRestart() async throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    let day = calendar.startOfDay(for: start).addingTimeInterval(9 * 60 * 60)
+    var state = OfferWatchState(now: start)
+    state.lastHeartbeatAt = day
+    let sends = LockedBox(0)
+    let processor = OfferWatchProcessor(
+      listIDs: { _, _ in [] }, fetchMessage: { _ in throw CancellationError() },
+      send: { _, _, _ in sends.update { $0 += 1 }; return APNsDelivery(statusCode: 200) })
+    try await processor.sendHeartbeat(state: &state, pairings: [phone], now: day, calendar: calendar)
+    #expect(sends.get() == 0)
+  }
+
   @Test("JWT has APNs claims and a verifiable ES256 signature")
   func jwtClaimsAndSignature() throws {
     let key = P256.Signing.PrivateKey()
@@ -962,16 +1040,21 @@ struct OfferWatchTests {
   func statusRateLimit() async {
     let state = LockedBox(OfferWatchState(now: start))
     let sent = LockedBox<[OfferWatchAlert]>([])
+    let events = LockedBox<[String]>([])
     let dependencies = OfferWatchRuntimeDependencies(
       accessToken: { throw CancellationError() }, accountID: { _ in "account" },
       watchedAddresses: { WatchedAddressList(addresses: [], source: .local) },
       listIDs: { _, _, _ in [] }, fetchMessage: { _, _ in throw CancellationError() },
       send: { alert, _, _ in
         #expect(state.get().lastStatusAt[OfferWatchStatusKind.missingConfiguration.rawValue] == start)
+        events.update { $0.append("send") }
         sent.update { $0.append(alert) }
         return APNsDelivery(statusCode: 200)
       },
-      loadState: { state.get() }, saveState: { state.set($0) }, loadPairings: { [phone] },
+      loadState: { state.get() }, saveState: { saved in
+        state.set(saved)
+        events.update { $0.append("save") }
+      }, loadPairings: { [phone] },
       removePairings: { _ in }, now: { start }, sleep: { _ in throw CancellationError() })
     let runner = OfferWatchRunner(
       configuration: .init(hasClientPath: false, hasAPNsKey: true, hasAPNsIdentity: true),
@@ -981,6 +1064,27 @@ struct OfferWatchTests {
     #expect(sent.get().count == 1)
     #expect(sent.get().first?.collapseID == "offer-watch-status-missingConfiguration")
     #expect(state.get().lastStatusAt[OfferWatchStatusKind.missingConfiguration.rawValue] == start)
+    #expect(Array(events.get().prefix(3)) == ["save", "send", "save"])
+  }
+
+  @Test("offerwatch report includes interrupted message sender and subject")
+  func reportListsInterruptedMessages() throws {
+    let directory = FileManager.default.temporaryDirectory
+      .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = OfferWatchStore(directory: directory)
+    var state = OfferWatchState(now: start)
+    state.ledger = [.init(
+      messageID: "interrupted-report-id", recordedAt: start, outcome: .interrupted,
+      sender: "Club <offers@example.com>", subject: "Maybe delivered offer")]
+    try store.save(state)
+
+    try OfferWatchReport.write(args: ["--days", "14"], store: store)
+    let report = try String(contentsOf: directory.appending(path: "report.md"), encoding: .utf8)
+    #expect(report.contains("## Interrupted messages"))
+    #expect(report.contains("Club <offers@example.com>"))
+    #expect(report.contains("Maybe delivered offer"))
+    #expect(report.contains("interrupted-report-id"))
   }
 
   @Test(

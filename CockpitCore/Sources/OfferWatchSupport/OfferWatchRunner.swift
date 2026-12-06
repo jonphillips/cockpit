@@ -129,12 +129,12 @@ public struct OfferWatchRunner: Sendable {
       do { try await dependencies.saveState(state) }
       catch {
         dependencies.log("Offer Watch interrupted state could not be saved: \(error.localizedDescription)")
-        return
       }
     }
     state.establishBaseline(at: dependencies.now())
     guard configuration.hasClientPath, configuration.hasAPNsKey, configuration.hasAPNsIdentity else {
       await report(.missingConfiguration, state: &state)
+      try? await dependencies.saveState(state)
       return
     }
 
@@ -150,11 +150,13 @@ public struct OfferWatchRunner: Sendable {
         switch error {
         case .accountChanged:
           await report(.accountChanged, state: &state)
+          try? await dependencies.saveState(state)
           return
         }
       } catch {
         if let kind = Self.terminalStatus(for: error) {
           await report(kind, state: &state)
+          try? await dependencies.saveState(state)
           return
         }
         dependencies.log("Offer Watch transient failure; retrying in \(backoff): \(error.localizedDescription)")

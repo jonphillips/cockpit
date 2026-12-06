@@ -46,13 +46,18 @@ extension OfferWatchRunner {
     let alert = OfferWatchPayload.status(
       title: "Offer Watch", body: "A paired device token was rejected. Pair that device again.",
       collapseID: "offer-watch-status")
-    for pairing in pairings where !deadIDs.contains(pairing.id) {
+    let remaining = pairings.filter { !deadIDs.contains($0.id) }
+    for pairing in remaining {
       do {
         let delivery = try await dependencies.send(alert, pairing, true)
         APNsRefusalLogger.log(kind: "status", pairing: pairing, delivery: delivery, log: dependencies.log)
       } catch {
         APNsRefusalLogger.log(kind: "status", pairing: pairing, delivery: nil, log: dependencies.log)
       }
+    }
+    if remaining.isEmpty {
+      let deadNames = pairings.filter { deadIDs.contains($0.id) }.map(\.name)
+      dependencies.log("Offer Watch removed dead pairing(s): \(deadNames.formatted()).")
     }
   }
 

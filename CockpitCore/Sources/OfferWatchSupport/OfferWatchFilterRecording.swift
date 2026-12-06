@@ -4,7 +4,7 @@ import Foundation
 extension OfferWatchFilterPolling {
   static func record(
     _ message: GmailInboxMessage, muted: Set<String>, alertsEnabled: Bool,
-    state: OfferWatchState, pairings: [OfferWatchPairing], now: Date, calendar: Calendar,
+    state: inout OfferWatchState, pairings: [OfferWatchPairing], now: Date, calendar: Calendar,
     dependencies: OfferWatchRuntimeDependencies
   ) async throws -> OfferWatchLedgerEntry? {
     let sender = OfferWatchState.address(from: message.header(named: "From"))?.lowercased() ?? ""
@@ -36,14 +36,14 @@ extension OfferWatchFilterPolling {
         sender: sender, subject: subject, reason: reason, imageOnly: imageOnly)
     case let .verdict(verdict):
       return try await record(verdict, message: message, sender: sender, subject: subject, body: body,
-        imageOnly: imageOnly, alertsEnabled: alertsEnabled, state: state,
+        imageOnly: imageOnly, alertsEnabled: alertsEnabled, state: &state,
         pairings: pairings, now: now, calendar: calendar, dependencies: dependencies)
     }
   }
 
   static func record(
     _ verdict: OfferWatchFilterVerdict, message: GmailInboxMessage, sender: String, subject: String,
-    body: String, imageOnly: Bool, alertsEnabled: Bool, state: OfferWatchState,
+    body: String, imageOnly: Bool, alertsEnabled: Bool, state: inout OfferWatchState,
     pairings: [OfferWatchPairing], now: Date, calendar: Calendar,
     dependencies: OfferWatchRuntimeDependencies
   ) async throws -> OfferWatchLedgerEntry? {
@@ -62,7 +62,7 @@ extension OfferWatchFilterPolling {
     if alertsEnabled {
       return try await deliverAlert(
         verdict, message: message, sender: sender, subject: subject, imageOnly: imageOnly,
-        delay: delay, state: state, pairings: pairings, now: now, calendar: calendar,
+        delay: delay, state: &state, pairings: pairings, now: now, calendar: calendar,
         dependencies: dependencies)
     }
     return .init(messageID: message.id, recordedAt: now, outcome: .filterWouldAlert, route: .filter,
@@ -73,7 +73,7 @@ extension OfferWatchFilterPolling {
 
   private static func deliverAlert(
     _ verdict: OfferWatchFilterVerdict, message: GmailInboxMessage, sender: String, subject: String,
-    imageOnly: Bool, delay: TimeInterval?, state: OfferWatchState, pairings: [OfferWatchPairing],
+    imageOnly: Bool, delay: TimeInterval?, state: inout OfferWatchState, pairings: [OfferWatchPairing],
     now: Date, calendar: Calendar, dependencies: OfferWatchRuntimeDependencies
   ) async throws -> OfferWatchLedgerEntry? {
     let sentToday = state.ledger.filter {
@@ -89,40 +89,26 @@ extension OfferWatchFilterPolling {
       sender: sender, subject: subject, kind: verdict.kind, title: verdict.title,
       when: verdict.when, deadline: verdict.deadline, evidence: verdict.evidence,
       verdictDelay: delay, imageOnly: imageOnly)
-    var pendingState = state
-    pendingState.ledger.append(pending)
-    try await dependencies.saveState(pendingState)
-    let delivery: FilterDelivery
-    do {
-      delivery = try await deliver(alert, pairings: pairings, passive: passive, dependencies: dependencies)
-    } catch let error as FilterSendFailure {
-      var recorded: OfferWatchLedgerEntry?
-      if error.accepted {
-        var delivered = pending
-        delivered.outcome = passive ? .passive : .sent
-        var deliveredState = state
-        deliveredState.ledger.append(delivered)
-        try await dependencies.saveState(deliveredState)
-        recorded = delivered
-      } else {
-        try await dependencies.saveState(state)
-      }
-      throw FilterSendFailure(accepted: error.accepted, underlying: error.underlying, recorded: recorded)
+    let ledgerIndex = state.ledger.count
+    state.ledger.append(pending)
+    do { try await dependencies.saveState(state) }
+    catch {
+      state.ledger.remove(at: ledgerIndex)
+      throw error
     }
+    let delivery = await deliver(alert, pairings: pairings, passive: passive, dependencies: dependencies)
     let outcome: OfferWatchLedgerEntry.Outcome
     switch delivery {
     case .accepted: outcome = passive ? .passive : .sent
     case .refused: outcome = .undeliverable
     case .credentialsRefused:
+      state.ledger.remove(at: ledgerIndex)
       try await dependencies.saveState(state)
       return nil
     }
-    var entry = pending
-    entry.outcome = outcome
-    var finalState = state
-    finalState.ledger.append(entry)
-    try await dependencies.saveState(finalState)
-    return entry
+    state.ledger[ledgerIndex].outcome = outcome
+    try await dependencies.saveState(state)
+    return state.ledger[ledgerIndex]
   }
 
   enum FilterDelivery { case accepted, refused, credentialsRefused }
@@ -130,7 +116,7 @@ extension OfferWatchFilterPolling {
   static func deliver(
     _ alert: OfferWatchAlert, pairings: [OfferWatchPairing], passive: Bool,
     dependencies: OfferWatchRuntimeDependencies
-  ) async throws -> FilterDelivery {
+  ) async -> FilterDelivery {
     var accepted = false
     var credentialsRefused = false
     for pairing in pairings {
@@ -139,7 +125,7 @@ extension OfferWatchFilterPolling {
         result = try await dependencies.send(alert, pairing, passive)
       } catch {
         APNsRefusalLogger.log(kind: "filter", pairing: pairing, delivery: nil, log: dependencies.log)
-        throw FilterSendFailure(accepted: accepted, underlying: error)
+        continue
       }
       APNsRefusalLogger.log(kind: "filter", pairing: pairing, delivery: result, log: dependencies.log)
       if result.statusCode == 403 { credentialsRefused = true }
@@ -147,12 +133,6 @@ extension OfferWatchFilterPolling {
     }
     if accepted { return .accepted }
     return credentialsRefused ? .credentialsRefused : .refused
-  }
-
-  struct FilterSendFailure: Error {
-    let accepted: Bool
-    let underlying: any Error
-    var recorded: OfferWatchLedgerEntry? = nil
   }
 
   /// Once per local day, like the runner's other self-reports.

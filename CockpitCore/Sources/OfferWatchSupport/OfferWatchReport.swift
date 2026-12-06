@@ -1,13 +1,12 @@
 import Foundation
-import OfferWatchSupport
 
 enum OfferWatchReportError: Error { case invalidArguments }
 
-enum OfferWatchReport {
+public enum OfferWatchReport {
   // The trial's proposed minimum observation window is two weeks.
   private static let defaultWindowDays = 14
 
-  static func write(args: [String], store: OfferWatchStore) throws {
+  public static func write(args: [String], store: OfferWatchStore) throws {
     var days = defaultWindowDays
     if let index = args.firstIndex(of: "--days") {
       guard args.indices.contains(index + 1), let parsed = Int(args[index + 1]), parsed > 0 else { throw OfferWatchReportError.invalidArguments }
