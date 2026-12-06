@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-06 — Finds is a tab, scanned and cleared fast · Dispatch 1 (`effort/finds-is-a-tab-scanned-and-clear`)
+
+- **Result:** Moved Finds into the shell, added source context and a live decision badge, and implemented transactional Dismiss All with guarded Undo.
+- **Verification:** Ran against 9aa84ab (pushed to origin/effort/finds-is-a-tab-scanned-and-clear). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swift test --package-path CockpitCore; swiftlint lint --strict --no-cache. Failed: none. 422 CockpitCore tests; strict lint and both Xcode build gates passed.
+- **Owed:** finds-tab Dispatch 1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-03 — Offer Find resolution (`effort/offer-find-resolution`)
 
 - **Result:** Pending offer Finds now derive their section from the offer's Today membership. The Find state remains unchanged, and dismissed-looking proposals keep Save and recipe referral actions.
