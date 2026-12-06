@@ -31,12 +31,23 @@ extension MorningPrep {
     guard let latest = todayRuns.first else { return nil }
     if latest.state == .interrupted { return .problem("Update didn't finish") }
     if let day = days.first(where: { localCalendar.isDate($0.firstOpenAt, inSameDayAs: date) }),
-      let ready = readyRun(on: day) {
+      let ready = readyRun(on: day), latest.startedAt <= (ready.endedAt ?? .distantPast) {
       return .ready(ready.endedAt ?? latest.endedAt ?? date)
     }
     if let problem = problemLine(for: latest) { return .problem(problem) }
     guard let endedAt = latest.endedAt else { return .problem("Update didn't finish") }
     return .updated(endedAt)
+  }
+
+  public func status(for run: MorningPrepRun) -> MorningPrepRunStatus {
+    if run.outcome == .alreadyReady { return .alreadyReady }
+    guard let day = days.first(where: { value in
+      var localCalendar = Calendar(identifier: .gregorian)
+      localCalendar.timeZone = TimeZone(identifier: value.timeZoneID) ?? .current
+      return localCalendar.isDate(run.startedAt, inSameDayAs: value.firstOpenAt)
+    }) else { return .notReady }
+    if readyRun(on: day)?.id == run.id { return .ready }
+    return run.startedAt >= day.firstOpenAt ? .updated : .notReady
   }
 
   func readyUnattendedRun(at date: Date) -> MorningPrepRun? {

@@ -33,7 +33,7 @@ struct MorningPrepSettingsView: View {
             } label: {
               VStack(alignment: .leading, spacing: 3) {
                 HStack {
-                  Text(status(for: run)).fontWeight(.semibold)
+                  Text(statusLabel(model.status(for: run))).fontWeight(.semibold)
                   Spacer()
                   Text(run.startedAt.formatted(date: .abbreviated, time: .shortened))
                     .foregroundStyle(.secondary)
@@ -50,14 +50,13 @@ struct MorningPrepSettingsView: View {
     .navigationTitle("Morning prep")
   }
 
-  private func status(for run: MorningPrepRun) -> String {
-    if run.outcome == .alreadyReady { return "Already ready" }
-    guard let day = model.days.first(where: { value in
-      var calendar = Calendar(identifier: .gregorian)
-      calendar.timeZone = TimeZone(identifier: value.timeZoneID) ?? .current
-      return calendar.isDate(run.startedAt, inSameDayAs: value.firstOpenAt)
-    }) else { return "Not ready" }
-    return model.readyRun(on: day)?.id == run.id ? "Ready" : "Not ready"
+  private func statusLabel(_ status: MorningPrepRunStatus) -> String {
+    switch status {
+    case .alreadyReady: "Already ready"
+    case .ready: "Ready"
+    case .updated: "Updated"
+    case .notReady: "Not ready"
+    }
   }
 
   private func triggerName(_ trigger: MorningPrepTrigger) -> String {

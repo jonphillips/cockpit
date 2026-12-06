@@ -23,19 +23,6 @@ public struct MorningPrepRequest: Sendable {
   }
 }
 
-public enum MorningPrepSchedule {
-  /// The next local 5:30 AM boundary. `nextDate` handles daylight-saving transitions in `calendar`.
-  public static func nextRefresh(after date: Date, calendar: Calendar = .current) -> Date? {
-    calendar.nextDate(
-      after: date,
-      matching: DateComponents(hour: 5, minute: 30),
-      matchingPolicy: .nextTime,
-      repeatedTimePolicy: .first,
-      direction: .forward
-    )
-  }
-}
-
 public struct MorningPrepSchedulerClient: Sendable {
   public var schedule: @MainActor @Sendable (Date) async throws -> Void
 
