@@ -46,11 +46,13 @@ public enum PendingFindOperations {
   public enum Failure: LocalizedError, Equatable, Sendable {
     case cannotRefer
     case cannotUnconfirm
+    case cannotUndismiss
 
     public var errorDescription: String? {
       switch self {
       case .cannotRefer: "This Find was already sent or is no longer available."
       case .cannotUnconfirm: "Only a kept Find can be un-kept."
+      case .cannotUndismiss: "Only a dismissed Find can be restored."
       }
     }
   }
@@ -116,6 +118,14 @@ public enum PendingFindOperations {
   /// Records Jon's explicit decision to reject a proposed Find.
   public static func dismiss(_ id: PendingFind.ID, in db: Database) throws {
     try PendingFind.find(id).update { $0.state = #bind(PendingFindState.dismissed) }.execute(db)
+  }
+
+  /// Reverses Dismiss only while the Find is still dismissed.
+  public static func undismiss(_ id: PendingFind.ID, in db: Database) throws {
+    guard let find = try PendingFind.find(id).fetchOne(db), find.state == .dismissed else {
+      throw Failure.cannotUndismiss
+    }
+    try PendingFind.find(id).update { $0.state = #bind(PendingFindState.pending) }.execute(db)
   }
 
   public static func refer(_ id: PendingFind.ID, in db: Database) throws {

@@ -6,13 +6,16 @@ import SQLiteData
 @MainActor
 @Observable
 public final class PendingFindListModel {
-  @ObservationIgnored @Dependency(\.defaultDatabase) private var database
+  @ObservationIgnored @Dependency(\.defaultDatabase) var database
   @ObservationIgnored @Dependency(\.gmailDispositionClient) private var dispositionClient
   @ObservationIgnored @Dependency(\.findReferralHandoffClient) private var findReferralClient
   @ObservationIgnored @Dependency(\.date.now) private var now
   @ObservationIgnored @Dependency(\.uuid) private var uuid
   @ObservationIgnored @Fetch(PendingFindListRequest()) public var content = .init()
   public private(set) var showDismissed = false
+  public var selectedFindID: PendingFind.ID?
+  public internal(set) var undoBatch: [PendingFind.ID]?
+  public var preferredCompactColumn: CompactNavigationColumn = .sidebar
   public var errorMessage: String?
   public var errorTitle = "Couldn't Send Find"
   public private(set) var strandedReferrals: [PendingFind.ID: FindReferralStrand] = [:]
@@ -24,6 +27,7 @@ public final class PendingFindListModel {
   public var needsDecisionRows: [PendingFindListRequest.Row] {
     rows.filter { $0.section == .needsDecision }
   }
+  public var needsDecisionCount: Int { needsDecisionRows.count }
   public var savedRows: [PendingFindListRequest.Row] { rows.filter { $0.section == .saved } }
   public var resolvedRows: [PendingFindListRequest.Row] { rows.filter { $0.section == .resolved } }
   public var dismissedRows: [PendingFindListRequest.Row] { rows.filter { $0.section == .dismissed } }
@@ -32,6 +36,7 @@ public final class PendingFindListModel {
   public func load() async -> Bool {
     do {
       _ = try await $content.load(PendingFindListRequest(showDismissed: showDismissed))
+      clearSelectionIfNeeded()
       return true
     } catch is CancellationError {
       return false
@@ -46,7 +51,16 @@ public final class PendingFindListModel {
     showDismissed = show
   }
 
+  public func select(_ id: PendingFind.ID?) { selectedFindID = id }
+
+  public func clearSelectionIfNeeded() {
+    if let selectedFindID, !rows.contains(where: { $0.id == selectedFindID }) {
+      self.selectedFindID = nil
+    }
+  }
+
   public func confirm(_ id: PendingFind.ID) async {
+    undoBatch = nil
     errorMessage = nil
     do {
       guard let pieceID = try await database.read({ db in
@@ -64,9 +78,13 @@ public final class PendingFindListModel {
     }
   }
 
-  public func dismiss(_ id: PendingFind.ID) async { await update(id, state: .dismissed) }
+  public func dismiss(_ id: PendingFind.ID) async {
+    undoBatch = nil
+    await update(id, state: .dismissed)
+  }
 
   public func sendToYesChef(_ id: PendingFind.ID) async {
+    undoBatch = nil
     errorTitle = "Couldn't Send Find"
     do {
       let sentAt = now
@@ -94,6 +112,7 @@ public final class PendingFindListModel {
   }
 
   private func update(_ id: PendingFind.ID, state: PendingFindState) async {
+    undoBatch = nil
     errorMessage = nil
     do {
       try await database.write { db in
@@ -170,6 +189,7 @@ extension PendingFindListModel {
   }
 
   public func returnStrandedReferralToConfirmed(for findID: PendingFind.ID) async {
+    undoBatch = nil
     guard let strand = strandedReferrals[findID] else { return }
     do {
       let referralID: UUID

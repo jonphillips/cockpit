@@ -75,6 +75,145 @@ struct PendingFindListTests {
     #expect(model.dismissedRows.isEmpty)
   }
 
+  @Test("Dismiss All changes only displayed pending IDs and Undo skips Finds already saved")
+  func dismissAllAndUndo() async throws {
+    let ids = [UUID(92_101), UUID(92_102), UUID(92_103)]
+    let pieceIDs = [UUID(92_111), UUID(92_112), UUID(92_113)]
+    try await database.write { db in
+      for index in ids.indices {
+        try ContentPiece.insert {
+          ContentPiece.Draft(ContentPiece(
+            id: pieceIDs[index], kind: .article, title: "Source \(index)", publisher: "Publisher",
+            createdAt: .distantPast))
+        }.execute(db)
+        try PendingFind.insert {
+          PendingFind.Draft(PendingFind(
+            id: ids[index], contentPieceID: pieceIDs[index], kind: "restaurant",
+            name: "Find \(index)", descriptor: "", rationale: ""))
+        }.execute(db)
+      }
+    }
+
+    let model = PendingFindListModel()
+    await model.load()
+    #expect(model.needsDecisionCount == 3)
+    model.select(ids[0])
+    await model.dismissAll([ids[0], ids[1]])
+    #expect(model.needsDecisionRows.map(\.id) == [ids[2]])
+    #expect(model.dismissedRows.isEmpty)
+    #expect(model.selectedFindID == nil)
+    #expect(model.undoBatch?.count == 2)
+
+    try await database.write { db in try PendingFindOperations.confirm(ids[1], in: db) }
+    await model.undoDismissAll()
+    let states = try await database.read { db in
+      try ids.map { id in try #require(PendingFind.find(id).fetchOne(db)?.state) }
+    }
+    #expect(states == [.pending, .confirmed, .pending])
+    #expect(model.undoBatch == nil)
+  }
+
+  @Test("Another Find decision forgets the Dismiss All batch")
+  func anotherDecisionForgetsBatch() async throws {
+    let first = try await seedOfferFind("batch-first", treatment: .newsletter)
+    let second = try await seedOfferFind("batch-second", treatment: .newsletter)
+    let model = PendingFindListModel()
+    await model.load()
+    let ids = model.needsDecisionRows
+      .filter { $0.contentPieceID == first || $0.contentPieceID == second }.map(\.id)
+
+    await model.dismissAll(ids)
+    #expect(model.undoBatch?.count == 2)
+    await model.confirm(ids[0])
+    #expect(model.undoBatch == nil)
+  }
+
+  @Test("Needs a decision count follows an offer as it leaves Today")
+  func needsDecisionCountFollowsTodayMembership() async throws {
+    let pieceID = try await seedOfferFind("counted-offer")
+    let model = PendingFindListModel()
+    await model.load()
+    #expect(model.needsDecisionCount == 1)
+
+    try await database.write { db in
+      try TodayAttentionOperations.clear(pieceID, at: .distantPast, in: db)
+    }
+    await model.load()
+    #expect(model.needsDecisionCount == 0)
+    #expect(model.rows.isEmpty)
+  }
+
+  @Test("Undismiss permits dismissed only")
+  func undismissIsGuarded() async throws {
+    let states: [PendingFindState] = [.pending, .confirmed, .referred, .handedOff, .declined, .dismissed]
+    let ids = states.map { _ in UUID() }
+    try await database.write { db in
+      for (index, state) in states.enumerated() {
+        let pieceID = UUID()
+        try ContentPiece.insert {
+          ContentPiece.Draft(ContentPiece(
+            id: pieceID, kind: .article, title: "Source", publisher: "Publisher", createdAt: .distantPast))
+        }.execute(db)
+        try PendingFind.insert {
+          PendingFind.Draft(PendingFind(
+            id: ids[index], contentPieceID: pieceID, kind: "restaurant", name: "Find",
+            descriptor: "", rationale: "", state: state))
+        }.execute(db)
+        if state == .dismissed {
+          try PendingFindOperations.undismiss(ids[index], in: db)
+        } else {
+          #expect(throws: PendingFindOperations.Failure.cannotUndismiss) {
+            try PendingFindOperations.undismiss(ids[index], in: db)
+          }
+        }
+      }
+    }
+  }
+
+  @Test("Find rows share the Process source label rule and include the source title")
+  func sourceLabels() async throws {
+    let date = Date(timeIntervalSince1970: 1_800_000_000)
+    let streamID = UUID(92_201)
+    let streamPieceID = UUID(92_202)
+    let gmailPieceID = UUID(92_203)
+    try await database.write { db in
+      try Stream.insert {
+        Stream.Draft(Stream(
+          id: streamID, name: "Eater NY", publisher: "Eater", transport: .rss,
+          locator: "https://example.com/feed"))
+      }.execute(db)
+      for (pieceID, title, publisher, id) in [
+        (streamPieceID, "The 12 best new restaurants", "Eater", UUID(92_204)),
+        (gmailPieceID, "A newsletter issue", "\"Jane Example\" <jane@example.com>", UUID(92_205))
+      ] {
+        try ContentPiece.insert {
+          ContentPiece.Draft(ContentPiece(
+            id: pieceID, kind: .newsletter, title: title, publisher: publisher,
+            publishedAt: date, createdAt: date))
+        }.execute(db)
+        if pieceID == streamPieceID {
+          try Artifact.insert {
+            Artifact.Draft(Artifact(
+              id: UUID(), streamID: streamID, transport: .rss, acquiredAt: date, contentPieceID: pieceID))
+          }.execute(db)
+        }
+        try PendingFind.insert {
+          PendingFind.Draft(PendingFind(
+            id: id, contentPieceID: pieceID, kind: "restaurant", name: "Find",
+            descriptor: "", rationale: ""))
+        }.execute(db)
+      }
+    }
+
+    let rows = try await database.read { db in try PendingFindListRequest().fetch(db).rows }
+    let streamRow = try #require(rows.first { $0.contentPieceID == streamPieceID })
+    let gmailRow = try #require(rows.first { $0.contentPieceID == gmailPieceID })
+    #expect(streamRow.sourceLabel == "Eater NY")
+    #expect(streamRow.title == "The 12 best new restaurants")
+    #expect(gmailRow.sourceLabel == "Jane Example")
+    #expect(gmailRow.title == "A newsletter issue")
+  }
+
   @Test("Offer proposals follow Today membership while other Find states stay independent")
   func offerProposalFollowsTodayMembership() async throws {
     let offerIDs = try await seedOfferFinds(["trash", "archive", "clear", "departed", "leave", "undo"])

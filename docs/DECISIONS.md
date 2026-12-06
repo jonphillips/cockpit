@@ -1594,7 +1594,7 @@ Process queue's order or contents.
 
 **Relates to:** §1 (shell), §3 (Finds), §30 (offer Finds; its amendment's open question is answered here),
 §31 (quick look, "disappear, with Undo", the rail), §33 (Feeds tab, badges), §36 (iPhone overflow).
-Briefs: `docs/efforts/finds-tab.md` (Dispatch 1), `docs/efforts/today-process-navigation.md` (queued).
+Briefs: `docs/efforts/archive/finds-tab.md` (Dispatch 1), `docs/efforts/today-process-navigation.md` (queued).
 
 ---
 

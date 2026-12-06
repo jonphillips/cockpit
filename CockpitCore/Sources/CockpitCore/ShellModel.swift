@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// The app-level navigation state. Feature models own their own data and detail selection; this
-/// model owns the six primary destinations and Settings' nested routes.
+/// model owns the primary destinations and Settings' nested routes.
 @MainActor
 @Observable
 public final class ShellModel {
@@ -10,6 +10,7 @@ public final class ShellModel {
     case today
     case process
     case feeds
+    case finds
     case later
     case library
     case settings
@@ -73,7 +74,6 @@ public enum SettingsRoute: Hashable, Sendable {
   case interestAreas
   case personalKnowledge(claimID: UUID?)
   case ai
-  case pendingFinds
   case dailyLinks
   case reader(contentPieceID: UUID)
   case gmailAuthorizationProbe

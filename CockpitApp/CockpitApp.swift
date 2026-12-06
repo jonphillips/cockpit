@@ -126,6 +126,7 @@ private struct CockpitRootView: View {
           model: listedFeedsModel, followingModel: followingModel,
           selection: $feedSelection)
       }
+      FindsTab(model: pendingFindModel)
       Tab("Later", systemImage: "clock", value: .later) {
         ContentPieceListView(destination: .later)
       }
@@ -134,7 +135,7 @@ private struct CockpitRootView: View {
       }
       Tab("Settings", systemImage: "gearshape", value: .settings) {
         SettingsView(
-          model: shellModel, followingModel: followingModel, pendingFindModel: pendingFindModel,
+          model: shellModel, followingModel: followingModel,
           dailyLinkModel: dailyLinkModel, morningPrep: morningPrep, offerAlerts: offerAlerts)
       }
     }
@@ -147,6 +148,7 @@ private struct CockpitRootView: View {
         }
       }
       await readingQueueModel.reload()
+      await pendingFindModel.refreshHandoffState()
     }
     .task {
       morningPrep.recordOpen()
@@ -154,7 +156,6 @@ private struct CockpitRootView: View {
       await reloadTodayAndQueue()
       try? await listedFeedsModel.reload()
     }
-    .task { await pendingFindModel.refreshHandoffState() }
     .onChange(of: shellModel.selection) { oldSelection, newSelection in
       guard oldSelection == .process, newSelection != .process else { return }
       Task {
@@ -188,6 +189,20 @@ private struct CockpitRootView: View {
     try? await todayModel.$content.load()
     try? await todayModel.$offers.load()
     await readingQueueModel.reload()
+  }
+}
+
+@MainActor
+private struct FindsTab: TabContent {
+  typealias TabValue = ShellModel.Destination
+
+  let model: PendingFindListModel
+
+  var body: some TabContent<TabValue> {
+    Tab("Finds", systemImage: "sparkle.magnifyingglass", value: .finds) {
+      FindsView(model: model)
+    }
+    .badge(model.needsDecisionCount)
   }
 }
 

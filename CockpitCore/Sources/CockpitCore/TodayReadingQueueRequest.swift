@@ -58,8 +58,7 @@ extension TodayReadingQueueRequest {
     }
 
     public var sourceLabel: String {
-      if let streamName, !streamName.isEmpty { return streamName }
-      return SenderDisplayName.make(from: publisher)
+      ContentPieceSourceLabel.make(publisher: publisher, streamName: streamName)
     }
   }
 }
@@ -147,8 +146,8 @@ extension TodayReadingQueueRequest {
       isGmailSource || editionEntry != nil
     else { return nil }
 
-    let streamID = pieceArtifacts.compactMap(\.streamID)
-      .first(where: { inputs.streamByID[$0]?.followState == .active })
+    let stream = ContentPieceSourceLabel.followedStream(
+      streamIDs: pieceArtifacts.compactMap(\.streamID), streamsByID: inputs.streamByID)
     return Row(
       id: piece.id,
       title: piece.title,
@@ -163,8 +162,8 @@ extension TodayReadingQueueRequest {
       isGmailSource: isGmailSource,
       isUnread: isUnread,
       isFollowedStreamPiece: followedStream,
-      streamID: streamID,
-      streamName: streamID.flatMap { inputs.streamByID[$0]?.name },
+      streamID: stream?.id,
+      streamName: stream?.name,
       editionEntryID: editionEntry?.id,
       editionRationale: editionEntry?.rationale,
       matchedPersonalKnowledgeClaimID: editionEntry?.matchedPersonalKnowledgeClaimID
