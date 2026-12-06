@@ -1629,7 +1629,7 @@ only when the event happens. A silent push from the Mac mini stays out (§35).
 **Still out.** Everything §35 keeps out: notifications, silent push, composing the tail early, `BGProcessingTask`,
 and any Gmail write without Jon there. Runs between 10 PM and 5:30 AM. A setting for the interval or the hours.
 
-**Amends.** §35. Brief: `docs/efforts/daytime-refresh.md` (Dispatch 1).
+**Amends.** §35. Brief: `docs/efforts/archive/daytime-refresh.md` (Dispatch 1).
 
 ---
 
