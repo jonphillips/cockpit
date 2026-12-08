@@ -23,7 +23,7 @@ struct MorningPrepSettingsView: View {
         } else {
           ForEach(model.records) { run in
             DisclosureGroup {
-              runDetails(run, records: model.records)
+              runDetails(run, records: model.records, isLive: model.status(for: run) == .running)
             } label: {
               VStack(alignment: .leading, spacing: 3) {
                 HStack {
@@ -45,20 +45,20 @@ struct MorningPrepSettingsView: View {
   }
 }
 
-private func runDetails(_ run: MorningPrepRun, records: [MorningPrepRun]) -> some View {
+private func runDetails(_ run: MorningPrepRun, records: [MorningPrepRun], isLive: Bool) -> some View {
   Group {
     if run.outcome == .alreadyReady {
       LabeledContent("Result", value: "Already ready")
     } else if run.outcome == .joined {
       LabeledContent("Result", value: "Joined \(joinedRunDescription(run, records: records))")
     } else {
-      LabeledContent("Mail", value: stageDescription(mailDescription(run.mail), start: run.mailStartedAt, end: run.mailEndedAt))
+      LabeledContent("Mail", value: stageDescription(mailDescription(run.mail), start: run.mailStartedAt, end: run.mailEndedAt, isLive: isLive))
       if let start = run.policiesStartedAt {
-        LabeledContent("Policies", value: stageDescription("Applied", start: start, end: run.policiesEndedAt))
+        LabeledContent("Policies", value: stageDescription("Applied", start: start, end: run.policiesEndedAt, isLive: isLive))
       }
-      LabeledContent("Feeds", value: stageDescription(feedsDescription(run.feeds), start: run.feedsStartedAt, end: run.feedsEndedAt))
-      LabeledContent("Offer summaries", value: stageDescription(summariesDescription(run.summaries), start: run.summariesStartedAt, end: run.summariesEndedAt))
-      if let stopped = stoppedStageDescription(run) {
+      LabeledContent("Feeds", value: stageDescription(feedsDescription(run.feeds), start: run.feedsStartedAt, end: run.feedsEndedAt, isLive: isLive))
+      LabeledContent("Offer summaries", value: stageDescription(summariesDescription(run.summaries), start: run.summariesStartedAt, end: run.summariesEndedAt, isLive: isLive))
+      if let stopped = stoppedStageDescription(run, isLive: isLive) {
         Text(stopped).font(.callout).foregroundStyle(.secondary)
       }
     }
@@ -84,14 +84,14 @@ private func joinedRunDescription(_ run: MorningPrepRun, records: [MorningPrepRu
   return "\(triggerName(joined.trigger)) at \(joined.startedAt.formatted(date: .omitted, time: .shortened))"
 }
 
-private func stageDescription(_ result: String, start: Date?, end: Date?) -> String {
+private func stageDescription(_ result: String, start: Date?, end: Date?, isLive: Bool) -> String {
   guard let start else { return result }
-  guard let end else { return "\(result) · running for \(duration(from: start, to: .now))" }
+  guard let end else { return isLive ? "\(result) · running for \(duration(from: start, to: .now))" : result }
   return "\(result) · \(duration(from: start, to: end))"
 }
 
-private func stoppedStageDescription(_ run: MorningPrepRun) -> String? {
-  guard run.state != .finished else { return nil }
+private func stoppedStageDescription(_ run: MorningPrepRun, isLive: Bool) -> String? {
+  guard run.state != .finished, !isLive else { return nil }
   let stages: [(String, Date?, Date?)] = [
     ("Mail", run.mailStartedAt, run.mailEndedAt),
     ("Policies", run.policiesStartedAt, run.policiesEndedAt),
@@ -99,7 +99,8 @@ private func stoppedStageDescription(_ run: MorningPrepRun) -> String? {
     ("Offer summaries", run.summariesStartedAt, run.summariesEndedAt)
   ]
   guard let (name, start, _) = stages.first(where: { $0.1 != nil && $0.2 == nil }), let start else { return nil }
-  return "Stopped in \(name) after \(duration(from: start, to: run.endedAt ?? .now) )"
+  // Records save at stage boundaries, so when the process died is unknown: name the stage's start.
+  return "Stopped in \(name), which started at \(start.formatted(date: .omitted, time: .shortened))"
 }
 
 private func duration(from start: Date, to end: Date) -> String {

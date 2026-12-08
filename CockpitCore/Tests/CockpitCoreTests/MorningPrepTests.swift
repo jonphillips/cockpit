@@ -96,6 +96,8 @@ struct MorningPrepTests {
     #expect(joined.feeds == .outOfTime)
     #expect(joined.summaries == .outOfTime)
     #expect(joined.joinedRunID != nil)
+    // The row starts when the request arrived, not when it stopped waiting.
+    #expect((joined.endedAt ?? joined.startedAt).timeIntervalSince(joined.startedAt) >= 0.015)
     #expect(model.records.filter { $0.outcome == .joined }.count == 1)
     #expect(model.todayStatus() == .running)
     await gate.release()

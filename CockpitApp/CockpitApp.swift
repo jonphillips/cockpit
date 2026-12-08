@@ -164,7 +164,10 @@ private struct CockpitRootView: View {
     }
     .onChange(of: scenePhase) { _, phase in
       if phase == .background {
-        Task { await morningPrep.scheduleNextRefresh() }
+        Task {
+          await morningPrep.foregroundDidChange(isActive: false)
+          await morningPrep.scheduleNextRefresh()
+        }
       }
       guard phase == .active else { return }
       Task {

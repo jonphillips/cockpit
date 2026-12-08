@@ -31,12 +31,13 @@ extension MorningPrep {
     let joinedTrigger = self.activeTrigger
     let existing: MorningPrepRun
     if request.trigger.isUnattended {
+      let arrivedAt = now()
       let budget = request.timeBudget ?? Self.unattendedBudget
       let completed = await joinedResult(activeTask, within: budget)
       let observed = joinedRunID.flatMap { id in store.records.first { $0.id == id } }
       let source = completed ?? observed
       var joined = MorningPrepRun(
-        trigger: request.trigger, startedAt: now(), endedAt: now(), state: .finished,
+        trigger: request.trigger, startedAt: arrivedAt, endedAt: now(), state: .finished,
         outcome: .joined, joinedRunID: joinedRunID,
         mail: source?.mail ?? .outOfTime,
         feeds: source?.feeds ?? .outOfTime,
