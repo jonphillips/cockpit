@@ -84,8 +84,8 @@ the model tests cover what it shows.
 ## Device gate (Jon)
 
 From Today, open the first email in a section with four or five rows. Archive it: the sheet stays up and the next
-email replaces it, with no down-and-up. Trash the next one, then Undo from the sheet's toolbar: the first comes back
-on Today, and the sheet stays where it is. Work to the end of the section: the last action closes the sheet on a Today
+email replaces it, with no down-and-up. Trash that one, then Undo from the sheet's toolbar: the trashed email comes
+back on Today, and the sheet stays where it is. Work to the end of the section: the last action closes the sheet on a Today
 without that section. Repeat once in Opinion to confirm it follows newsletter order. Open a Tail story and Dismiss it:
 the sheet closes as before.
 

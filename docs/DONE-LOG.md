@@ -6,16 +6,10 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
-## 2026-12-08 — Today's quick look advances within its section (`effort/quick-look-advance`)
+## 2026-12-08 — Today's quick look moves on to the next email in its section (`effort/quick-look-advance`)
 
-- **Result:** Today's quick look now advances optimistically after Gmail disposition, and reconciliation uses the full section order. If a delayed Gmail failure returns a row to Today, the sheet stays on the row it already moved to.
+- **Result:** After an Archive, Trash, or Move to Section takes the open email out of its Today section, the quick-look sheet stays up and moves to the email below it (else above), in the section's full order, closing only when the section is empty. It moves on the optimistic hide, at Process's pace; a Gmail failure that arrives later returns the email to Today, shows the error in the sheet, and leaves the sheet where it is. Undo, the series-trash leave rule, and Tail Dismiss work as before.
 - **Verification:** Ran against 4aa536d (pushed to origin/effort/quick-look-advance). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache; swift test --package-path CockpitCore; swift test --package-path CockpitCore --filter TodayQuickLook. Failed: none. 457 CockpitCore tests passed; strict SwiftLint and both required iOS build checks passed. No simulator or device interaction was run.
-- **Owed:** quick-look-advance's device gate, in [device-passes.md](device-passes.md).
-
-## 2026-12-08 — Today quick look advances within its section (`effort/quick-look-advance`)
-
-- **Result:** Today mail quick look keeps a stable sheet session and advances to the next visible row from the opening section order when the current row leaves that section. Shared Undo, Tail dismissal, and once-only reader leave behavior are preserved.
-- **Verification:** Ran against e6ea7c7 (pushed to origin/effort/quick-look-advance). Passed: swift test --package-path CockpitCore; swift test --package-path CockpitCore --filter TodayQuickLook; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache; check-handoff --strict. Failed: none. 457 CockpitCore tests passed; strict SwiftLint and both required iOS build checks passed. No simulator or device interaction was run.
 - **Owed:** quick-look-advance's device gate, in [device-passes.md](device-passes.md).
 
 ## 2026-12-08 — Opinion is ordered by newsletter (`effort/opinion-is-ordered-by-newsletter`)
