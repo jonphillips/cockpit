@@ -2,6 +2,19 @@ import Foundation
 import SQLiteData
 
 extension ContentPieceReaderModel {
+  /// Loads diagnostics only when the Message Info sheet opens.
+  public func loadMessageInfo() async {
+    do {
+      messageInfo = try await database.read { db in
+        try MessageInfo.load(for: contentPieceID, in: db)
+      }
+      errorMessage = nil
+    } catch is CancellationError {
+    } catch {
+      errorMessage = error.localizedDescription
+    }
+  }
+
   public var currentSender: String? { row?.senderHeader }
   public var currentSenderKey: String? { row?.senderKey }
   public var currentTreatment: EmailTreatment? { row?.emailTreatment }

@@ -6,25 +6,87 @@ private struct DiscoveredLocatorEvidence {
   var displayLabel: String
 }
 
-enum RouteDecision {
-  case role(ContentRole)
-  case muted
-  case unconfigured
+public enum RouteDecision: Equatable, Sendable {
+  public enum Source: String, Equatable, Sendable {
+    case followedStream
+    case listID
+    case sender
+    case url
+  }
+
+  case transactional(bySenderCorrection: Bool)
+  case rule(locator: String, source: Source, role: ContentRole, isJonsEdit: Bool)
+  case promotionsDefault
+  case noRule
+  case muted(locator: String)
+
+  var role: ContentRole? {
+    switch self {
+    case .transactional: .transactional
+    case let .rule(_, _, role, _): role
+    case .promotionsDefault: .offers
+    case .noRule: .forYou
+    case .muted: nil
+    }
+  }
 }
 
 func routeDecision(
   for contentPiece: ContentPiece?, candidates: [RouteCandidate],
-  rules: [String: ContentRoleRoutingRule]
+  rules: [String: ContentRoleRoutingRule],
+  editedRuleLocators: Set<String> = [],
+  bySenderCorrection: Bool = false
 ) -> RouteDecision {
   if contentPiece?.emailTreatment == .transactional {
-    return .role(.transactional)
+    return .transactional(bySenderCorrection: bySenderCorrection)
   }
-  guard let rule = candidates
+  guard let matched = candidates
     .sorted(by: routeCandidatePrecedes)
-    .compactMap({ matchingRule(for: $0.locator, in: rules) })
+    .compactMap({ candidate in
+      matchingRule(for: candidate.locator, in: rules).map { (candidate, $0) }
+    })
     .first
-  else { return defaultsPromotionsToOffers(for: candidates) ? .role(.offers) : .unconfigured }
-  return rule.isRouted ? .role(rule.role) : .muted
+  else { return defaultsPromotionsToOffers(for: candidates) ? .promotionsDefault : .noRule }
+  let (candidate, rule) = matched
+  guard rule.isRouted else {
+    return .muted(locator: CurationRouting.canonicalLocator(candidate.locator))
+  }
+  let source: RouteDecision.Source
+  switch candidate.priority {
+  case 0: source = .followedStream
+  case 1: source = .listID
+  case 2: source = .sender
+  default: source = .url
+  }
+  let locator = CurationRouting.canonicalLocator(candidate.locator)
+  return .rule(
+    locator: locator, source: source, role: rule.role,
+    isJonsEdit: editedRuleLocators.contains(locator))
+}
+
+public func messageInfoSentence(for decision: RouteDecision, section: ContentRole) -> String {
+  switch decision {
+  case let .transactional(bySenderCorrection):
+    return bySenderCorrection
+      ? "Transactional, because you corrected this sender."
+      : "Transactional, because the message was classified as transactional."
+  case let .rule(locator, source, _, isJonsEdit):
+    let sourceName: String
+    switch source {
+    case .followedStream: sourceName = "followed Stream"
+    case .listID: sourceName = "List-ID"
+    case .sender: sourceName = "sender"
+    case .url: sourceName = "URL"
+    }
+    let authorship = isJonsEdit ? "a rule you set" : "a seeded rule"
+    return "\(section.displayName), because its \(sourceName) `\(locator)` has \(authorship)."
+  case .promotionsDefault:
+    return "Offers, because Gmail marked this message as Promotions."
+  case .noRule:
+    return "For you: no rule matches this sender or list."
+  case let .muted(locator):
+    return "Muted, because its locator `\(locator)` has a muted rule."
+  }
 }
 
 extension CurationRouting {

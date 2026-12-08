@@ -9,6 +9,7 @@ struct ReaderDispositionToolbar: ToolbarContent {
   var queueContext: ReaderQueueContext? = nil
   var openReply: () -> Void = {}
   var openMail: () -> Void = {}
+  var openMessageInfo: () -> Void = {}
   var requestTransactionalCorrection: () -> Void = {}
   var openTeaching: () -> Void = {}
   var sendToYesChef: () async -> Void = {}
@@ -134,6 +135,9 @@ private extension ReaderDispositionToolbar {
       }
 
       if model.isGmailSource {
+        Button("Message Info", systemImage: "info.circle", action: openMessageInfo)
+          .keyboardShortcut("i", modifiers: .command)
+        Divider()
         if !model.isUnread {
           Button("Mark as Unread", systemImage: "envelope.badge") {
             Task { await model.markUnread() }

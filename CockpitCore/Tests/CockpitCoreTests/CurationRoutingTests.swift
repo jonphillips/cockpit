@@ -568,4 +568,193 @@ struct CurationRoutingTests {
     #expect(snapshot.role(for: mixedTransactionalID) == .transactional)
     #expect(snapshot.role(for: mixedNewsletterID) == .forYou)
   }
+
+  @Test("Routing decisions preserve the winning input and explanation sentence")
+  func routingDecisionReasons() async throws {
+    let artifactID = UUID(9_901)
+    func candidate(_ locator: String, _ priority: Int, category: GmailInboxCategory? = nil,
+      followed: Bool = false) -> RouteCandidate
+    {
+      RouteCandidate(
+        locator: locator, priority: priority, artifactID: artifactID,
+        inboxCategory: category, isFollowedStream: followed)
+    }
+    func rule(_ locator: String, _ role: ContentRole, muted: Bool = false) -> [String: ContentRoleRoutingRule] {
+      [locator: ContentRoleRoutingRule(locator: locator, role: role, isMuted: muted)]
+    }
+
+    try await database.write { db in
+      try ContentPiece.insert {
+        ContentPiece.Draft(ContentPiece(
+          id: UUID(9_902), kind: .email, title: "Transactional", publisher: "Bank",
+          emailTreatment: .transactional, createdAt: .distantPast))
+      }.execute(db)
+    }
+    let detectorPiece = try await database.read { db in
+      try ContentPiece.find(UUID(9_902)).fetchOne(db)
+    }
+    #expect(routeDecision(for: detectorPiece, candidates: [], rules: [:]) == .transactional(bySenderCorrection: false))
+    #expect(routeDecision(
+      for: detectorPiece, candidates: [], rules: [:], bySenderCorrection: true
+    ) == .transactional(bySenderCorrection: true))
+
+    let followed = routeDecision(
+      for: nil,
+      candidates: [candidate("stream.example.com", 0, followed: true), candidate("list.example.com", 1)],
+      rules: ["stream.example.com": ContentRoleRoutingRule(locator: "stream.example.com", role: .opinion),
+        "list.example.com": ContentRoleRoutingRule(locator: "list.example.com", role: .offers)])
+    #expect(followed == .rule(locator: "stream.example.com", source: .followedStream, role: .opinion, isJonsEdit: false))
+
+    let listBeatsSender = routeDecision(
+      for: nil, candidates: [candidate("sender@example.com", 2), candidate("list.example.com", 1)],
+      rules: ["sender@example.com": ContentRoleRoutingRule(locator: "sender@example.com", role: .offers),
+        "list.example.com": ContentRoleRoutingRule(locator: "list.example.com", role: .opinion)])
+    #expect(listBeatsSender == .rule(locator: "list.example.com", source: .listID, role: .opinion, isJonsEdit: false))
+    #expect(routeDecision(
+      for: nil, candidates: [candidate("sender@example.com", 2)],
+      rules: rule("sender@example.com", .offers)
+    ) == .rule(locator: "sender@example.com", source: .sender, role: .offers, isJonsEdit: false))
+    #expect(routeDecision(
+      for: nil, candidates: [candidate("https://example.com/a", 3)],
+      rules: rule("https://example.com/a", .food)
+    ) == .rule(locator: "https://example.com/a", source: .url, role: .food, isJonsEdit: false))
+
+    let seededLocator = "list.washingtonpost.com/opinions"
+    let seeded = routeDecision(
+      for: nil, candidates: [candidate(seededLocator, 1)],
+      rules: normalizedSeededRules())
+    let edited = routeDecision(
+      for: nil, candidates: [candidate(seededLocator, 1)],
+      rules: rule(seededLocator, .food), editedRuleLocators: [seededLocator])
+    #expect(seeded == .rule(locator: seededLocator, source: .listID, role: .opinion, isJonsEdit: false))
+    #expect(edited == .rule(locator: seededLocator, source: .listID, role: .food, isJonsEdit: true))
+    #expect(routeDecision(
+      for: nil, candidates: [candidate("promo.example.com", 1, category: .promotions)], rules: [:]
+    ) == .promotionsDefault)
+    #expect(routeDecision(for: nil, candidates: [candidate("plain@example.com", 2)], rules: [:]) == .noRule)
+    #expect(routeDecision(
+      for: nil, candidates: [candidate("muted.example.com", 1)],
+      rules: rule("muted.example.com", .opinion, muted: true)
+    ) == .muted(locator: "muted.example.com"))
+    #expect(messageInfoSentence(for: edited, section: .food) == "Food, because its List-ID `\(seededLocator)` has a rule you set.")
+    #expect(messageInfoSentence(for: .promotionsDefault, section: .offers) == "Offers, because Gmail marked this message as Promotions.")
+    #expect(messageInfoSentence(for: .noRule, section: .forYou) == "For you: no rule matches this sender or list.")
+    #expect(messageInfoSentence(for: .transactional(bySenderCorrection: true), section: .transactional)
+      == "Transactional, because you corrected this sender.")
+    #expect(messageInfoSentence(for: .transactional(bySenderCorrection: false), section: .transactional)
+      == "Transactional, because the message was classified as transactional.")
+    #expect(messageInfoSentence(for: seeded, section: .opinion)
+      == "Opinion, because its List-ID `\(seededLocator)` has a seeded rule.")
+    #expect(messageInfoSentence(for: followed, section: .opinion)
+      == "Opinion, because its followed Stream `stream.example.com` has a seeded rule.")
+    #expect(messageInfoSentence(
+      for: .rule(locator: "sender@example.com", source: .sender, role: .offers, isJonsEdit: true),
+      section: .offers) == "Offers, because its sender `sender@example.com` has a rule you set.")
+    #expect(messageInfoSentence(
+      for: .rule(locator: "https://example.com/a", source: .url, role: .food, isJonsEdit: false),
+      section: .food) == "Food, because its URL `https://example.com/a` has a seeded rule.")
+    #expect(messageInfoSentence(for: .muted(locator: "muted.example.com"), section: .forYou)
+      == "Muted, because its locator `muted.example.com` has a muted rule.")
+  }
+
+  @Test("Message Info uses newest Gmail provenance and legacy Primary fallback")
+  func messageInfoLoadsGmailFactsAndSharesSnapshotRole() async throws {
+    let pieceID = UUID(9_911)
+    let transactionalID = UUID(9_913)
+    let promotionsID = UUID(9_914)
+    let opinionID = UUID(9_915)
+    let opinionLocator = "list.washingtonpost.com/opinions"
+    let acquiredAt = Date(timeIntervalSince1970: 9_900)
+    let provenance = GmailArtifactProvenance(
+      accountID: "jon@example.com", messageID: "message-info", threadID: "thread",
+      rfcMessageID: nil, listUnsubscribe: " ", listID: nil, precedence: nil,
+      senderAddress: "news@example.com", sendingDomain: "example.com", dkimDomain: nil,
+      toRecipientCount: 1, ccRecipientCount: 0)
+    let json = String(data: try JSONEncoder().encode(provenance), encoding: .utf8)
+    try await database.write { db in
+      try ContentPiece.insert {
+        ContentPiece.Draft(ContentPiece(
+          id: pieceID, kind: .email, title: "Letter", creator: "News <news@example.com>",
+          publisher: "News", publishedAt: nil, emailTreatment: .newsletter,
+          createdAt: .distantPast))
+      }.execute(db)
+      try Artifact.insert {
+        Artifact.Draft(Artifact(
+          id: UUID(9_912), transport: .gmail, acquiredAt: acquiredAt,
+          providerProvenance: json, contentPieceID: pieceID))
+      }.execute(db)
+      for (id, treatment, category) in [
+        (transactionalID, EmailTreatment.transactional, GmailInboxCategory.primary),
+        (promotionsID, EmailTreatment.newsletter, GmailInboxCategory.promotions),
+      ] {
+        let otherProvenance = GmailArtifactProvenance(
+          accountID: "jon@example.com", messageID: id.uuidString, threadID: "thread",
+          rfcMessageID: nil, listUnsubscribe: nil, listID: nil, precedence: nil,
+          senderAddress: "sender-\(id.uuidString)@example.com", sendingDomain: "example.com",
+          dkimDomain: nil, toRecipientCount: 1, ccRecipientCount: 0, inboxCategory: category)
+        let otherJSON = String(data: try JSONEncoder().encode(otherProvenance), encoding: .utf8)
+        try ContentPiece.insert {
+          ContentPiece.Draft(ContentPiece(
+            id: id, kind: .email, title: id.uuidString,
+            creator: id == transactionalID ? "Sender <transactional@example.com>" : nil,
+            publisher: "Sender",
+            emailTreatment: treatment, createdAt: .distantPast))
+        }.execute(db)
+        try Artifact.insert {
+          Artifact.Draft(Artifact(
+            id: UUID(), transport: .gmail, acquiredAt: acquiredAt,
+            providerProvenance: otherJSON, contentPieceID: id))
+        }.execute(db)
+        if id == transactionalID {
+          try EmailSenderTreatmentOverride.insert {
+            EmailSenderTreatmentOverride.Draft(EmailSenderTreatmentOverride(
+              senderKey: "transactional@example.com", treatment: .transactional))
+          }.execute(db)
+        }
+      }
+      let opinionProvenance = GmailArtifactProvenance(
+        accountID: "jon@example.com", messageID: opinionID.uuidString, threadID: "thread",
+        rfcMessageID: nil, listUnsubscribe: nil, listID: "Opinion <\(opinionLocator)>",
+        precedence: "bulk", senderAddress: "editor@example.com", sendingDomain: "example.com",
+        dkimDomain: nil, toRecipientCount: 1, ccRecipientCount: 0)
+      let opinionJSON = String(data: try JSONEncoder().encode(opinionProvenance), encoding: .utf8)
+      try ContentPiece.insert {
+        ContentPiece.Draft(ContentPiece(
+          id: opinionID, kind: .email, title: "Opinion", publisher: "Washington Post",
+          emailTreatment: .newsletter, createdAt: .distantPast))
+      }.execute(db)
+      try Artifact.insert {
+        Artifact.Draft(Artifact(
+          id: UUID(), transport: .gmail, acquiredAt: acquiredAt,
+          providerProvenance: opinionJSON, contentPieceID: opinionID))
+      }.execute(db)
+      try StreamOperations.saveRoutingRule(
+        ContentRoleRoutingRule(locator: opinionLocator, role: .food), in: db)
+    }
+
+    let values = try await database.read { db in
+      let snapshot = try CurationRouting.snapshot(in: db)
+      let explanationAgrees = try [pieceID, transactionalID, promotionsID, opinionID].allSatisfy { id in
+        try CurationRouting.explanation(for: id, in: db).role == snapshot.role(for: id)
+      }
+      return (
+        try MessageInfo.load(for: pieceID, in: db), snapshot, explanationAgrees,
+        try CurationRouting.explanation(for: transactionalID, in: db),
+        try CurationRouting.explanation(for: opinionID, in: db))
+    }
+    let info = try #require(values.0)
+    #expect(info.senderName == "News")
+    #expect(info.senderAddress == "news@example.com")
+    #expect(info.listID == nil)
+    #expect(info.gmailCategory == .primary)
+    #expect(!info.hasListUnsubscribe)
+    #expect(info.arrivedAt == acquiredAt)
+    #expect(info.section == values.1.role(for: pieceID))
+    #expect(values.2)
+    #expect(info.explanation == .noRule)
+    #expect(info.whySentence == "For you: no rule matches this sender or list.")
+    #expect(values.3 == .transactional(bySenderCorrection: true))
+    #expect(values.4 == .rule(
+      locator: opinionLocator, source: .listID, role: .food, isJonsEdit: true))
+  }
 }

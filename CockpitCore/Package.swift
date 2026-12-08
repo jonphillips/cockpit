@@ -32,7 +32,8 @@ let package = Package(
         .product(name: "SQLiteData", package: "sqlite-data"),
         .product(name: "StructuredQueries", package: "swift-structured-queries"),
         .product(name: "SwiftSoup", package: "SwiftSoup"),
-      ]
+      ],
+      resources: [.process("Resources")]
     ),
     .target(name: "JudgmentFixtureSupport"),
     .executableTarget(

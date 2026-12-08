@@ -2,6 +2,13 @@ import Foundation
 
 /// Small deterministic parsing helpers for the raw headers retained on a Gmail Artifact.
 enum GmailHeaderParser {
+  static func senderName(from header: String?) -> String? {
+    guard let header, let open = header.lastIndex(of: "<") else { return nil }
+    return String(header[..<open])
+      .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"")))
+      .trimmedNonEmpty
+  }
+
   static func sendingDomain(from header: String?) -> String? {
     let address = emailAddress(in: header)
     guard let at = address?.lastIndex(of: "@") else { return nil }

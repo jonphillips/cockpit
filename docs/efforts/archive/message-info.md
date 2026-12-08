@@ -3,7 +3,7 @@
 Status: Ready
 Summary: A read-only Message Info sheet in the reader (⌘I) says which routing input placed a Gmail message in its section, shows the headers that routing reads, and reports what the pre-load HTML pass removed, including a new tracker-domain block. Deterministic, nothing stored, no schema, sync, or sharing change.
 
-Implements: [DECISIONS.md](../DECISIONS.md) §41, which amends §25's mechanism for tracker-domain blocking. Read both.
+Implements: [DECISIONS.md](../../DECISIONS.md) §41, which amends §25's mechanism for tracker-domain blocking. Read both.
 Everything else in §25 holds: original HTML rendered in a non-persistent, JavaScript-off web view that never
 navigates, and user-tapped links open outside. If a change here seems to need any of that to move, stop and raise a
 `question-for-architect`.
