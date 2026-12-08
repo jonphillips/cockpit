@@ -1717,7 +1717,7 @@ was never built, and as designed it would have blocked silently.
 Cleaning levels or blocking settings. Running totals. A raw-source view. Reader themes or dark adaptation (§31 holds).
 
 **Amends.** §25 (the mechanism for tracker-domain blocking; everything else in §25 holds). Brief:
-`docs/efforts/message-info.md` (two dispatches).
+`docs/efforts/archive/message-info.md` (two dispatches).
 
 ## 42. Today's quick look moves on to the next email in its section — RESOLVED when its plan PR merges (2026-12-08, Jon)
 

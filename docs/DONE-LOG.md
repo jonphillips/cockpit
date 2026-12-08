@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-08 — Message Info and tracker blocking (`effort/message-info`)
+
+- **Result:** Added the read-only Message Info sheet with routing explanations and Gmail headers, and moved the email HTML pass into CockpitCore with EasyPrivacy tracker blocking and per-render reports.
+- **Verification:** Ran against d20dfd0 (NOT pushed: no upstream branch). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache; swift test --package-path CockpitCore. Failed: none. 465 CockpitCore tests passed; strict SwiftLint is clean. The iOS build and simulator build-for-testing succeeded.
+- **Owed:** message-info's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-08 — Today's quick look moves on to the next email in its section (`effort/quick-look-advance`)
 
 - **Result:** After an Archive, Trash, or Move to Section takes the open email out of its Today section, the quick-look sheet stays up and moves to the email below it (else above), in the section's full order, closing only when the section is empty. It moves on the optimistic hide, at Process's pace; a Gmail failure that arrives later returns the email to Today, shows the error in the sheet, and leaves the sheet where it is. Undo, the series-trash leave rule, and Tail Dismiss work as before.
