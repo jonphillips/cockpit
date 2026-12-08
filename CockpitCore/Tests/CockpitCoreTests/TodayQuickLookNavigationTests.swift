@@ -1,4 +1,4 @@
-@testable import CockpitCore
+import CockpitCore
 import Foundation
 import Testing
 
@@ -15,21 +15,6 @@ struct TodayQuickLookNavigationTests {
     #expect(TodayQuickLookNavigation.nextID(after: last, in: section, stillVisible: [first, middle]) == middle)
     #expect(TodayQuickLookNavigation.nextID(after: first, in: [first], stillVisible: []) == nil)
     #expect(TodayQuickLookNavigation.nextID(after: UUID(), in: section, stillVisible: [first, middle, last]) == nil)
-  }
-
-  @Test("uses the displayed Opinion order")
-  func opinionOrder() {
-    let newest = UUID(91_011)
-    let older = UUID(91_012)
-    let oldest = UUID(91_013)
-
-    #expect(
-      TodayQuickLookNavigation.nextID(
-        after: older,
-        in: [newest, older, oldest],
-        stillVisible: [newest, oldest]
-      ) == oldest
-    )
   }
 
   @Test("the session stays after a non-removing action and advances or closes from Today state")
