@@ -161,6 +161,8 @@ Both are superseded by:
 - **Tapping a headline opens a quick-look sheet** over Today. It opens large at once, following §25's
   pane rules (no half-height step, a zoom transition from the row, the web view preloaded on tap).
   Closing it leaves Today exactly where it was.
+  After an action that takes a mail row out of its section, the sheet stays up and shows the next email in
+  that section, closing only when the section is empty (DECISIONS §42).
 - **Process is its own tab** holding the one ordered queue (Gate 4 D-F) in a system split view. "Process
   from here" in the quick look, or Today's Process button, switches to it. Each tab keeps its own
   position, so there is no custom back button anywhere.

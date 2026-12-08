@@ -12,6 +12,8 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 - [opinion-by-newsletter.md](opinion-by-newsletter.md) — **Dispatched** · Today's and Process's Opinion rows sort
   alphabetically by sender, newest first within a sender; every other role stays newest first (DECISIONS §40).
+- [quick-look-advance.md](quick-look-advance.md) — **Ready** · After an action takes a mail row out of its section,
+  Today's quick look stays up and shows the next email in that section, with Undo in the sheet (DECISIONS §42).
 - [message-info.md](message-info.md) — **Ready** · A read-only reader sheet (⌘I) says which routing input placed a
   message in its section and what the reader blocked, with tracker-domain blocking added (DECISIONS §41, amending §25).
 - [offer-watch.md](offer-watch.md) — **Blocked** (the S-w2 filter trial) · A read-only client on Jon's Mac alerts his iPad and iPhone about
