@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-08 — Opinion is ordered by newsletter (`effort/opinion-is-ordered-by-newsletter`)
+
+- **Result:** Opinion rows in Today and Process now share one role-based sender-name comparator, with newest-first ordering retained for every other role. Process rows carry the same creator-based display name as Today.
+- **Verification:** Ran against f469d96 (pushed to origin/effort/opinion-is-ordered-by-newsletter). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache; swift test --package-path CockpitCore. Failed: none. 447 CockpitCore tests passed; strict SwiftLint passed; iOS device build and simulator test-target build passed. UI and device gate remain for Jon.
+- **Owed:** opinion-by-newsletter Dispatch 1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-08 — Refresh finishes (`effort/refresh-finishes-mail-sync-stops`)
 
 - **Result:** Gmail reconciliation now runs once per sync with one Stream fetch. Unattended joins are bounded and recorded, Open runs start on foreground arrival, interrupted work is labelled, and Settings shows stage timing.

@@ -3,7 +3,7 @@
 Status: Dispatched
 Summary: Today's Opinion section and Process's Opinion rows sort alphabetically by sender name, newest first within a sender, by one shared rule. Every other role stays newest first. No schema, sync, or sharing change.
 
-Implements: [DECISIONS.md](../DECISIONS.md) §40. Read it first. §24's roles and §37's twenty-then-More and Process
+Implements: [DECISIONS.md](../../DECISIONS.md) §40. Read it first. §24's roles and §37's twenty-then-More and Process
 pills are unchanged. If a change here seems to need either to move, stop and raise a `question-for-architect`.
 
 ## What's there now
