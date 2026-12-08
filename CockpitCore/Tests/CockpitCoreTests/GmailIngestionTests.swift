@@ -72,6 +72,63 @@ struct GmailIngestionTests {
     }
   }
 
+  @Test("One sync links old unresolved mail and still links each newly recorded message")
+  func reconciliationRunsAfterMessageWrites() async throws {
+    let streamID = UUID()
+    let orphanPieceID = UUID()
+    let orphanArtifactID = UUID()
+    let provenance = GmailArtifactProvenance(
+      accountID: "jon@example.com", messageID: "old-unlinked", threadID: "old-thread",
+      rfcMessageID: nil, listUnsubscribe: nil, listID: "Letters <letters.example.com>",
+      precedence: "bulk", senderAddress: "letters@example.com", sendingDomain: "example.com",
+      dkimDomain: nil, toRecipientCount: 1, ccRecipientCount: 0)
+    let provenanceJSON = String(data: try JSONEncoder().encode(provenance), encoding: .utf8)
+    try await database.write { db in
+      try Stream.insert {
+        Stream.Draft(Stream(
+          id: streamID, name: "Letters", publisher: "Dispatch", transport: .gmail,
+          locator: "letters@example.com"))
+      }.execute(db)
+      try ContentPiece.insert {
+        ContentPiece.Draft(ContentPiece(
+          id: orphanPieceID, kind: .email, title: "Older issue", publisher: "Dispatch",
+          createdAt: .distantPast))
+      }.execute(db)
+      try Artifact.insert {
+        Artifact.Draft(Artifact(
+          id: orphanArtifactID, transport: .gmail, providerID: "gmail:older-unlinked",
+          acquiredAt: .distantPast, providerProvenance: provenanceJSON, contentPieceID: orphanPieceID))
+      }.execute(db)
+    }
+    let messages = (1...3).map { index in
+      GmailInboxMessage(
+        id: "followed-\(index)", threadID: "thread-\(index)",
+        headers: [
+          GmailInboxHeader(name: "From", value: "Dispatch <letters@example.com>"),
+          GmailInboxHeader(name: "Subject", value: "Issue \(index)"),
+          GmailInboxHeader(name: "List-ID", value: "Letters <letters.example.com>"),
+          GmailInboxHeader(name: "Precedence", value: "bulk"),
+        ], bodyPlainText: "Issue body \(index)", labelIDs: ["INBOX"])
+    }
+    let ingestor = GmailInboxIngestor(client: GmailInboxClient(currentInbox: {
+      GmailInboxSnapshot(accountID: "jon@example.com", historyID: "reconcile-1", messages: messages)
+    }))
+
+    let report = try await ingestor.ingest(into: database)
+
+    #expect(report.messageCount == 3)
+    let values = try await database.read { db in
+      let oldArtifact = try Artifact.find(orphanArtifactID).fetchOne(db)
+      let oldPiece = try ContentPiece.find(orphanPieceID).fetchOne(db)
+      let newArtifacts = try Artifact.all.fetchAll(db).filter { $0.providerID?.contains("followed-") == true }
+      return (oldArtifact?.streamID, oldPiece?.emailTreatment, newArtifacts.map(\.streamID))
+    }
+    #expect(values.0 == streamID)
+    #expect(values.1 == .newsletter)
+    #expect(values.2.count == 3)
+    #expect(values.2.allSatisfy { $0 == streamID })
+  }
+
   @Test("Gmail UNREAD labels are mirrored on insert and every re-read")
   func unreadMirrorTracksMessageLabels() async throws {
     let unread = GmailInboxSnapshot(

@@ -5,10 +5,12 @@ extension MorningPrep {
     _ request: MorningPrepRequest, following joinedID: UUID? = nil
   ) async -> MorningPrepRun {
     let id = UUID()
-    let task = Task { await self.execute(request) }
+    let runID = UUID()
+    let task = Task { await self.execute(request, id: runID) }
     activeTask = task
     activeTrigger = request.trigger
     activeID = id
+    activeRunID = runID
     if let joinedID { followUp = (joinedID, task) }
     isRunning = true
     let result = await task.value
@@ -16,6 +18,7 @@ extension MorningPrep {
       activeTask = nil
       activeTrigger = nil
       activeID = nil
+      activeRunID = nil
       isRunning = false
       records = store.records
       days = store.days
@@ -23,72 +26,115 @@ extension MorningPrep {
     return result
   }
 
-  func execute(_ request: MorningPrepRequest) async -> MorningPrepRun {
-    let client = self.client
+  func execute(_ request: MorningPrepRequest, id: UUID) async -> MorningPrepRun {
     let started = now()
     let budget = request.timeBudget ?? (request.trigger.isUnattended ? Self.unattendedBudget : nil)
     let deadline = budget.map { monotonicNow().advanced(by: $0) }
-    var run = MorningPrepRun(trigger: request.trigger, startedAt: started)
+    var run = MorningPrepRun(id: id, trigger: request.trigger, startedAt: started)
     store.save(run, now: started)
 
-    func outOfTime() -> Bool { deadline.map { monotonicNow() >= $0 } ?? false }
-    func persist() { store.save(run, now: now()) }
+    let mailStartedAt = now()
+    run.mailStartedAt = mailStartedAt
+    persist(run)
+    let mail = await executeMail(request, startedAt: mailStartedAt, deadline: deadline)
+    run.mail = mail.result
+    run.mailEndedAt = mail.endedAt
+    persist(run)
 
+    if request.trigger.appliesPolicies {
+      run.policiesStartedAt = now()
+      persist(run)
+      await client.applyPolicies()
+      run.policiesEndedAt = now()
+      persist(run)
+    }
+
+    let feedsStartedAt = now()
+    run.feedsStartedAt = feedsStartedAt
+    persist(run)
+    let feeds = await executeFeeds(request, startedAt: feedsStartedAt, deadline: deadline)
+    run.feeds = feeds.result
+    run.feedsEndedAt = feeds.endedAt
+    persist(run)
+
+    let summariesStartedAt = now()
+    run.summariesStartedAt = summariesStartedAt
+    persist(run)
+    let summaries = await executeSummaries(request, startedAt: summariesStartedAt, deadline: deadline)
+    run.summaries = summaries.result
+    run.summariesEndedAt = summaries.endedAt
+    run.endedAt = now()
+    run.state = .finished
+    persist(run)
+    return run
+  }
+
+  private func executeMail(
+    _ request: MorningPrepRequest, startedAt: Date, deadline: ContinuousClock.Instant?
+  ) async -> (result: MorningPrepMailResult, startedAt: Date, endedAt: Date) {
+    let result: MorningPrepMailResult
     do {
       let last = try await client.lastMailSync()
       let shouldSync = !request.trigger.skipsFreshData || GmailAutoSyncPolicy.shouldSync(
         lastSyncedAt: last, now: now(), isSyncing: false)
-      if !shouldSync {
-        run.mail = .skippedFresh
-      } else if outOfTime() {
-        run.mail = .outOfTime
-      } else {
+      if !shouldSync { result = .skippedFresh }
+      else if hasExpired(deadline) { result = .outOfTime }
+      else {
         do {
-          let count = try await withTimeBudget(until: deadline, now: monotonicNow) { try await client.syncMail() }
-          run.mail = .synced(count)
-        }
-        catch MorningPrepAuthorizationError.notAuthorized { run.mail = .notAuthorized }
-        catch is MorningPrepTimeBudgetExpired { run.mail = .outOfTime }
-        catch { run.mail = outOfTime() ? .outOfTime : .failed(error.localizedDescription) }
+          let count = try await withTimeBudget(until: deadline, now: monotonicNow) { try await self.client.syncMail() }
+          result = .synced(count)
+        } catch MorningPrepAuthorizationError.notAuthorized { result = .notAuthorized }
+        catch is MorningPrepTimeBudgetExpired { result = .outOfTime }
+        catch { result = hasExpired(deadline) ? .outOfTime : .failed(error.localizedDescription) }
       }
-    } catch { run.mail = .failed(error.localizedDescription) }
-    persist()
-    if request.trigger.appliesPolicies { await client.applyPolicies() }
+    } catch { result = .failed(error.localizedDescription) }
+    return (result, startedAt, now())
+  }
 
+  private func executeFeeds(
+    _ request: MorningPrepRequest, startedAt: Date, deadline: ContinuousClock.Instant?
+  ) async -> (result: MorningPrepFeedsResult, startedAt: Date, endedAt: Date) {
+    let result: MorningPrepFeedsResult
     do {
       let last = try await client.lastFeedPoll()
       if request.trigger.skipsFreshData, let last, now().timeIntervalSince(last) < Self.feedsFreshness {
-        run.feeds = .skippedFresh
-      } else if outOfTime() {
-        run.feeds = .outOfTime
+        result = .skippedFresh
+      } else if hasExpired(deadline) {
+        result = .outOfTime
       } else {
         let values = try await withTimeBudget(until: deadline, now: monotonicNow) {
-          await client.pollFeeds(4, .seconds(10))
+          await self.client.pollFeeds(4, .seconds(10))
         }
-        run.feeds = .completed(succeeded: values.succeeded, attempted: values.attempted)
+        result = .completed(succeeded: values.succeeded, attempted: values.attempted)
       }
-    } catch is MorningPrepTimeBudgetExpired { run.feeds = .outOfTime }
-    catch { run.feeds = .completed(succeeded: 0, attempted: 0) }
-    persist()
-
-    if request.trigger.skipsFreshData, hasFreshSummary(now: now()) {
-      run.summaries = .skipped
-    } else if outOfTime() { run.summaries = .outOfTime }
-    else {
-      do {
-        let values = try await withTimeBudget(until: deadline, now: monotonicNow) { await client.processOffers(10) }
-        run.summaries = .completed(done: values.done, waiting: values.waiting)
-      } catch is MorningPrepTimeBudgetExpired {
-        run.summaries = .outOfTime
-      } catch {
-        run.summaries = .completed(done: 0, waiting: 0)
-      }
-    }
-    run.endedAt = now()
-    run.state = .finished
-    persist()
-    return run
+    } catch is MorningPrepTimeBudgetExpired { result = .outOfTime }
+    catch { result = .completed(succeeded: 0, attempted: 0) }
+    return (result, startedAt, now())
   }
+
+  private func executeSummaries(
+    _ request: MorningPrepRequest, startedAt: Date, deadline: ContinuousClock.Instant?
+  ) async -> (result: MorningPrepSummariesResult, startedAt: Date, endedAt: Date) {
+    let result: MorningPrepSummariesResult
+    if request.trigger.skipsFreshData, hasFreshSummary(now: startedAt) {
+      result = .skipped
+    } else if hasExpired(deadline) {
+      result = .outOfTime
+    } else {
+      do {
+        let values = try await withTimeBudget(until: deadline, now: monotonicNow) { await self.client.processOffers(10) }
+        result = .completed(done: values.done, waiting: values.waiting)
+      } catch is MorningPrepTimeBudgetExpired { result = .outOfTime }
+      catch { result = .completed(done: 0, waiting: 0) }
+    }
+    return (result, startedAt, now())
+  }
+
+  private func hasExpired(_ deadline: ContinuousClock.Instant?) -> Bool {
+    deadline.map { monotonicNow() >= $0 } ?? false
+  }
+
+  private func persist(_ run: MorningPrepRun) { store.save(run, now: now()) }
 
   private func hasFreshSummary(now: Date) -> Bool {
     store.records.contains { run in

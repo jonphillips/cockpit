@@ -9,6 +9,12 @@ enum GmailStreamResolver {
     for provenance: GmailArtifactProvenance, sender: String?, in db: Database
   ) throws -> Stream.ID? {
     let streams = try Stream.where { $0.transport.eq(StreamTransport.gmail) }.fetchAll(db)
+    return streamID(for: provenance, sender: sender, among: streams)
+  }
+
+  private static func streamID(
+    for provenance: GmailArtifactProvenance, sender: String?, among streams: [Stream]
+  ) -> Stream.ID? {
     let senderKey = GmailHeaderParser.senderKey(from: sender)
     let listIDKeys = GmailSeriesKey.locatorKeys(provenance.listID)
     let senderMatches = streams.filter { stream in
@@ -28,13 +34,14 @@ enum GmailStreamResolver {
   /// Stream existed. It only attaches unlinked Gmail Artifacts and returns affected ContentPieces
   /// so their deterministic S5 treatment can be recomputed by the caller.
   static func linkUnresolvedArtifacts(in db: Database) throws -> [ContentPiece.ID] {
+    let streams = try Stream.where { $0.transport.eq(StreamTransport.gmail) }.fetchAll(db)
     let artifacts = try Artifact.where {
       $0.transport.eq(StreamTransport.gmail) && $0.streamID.is(nil)
     }.fetchAll(db)
     var linked: [ContentPiece.ID] = []
     for artifact in artifacts {
       guard let provenance = decode(artifact.providerProvenance),
-        let streamID = try streamID(for: provenance, sender: provenance.senderAddress, in: db)
+        let streamID = streamID(for: provenance, sender: provenance.senderAddress, among: streams)
       else { continue }
       try Artifact.find(artifact.id).update { $0.streamID = #bind(streamID) }.execute(db)
       if let contentPieceID = artifact.contentPieceID { linked.append(contentPieceID) }

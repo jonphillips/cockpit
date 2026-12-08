@@ -23,17 +23,11 @@ struct MorningPrepSettingsView: View {
         } else {
           ForEach(model.records) { run in
             DisclosureGroup {
-              if run.outcome == .alreadyReady {
-                LabeledContent("Result", value: "Already ready")
-              } else {
-                LabeledContent("Mail", value: mailDescription(run.mail))
-                LabeledContent("Feeds", value: feedsDescription(run.feeds))
-                LabeledContent("Offer summaries", value: summariesDescription(run.summaries))
-              }
+              runDetails(run, records: model.records, isLive: model.status(for: run) == .running)
             } label: {
               VStack(alignment: .leading, spacing: 3) {
                 HStack {
-                  Text(statusLabel(model.status(for: run))).fontWeight(.semibold)
+                  Text(morningPrepStatusLabel(model.status(for: run))).fontWeight(.semibold)
                   Spacer()
                   Text(run.startedAt.formatted(date: .abbreviated, time: .shortened))
                     .foregroundStyle(.secondary)
@@ -49,49 +43,104 @@ struct MorningPrepSettingsView: View {
     }
     .navigationTitle("Morning prep")
   }
+}
 
-  private func statusLabel(_ status: MorningPrepRunStatus) -> String {
-    switch status {
-    case .alreadyReady: "Already ready"
-    case .ready: "Ready"
-    case .updated: "Updated"
-    case .notReady: "Not ready"
+private func runDetails(_ run: MorningPrepRun, records: [MorningPrepRun], isLive: Bool) -> some View {
+  Group {
+    if run.outcome == .alreadyReady {
+      LabeledContent("Result", value: "Already ready")
+    } else if run.outcome == .joined {
+      LabeledContent("Result", value: "Joined \(joinedRunDescription(run, records: records))")
+    } else {
+      LabeledContent("Mail", value: stageDescription(mailDescription(run.mail), start: run.mailStartedAt, end: run.mailEndedAt, isLive: isLive))
+      if let start = run.policiesStartedAt {
+        LabeledContent("Policies", value: stageDescription("Applied", start: start, end: run.policiesEndedAt, isLive: isLive))
+      }
+      LabeledContent("Feeds", value: stageDescription(feedsDescription(run.feeds), start: run.feedsStartedAt, end: run.feedsEndedAt, isLive: isLive))
+      LabeledContent("Offer summaries", value: stageDescription(summariesDescription(run.summaries), start: run.summariesStartedAt, end: run.summariesEndedAt, isLive: isLive))
+      if let stopped = stoppedStageDescription(run, isLive: isLive) {
+        Text(stopped).font(.callout).foregroundStyle(.secondary)
+      }
     }
   }
+}
 
-  private func triggerName(_ trigger: MorningPrepTrigger) -> String {
-    switch trigger {
-    case .manualPrepare: "Prepare button"
-    default: trigger.rawValue.capitalized
-    }
+private func morningPrepStatusLabel(_ status: MorningPrepRunStatus) -> String {
+  switch status {
+  case .alreadyReady: "Already ready"
+  case .ready: "Ready"
+  case .updated: "Updated"
+  case .notReady: "Not ready"
+  case .running: "Running"
+  case .didntFinish: "Didn't finish"
+  case .joined: "Joined"
   }
+}
 
-  private func mailDescription(_ result: MorningPrepMailResult?) -> String {
-    switch result {
-    case let .synced(count): "Synced · \(count) messages"
-    case .skippedFresh: "Skipped · already fresh"
-    case .notAuthorized: "Not updated · sign in to Gmail"
-    case let .failed(message): "Failed · \(message)"
-    case .outOfTime: "Out of time"
-    case nil: "Didn't finish"
-    }
+private func joinedRunDescription(_ run: MorningPrepRun, records: [MorningPrepRun]) -> String {
+  guard let joinedID = run.joinedRunID, let joined = records.first(where: { $0.id == joinedID }) else {
+    return "another run"
   }
+  return "\(triggerName(joined.trigger)) at \(joined.startedAt.formatted(date: .omitted, time: .shortened))"
+}
 
-  private func feedsDescription(_ result: MorningPrepFeedsResult?) -> String {
-    switch result {
-    case let .completed(succeeded, attempted): "\(succeeded) of \(attempted) loaded"
-    case .skippedFresh: "Skipped · already fresh"
-    case .outOfTime: "Out of time"
-    case nil: "Didn't finish"
-    }
+private func stageDescription(_ result: String, start: Date?, end: Date?, isLive: Bool) -> String {
+  guard let start else { return result }
+  guard let end else { return isLive ? "\(result) · running for \(duration(from: start, to: .now))" : result }
+  return "\(result) · \(duration(from: start, to: end))"
+}
+
+private func stoppedStageDescription(_ run: MorningPrepRun, isLive: Bool) -> String? {
+  guard run.state != .finished, !isLive else { return nil }
+  let stages: [(String, Date?, Date?)] = [
+    ("Mail", run.mailStartedAt, run.mailEndedAt),
+    ("Policies", run.policiesStartedAt, run.policiesEndedAt),
+    ("Feeds", run.feedsStartedAt, run.feedsEndedAt),
+    ("Offer summaries", run.summariesStartedAt, run.summariesEndedAt)
+  ]
+  guard let (name, start, _) = stages.first(where: { $0.1 != nil && $0.2 == nil }), let start else { return nil }
+  // Records save at stage boundaries, so when the process died is unknown: name the stage's start.
+  return "Stopped in \(name), which started at \(start.formatted(date: .omitted, time: .shortened))"
+}
+
+private func duration(from start: Date, to end: Date) -> String {
+  let seconds = max(0, end.timeIntervalSince(start))
+  if seconds >= 60 { return "\(Int(seconds) / 60) min \(Int(seconds) % 60) s" }
+  return String(format: "%.1f s", seconds)
+}
+
+private func triggerName(_ trigger: MorningPrepTrigger) -> String {
+  switch trigger {
+  case .manualPrepare: "Prepare button"
+  default: trigger.rawValue.capitalized
   }
+}
 
-  private func summariesDescription(_ result: MorningPrepSummariesResult?) -> String {
-    switch result {
-    case let .completed(done, waiting): "\(done) done · \(waiting) waiting"
-    case .skipped: "Skipped"
-    case .outOfTime: "Out of time"
-    case nil: "Didn't finish"
-    }
+private func mailDescription(_ result: MorningPrepMailResult?) -> String {
+  switch result {
+  case let .synced(count): "Synced · \(count) messages"
+  case .skippedFresh: "Skipped · already fresh"
+  case .notAuthorized: "Not updated · sign in to Gmail"
+  case let .failed(message): "Failed · \(message)"
+  case .outOfTime: "Out of time"
+  case nil: "Didn't finish"
+  }
+}
+
+private func feedsDescription(_ result: MorningPrepFeedsResult?) -> String {
+  switch result {
+  case let .completed(succeeded, attempted): "\(succeeded) of \(attempted) loaded"
+  case .skippedFresh: "Skipped · already fresh"
+  case .outOfTime: "Out of time"
+  case nil: "Didn't finish"
+  }
+}
+
+private func summariesDescription(_ result: MorningPrepSummariesResult?) -> String {
+  switch result {
+  case let .completed(done, waiting): "\(done) done · \(waiting) waiting"
+  case .skipped: "Skipped"
+  case .outOfTime: "Out of time"
+  case nil: "Didn't finish"
   }
 }

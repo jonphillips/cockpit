@@ -23,6 +23,8 @@ public final class MorningPrep {
   var activeTask: Task<MorningPrepRun, Never>?
   var activeTrigger: MorningPrepTrigger?
   var activeID: UUID?
+  var activeRunID: UUID?
+  var sceneWasActive = false
   /// The one follow-up started after the run `joinedID` finished; later waiters on that run join it.
   var followUp: (joinedID: UUID, task: Task<MorningPrepRun, Never>)?
 
@@ -56,19 +58,7 @@ public final class MorningPrep {
   public func run(_ request: MorningPrepRequest) async -> MorningPrepRun {
     if request.trigger == .backgroundRefresh { await scheduleNextRefresh() }
     if let activeTask, let activeID {
-      let joinedID = activeID
-      let joinedTrigger = activeTrigger
-      let existing = await activeTask.value
-      if let followUp, followUp.joinedID == joinedID { return await followUp.task.value }
-      // Another waiter may already have started the one shared follow-up operation.
-      if self.activeID != nil, self.activeID != joinedID { return await run(request) }
-      let needsPolicyPass = joinedTrigger?.isUnattended == true && request.trigger.appliesPolicies
-      let bypassSkippedFreshData = !request.trigger.skipsFreshData &&
-        (existing.mail == .skippedFresh || existing.feeds == .skippedFresh)
-      if needsPolicyPass || bypassSkippedFreshData {
-        return await start(request, following: joinedID)
-      }
-      return existing
+      return await joinOrStart(request, activeTask: activeTask, activeID: activeID)
     }
     let currentTime = now()
     let isBeforeDaytimeRefresh = calendar().component(.hour, from: currentTime)
@@ -85,20 +75,6 @@ public final class MorningPrep {
       return alreadyReady
     }
     return await start(request)
-  }
-
-  public func recordOpen(at date: Date? = nil, calendar: Calendar = .current) {
-    store.recordFirstOpen(at: date ?? now(), calendar: calendar)
-    days = store.days
-  }
-
-  public func readyRun(on day: MorningPrepDay) -> MorningPrepRun? {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(identifier: day.timeZoneID) ?? .current
-    return records.first { run in
-      isReadyCandidate(run, on: day.firstOpenAt, calendar: calendar)
-        && (run.endedAt.map { $0 < day.firstOpenAt } ?? false)
-    }
   }
 
 }

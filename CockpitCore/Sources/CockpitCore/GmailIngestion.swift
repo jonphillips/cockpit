@@ -53,9 +53,8 @@ public struct GmailInboxIngestor {
             namespace: namespace,
             in: db
           )
-          let reconciled = try GmailStreamResolver.linkUnresolvedArtifacts(in: db)
           let classified = try EmailTreatmentOperations.classify(
-            emailContentPieceIDs: [recorded.id] + reconciled, in: db)
+            emailContentPieceIDs: [recorded.id], in: db)
           return classified.first(where: { $0.id == recorded.id }) ?? recorded
         }
         pieces.append(piece)
@@ -65,6 +64,7 @@ public struct GmailInboxIngestor {
         failures.append(GmailInboxMessageFailure(messageID: message.id, description: error.localizedDescription))
       }
     }
+    try await reconcileUnlinkedArtifacts(in: database)
     if let treatmentProcessor {
       _ = try? await treatmentProcessor.process(emailContentPieceIDs: pieces.map(\.id), in: database)
     }
@@ -92,6 +92,15 @@ public struct GmailInboxIngestor {
       failures: failures
     )
     return GmailInboxIngestReport(snapshot: reportSnapshot, contentPieces: pieces)
+  }
+}
+
+private extension GmailInboxIngestor {
+  func reconcileUnlinkedArtifacts(in database: any DatabaseWriter) async throws {
+    try await database.write { db in
+      let linked = try GmailStreamResolver.linkUnresolvedArtifacts(in: db)
+      _ = try EmailTreatmentOperations.classify(emailContentPieceIDs: linked, in: db)
+    }
   }
 }
 
