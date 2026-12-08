@@ -70,6 +70,23 @@ struct TodayModelTests {
 
     expectNoDifference(todayOpinion.rows.map(\.id), [alphaNew, alphaOld, beta])
     expectNoDifference(processOpinionIDs, todayOpinion.rows.map(\.id))
+
+    let queue = TodayReadingQueueModel()
+    try await queue.$content.load()
+    let openedRow = try #require(queue.rows.first { $0.id == alphaOld })
+    let session = TodayQuickLookSessionModel(
+      row: openedRow,
+      role: .opinion,
+      sectionRowIDs: todayOpinion.rows.map(\.id)
+    )
+    let todayRow = try #require(model.content.rows.first { $0.id == alphaOld })
+    await model.clear(todayRow)
+    await queue.reload()
+    try await model.$content.load()
+
+    let transition = session.reconcile(sections: model.sections, queueRows: queue.rows)
+    expectNoDifference(transition, .advance(leaving: alphaOld, to: beta))
+    expectNoDifference(session.currentRow.id, beta)
   }
 
   @Test("Today role sections cap at twenty, expand independently, and fill after a clear")

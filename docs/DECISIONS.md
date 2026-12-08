@@ -1751,7 +1751,7 @@ Process runs through the whole queue.
 section. Advancing in the Tail's sections.
 
 **Amends.** §31 (the quick look; "Closing it leaves Today exactly where it was" still holds). Live doc:
-`docs/TODAY-EXPERIENCE.md`. Brief: `docs/efforts/quick-look-advance.md` (Dispatch 1).
+`docs/TODAY-EXPERIENCE.md`. Brief: `docs/efforts/archive/quick-look-advance.md` (Dispatch 1).
 
 ---
 

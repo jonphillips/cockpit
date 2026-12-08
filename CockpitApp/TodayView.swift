@@ -16,8 +16,8 @@ struct TodayView: View {
   @Namespace private var readerTransition
   @State private var isConfirmingTailRecompose = false
   @State private var isShowingRecentTrashes = false
-  @State private var quickLookRow: TodayReadingQueueRequest.Row?
-  @State private var dismissedQuickLookID: ContentPiece.ID?
+  @State private var quickLookSession: TodayQuickLookSessionModel?
+  @State private var quickLookSessionForDismiss: TodayQuickLookSessionModel?
   @State private var offerReviewRole: ContentRole?
 
   var body: some View {
@@ -57,21 +57,26 @@ struct TodayView: View {
       Task { await didChangeQueue() }
     }
     .dispositionAlert(queue: model.dispositionQueue)
-    .sheet(item: $quickLookRow, onDismiss: quickLookDismissed) { row in
+    .sheet(item: $quickLookSession, onDismiss: quickLookDismissed) { presentedSession in
       TodayQuickLookSheet(
-        row: row,
+        session: presentedSession,
+        todayModel: model,
         model: queueModel,
         tailModel: tailModel,
         originalWebViewStore: quickLookWebViewStore,
-        processFromHere: {
-          dismissedQuickLookID = nil
-          shellModel.process(from: row.id)
+        didChangeQueue: didChangeQueue,
+        didLeaveRow: { contentPieceID in
+          applyQuickLookLeave(contentPieceID)
+        },
+        processFromHere: { session in
+          _ = session.close(suppressingLeave: true)
+          shellModel.process(from: session.currentRow.id)
         }
       )
       .presentationSizing(.page)
       .presentationDetents([.large])
       .presentationDragIndicator(.visible)
-      .navigationTransition(.zoom(sourceID: row.id, in: readerTransition))
+      .navigationTransition(.zoom(sourceID: presentedSession.openingRowID, in: readerTransition))
     }
     .task {
       try? await dailyLinkModel.$content.load()
@@ -109,7 +114,7 @@ private extension TodayView {
     {
       VStack(spacing: 8) {
         ForEach(batches) { batch in
-          dispositionBatchRow(batch)
+          TodayDispositionBatchRow(batch: batch, queue: model.dispositionQueue)
         }
         if let error = model.errorMessage ?? queueModel.errorMessage ?? tailModel.errorMessage {
           HStack {
@@ -128,20 +133,6 @@ private extension TodayView {
     }
   }
 
-  func dispositionBatchRow(_ batch: GmailDispositionQueue.Batch) -> some View {
-    HStack {
-      Text(DispositionBatchMessage.text(for: batch))
-      Spacer()
-      if batch.phase == .running || batch.phase == .settled {
-        Button("Undo") { Task { await model.dispositionQueue.undo(batch.id) } }
-          .fontWeight(.semibold)
-      }
-      if batch.phase == .settled {
-        Button("Dismiss") { model.dispositionQueue.dismiss(batch.id) }
-      }
-    }
-  }
-
   @ToolbarContentBuilder
   var todayToolbar: some ToolbarContent {
     ToolbarItem(placement: .topBarLeading) {
@@ -155,22 +146,7 @@ private extension TodayView {
       }
     }
 
-    if let disposition = queueModel.lastDisposition {
-      ToolbarItem(placement: .topBarTrailing) {
-        Button("Undo", systemImage: "arrow.uturn.backward") {
-          Task {
-            await queueModel.undoLastDisposition()
-            await didChangeQueue()
-          }
-        }
-        .accessibilityLabel(
-          "Undo \(disposition.disposition == .archive ? "archive" : "trash") of \(disposition.title)"
-        )
-        .disabled(
-          queueModel.dispositionQueue.batches.first(where: { $0.id == disposition.batchID })?.phase == .undoing
-        )
-      }
-    }
+    TodayUndoDispositionButton(queueModel: queueModel, didChangeQueue: didChangeQueue)
 
     ToolbarItem(placement: .topBarTrailing) {
       Button {
@@ -241,13 +217,24 @@ private extension TodayView {
 
   private func openQuickLook(_ contentPieceID: ContentPiece.ID) {
     guard let row = queueModel.rows.first(where: { $0.id == contentPieceID }) else { return }
-    dismissedQuickLookID = contentPieceID
-    quickLookRow = row
+    let section = model.sections.first(where: { $0.rows.contains(where: { $0.id == contentPieceID }) })
+    let session = TodayQuickLookSessionModel(
+      row: row,
+      role: section?.role ?? row.role,
+      sectionRowIDs: section?.rows.map(\.id) ?? [contentPieceID]
+    )
+    quickLookSessionForDismiss = session
+    quickLookSession = session
   }
 
   private func quickLookDismissed() {
-    guard let contentPieceID = dismissedQuickLookID else { return }
-    dismissedQuickLookID = nil
+    guard let session = quickLookSessionForDismiss else { return }
+    quickLookSessionForDismiss = nil
+    guard let contentPieceID = session.close() else { return }
+    applyQuickLookLeave(contentPieceID)
+  }
+
+  private func applyQuickLookLeave(_ contentPieceID: ContentPiece.ID) {
     Task {
       await queueModel.applySeriesTrashOnQuickLookLeave(contentPieceID)
       await didChangeQueue()
