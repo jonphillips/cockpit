@@ -10,6 +10,10 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 ## Live
 
+- [opinion-by-newsletter.md](opinion-by-newsletter.md) — **Dispatched** · Today's and Process's Opinion rows sort
+  alphabetically by sender, newest first within a sender; every other role stays newest first (DECISIONS §40).
+- [message-info.md](message-info.md) — **Ready** · A read-only reader sheet (⌘I) says which routing input placed a
+  message in its section and what the reader blocked, with tracker-domain blocking added (DECISIONS §41, amending §25).
 - [offer-watch.md](offer-watch.md) — **Blocked** (the S-w2 filter trial) · A read-only client on Jon's Mac alerts his iPad and iPhone about
   mail from senders he lists, then adds an on-device filter for other offers and polling of restaurants' own sites,
   each proven silently first.

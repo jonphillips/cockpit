@@ -939,6 +939,8 @@ smarter exists. It does, and it needs no server (which the no-server law forbids
   dumb 1×1 beacon" to "block known tracker *domains*" while legit design images still load. DuckDuckGo's
   Apache-2.0 iOS app is the reference implementation. No server-side image proxying (Apple/Gmail-style) —
   it would violate the no-server law.
+  *(Amended 2026-12-08, §41: tracker-domain blocking runs in the pre-load HTML pass against a bundled list,
+  not `WKContentRuleList`, so the reader can report what it removed.)*
 
 **Boundaries preserved.** Rendering held HTML is deterministic display, not judgment (AI boundary intact).
 Custody is unchanged (§16 / ADR-0001 D6: `rawSourceText` and the render are device-local; nothing new
@@ -1652,6 +1654,70 @@ Offer Watch stayed report-only.
 **Still out.** Any change to what Offer Watch reads, decides or sends. It changes only when the record is written.
 
 **Amends.** Nothing; §34 and ADR-0003 hold. Brief: `docs/efforts/archive/offer-watch-record-first.md` (Dispatch 1).
+
+## 40. Opinion is ordered by newsletter, not by arrival — RESOLVED when its plan PR merges (2026-12-08, Jon)
+
+**Evidence (Jon, 2026-12-08).** Jon has routed almost all his newsletters into Opinion. Every section is ordered
+newest first, so Opinion mixes a dozen writers together, and reading one writer's issues together means hunting for them.
+
+**Decision.**
+
+- **Opinion rows are ordered by newsletter.** The key is the sender name the Today row shows
+  (`SenderDisplayName` of the From header), compared alphabetically, ignoring case and diacritics. Within one
+  newsletter, rows are newest first. The existing id tie-break comes last.
+- **Today and Process use the same order.** Today's Opinion section and the Opinion part of Process's queue sort by one
+  shared rule, so Process's next piece is the row below it on Today.
+- **Every other role stays newest first.** The order belongs to the role in code (`ContentRole`), not a setting.
+  Using it in another role is a one-line change and a note here.
+- **No group headers.** Rows already show the sender, and once grouped the run of one name reads as a group. Today's
+  twenty-then-More (§37) and the Process pills apply unchanged, counted in the new order.
+
+**Why alphabetical, not newest issue first.** Alphabetical gives each writer a fixed position. Ordering groups by
+their newest issue would still reshuffle the section every time mail arrives, which is the date order with extra steps.
+
+**Still out.** A sort setting or a per-section sort control. Ordering by Stream name (Process shows a followed Stream's
+name, but its position follows the sender name). Group headers or collapsing a newsletter's issues into one row.
+
+**Amends.** Nothing; §24's roles and §37's section behavior hold. Brief: `docs/efforts/opinion-by-newsletter.md`
+(Dispatch 1).
+
+## 41. Message Info: why a message is in its section, and what the reader blocked — RESOLVED when its plan PR merges (2026-12-08, Jon)
+
+**Evidence (2026-12-08).** Jon compared Cockpit with Letterboxx, a Mac newsletter reader, and chose two of its
+features to adopt. The first is its per-message diagnostics view. Cockpit has the same need for a different reason:
+a message's section is decided by one of several inputs (transactional treatment and Jon's sender corrections, §32; a
+followed Stream; a List-ID, sender or URL rule, seeded or edited; the Promotions default, §27), and nothing says
+which one. The second is Letterboxx's per-message report of what it removed. §25 chose tracker-domain blocking but it
+was never built, and as designed it would have blocked silently.
+
+**Decision.**
+
+- **The reader gets Message Info** for Gmail-backed pieces: a reader toolbar menu item and ⌘I open a read-only sheet
+  with three parts.
+  1. **Why it's here:** the section, and the one input that decided it: transactional (from Jon's sender correction or
+     from the detector), the matched rule (its locator, whether that came from a followed Stream, the List-ID, the
+     sender or the URL, and whether the rule is seeded or Jon's edit), the Promotions default to Offers, or no rule
+     (For you).
+  2. **The message:** sender name and address, List-ID, Gmail category, whether it carries `List-Unsubscribe`, and
+     arrival time.
+  3. **What the reader blocked:** how many tracking pixels, scripts, and tracker-domain images or stylesheets were
+     removed before display, with the tracker domains listed.
+- **The explanation comes from the same function that decides.** Routing returns its decision together with the
+  reason, and Today, Process and the sheet all read that. There is no second implementation that could drift.
+- **Tracker-domain blocking runs in the reader's existing pre-load HTML pass, against a bundled domain list,
+  instead of `WKContentRuleList`** (amending §25's "smart upgrade"). The report needs a count for each message, and
+  WebKit's content blocker reports nothing back to the app. The pass can also be tested in `CockpitCore`. JavaScript
+  is already off and the web view never navigates, so HTML attributes and CSS `url()` are the only places a load can
+  come from. The list is EasyPrivacy's domain rules, kept as a snapshot in `CockpitCore` and refreshed by hand with a
+  script. Known gap: an image hosted on an unlisted domain that redirects to a tracker still loads.
+- **Deterministic display only.** No model call, no schema, sync or sharing change, and nothing is stored: the report
+  is computed each time the message renders.
+
+**Still out.** Editing a route from the sheet (Settings stays the place for that). One-click unsubscribe. Highlights.
+Cleaning levels or blocking settings. Running totals. A raw-source view. Reader themes or dark adaptation (§31 holds).
+
+**Amends.** §25 (the mechanism for tracker-domain blocking; everything else in §25 holds). Brief:
+`docs/efforts/message-info.md` (two dispatches).
 
 ---
 
