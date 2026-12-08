@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-08 — Today quick look advances within its section (`effort/quick-look-advance`)
+
+- **Result:** Today mail quick look keeps a stable sheet session and advances to the next visible row from the opening section order when the current row leaves that section. Shared Undo, Tail dismissal, and once-only reader leave behavior are preserved.
+- **Verification:** Ran against fbe2eae (pushed to origin/effort/quick-look-advance). Passed: swift test --package-path CockpitCore; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache. Failed: none. 450 CockpitCore tests passed; strict SwiftLint and both required iOS build checks passed. No simulator or device interaction was run.
+- **Owed:** quick-look-advance's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-08 — Opinion is ordered by newsletter (`effort/opinion-is-ordered-by-newsletter`)
 
 - **Result:** Opinion rows in Today and Process now share one role-based sender-name comparator, with newest-first ordering retained for every other role. Process rows carry the same creator-based display name as Today.

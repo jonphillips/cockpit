@@ -3,7 +3,7 @@
 Status: Ready
 Summary: After an action that takes a mail row out of its section, Today's quick-look sheet stays up and swaps to the row that was below it (else above), closing only when the section is empty; Undo and the series-trash leave rule work inside the sheet. No schema, sync, or sharing change.
 
-Implements: [DECISIONS.md](../DECISIONS.md) §42, which amends §31. Read both, and ADR-0002 D10 (a declared series
+Implements: [DECISIONS.md](../../DECISIONS.md) §42, which amends §31. Read both, and ADR-0002 D10 (a declared series
 trashes its piece only after a human reader leave). **Sequenced after `opinion-by-newsletter`**: "next" follows the
 section's order, and that dispatch makes Today and Process share it. If a change here seems to need anything outside
 §42, stop and raise a `question-for-architect`.
