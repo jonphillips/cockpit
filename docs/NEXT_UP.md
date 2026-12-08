@@ -1,6 +1,6 @@
-# Next Up — Message Info: why a message is in its section, and what the reader blocked
+# Next Up — Today's quick look moves on to the next email in its section
 
-**Slices:** effort `message-info`
-**Briefs:** [docs/efforts/message-info.md](efforts/message-info.md)
+**Slices:** effort `quick-look-advance`
+**Briefs:** [docs/efforts/quick-look-advance.md](efforts/quick-look-advance.md)
 **Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)

@@ -1719,6 +1719,40 @@ Cleaning levels or blocking settings. Running totals. A raw-source view. Reader 
 **Amends.** §25 (the mechanism for tracker-domain blocking; everything else in §25 holds). Brief:
 `docs/efforts/message-info.md` (two dispatches).
 
+## 42. Today's quick look moves on to the next email in its section — RESOLVED when its plan PR merges (2026-12-08, Jon)
+
+**Evidence (Jon, 2026-12-08).** Processing mail from Today means: tap a row, act on it (archive, trash, and so on),
+watch the sheet close, then tap the next row. Jon wants the quick look to stay up after an action and show the next
+email in the same section. The content should change in place, without the sheet going down and coming back up.
+
+**Decision.**
+
+- **After an action that takes the email out of its section, the quick look shows the next email in that section.**
+  This covers Archive, Trash, Reply (which archives), Move to Section, and any other action after which the email is
+  no longer in the section it was opened from. The test is the outcome, not a list of buttons. Reading, Mark as
+  Unread, and text size don't advance.
+- **"Next" is the row that was below it on Today,** in the section's own order (§40 for Opinion). With nothing
+  below, it's the row that was above, the same fallback Process uses. With the section empty, the sheet closes and
+  Today is where it was.
+- **The sheet stays up and its content swaps.** There's no dismiss and re-present, and no zoom transition. The new
+  email opens at the top, as a fresh quick look would.
+- **Undo is in the sheet.** The last action's Undo shows in the sheet's toolbar, as it does in Process. Undo returns
+  the email to Today. The sheet stays on the email it moved to.
+- **Leaving an email this way is a reader leave (ADR-0002 D10).** The series-trash rule that runs when the sheet
+  closes runs for the email the sheet moved away from.
+- **Mail sections only.** Rows in the Tail's sections (Essentials, From the Tail, Essential Backlog) keep today's
+  behavior: Dismiss closes the sheet. Offers keep their review mode (§30).
+
+**Why not just use Process.** Process already advances, but it's a separate tab with a queue sidebar. Jon wants the
+same pace without leaving Today's overview. The difference is scope: the quick look stays inside one section, where
+Process runs through the whole queue.
+
+**Still out.** Next/previous buttons or swipe-to-advance in the quick look without an action. Advancing into the next
+section. Advancing in the Tail's sections.
+
+**Amends.** §31 (the quick look; "Closing it leaves Today exactly where it was" still holds). Live doc:
+`docs/TODAY-EXPERIENCE.md`. Brief: `docs/efforts/quick-look-advance.md` (Dispatch 1).
+
 ---
 
 # Deliberately deferred decisions
