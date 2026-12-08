@@ -1,3 +1,4 @@
+import Foundation
 import SQLiteData
 
 /// The surface section for a ContentPiece. This is deliberately separate from Gmail's
@@ -14,6 +15,19 @@ public enum ContentRole: String, Codable, QueryBindable, CaseIterable, Hashable,
   case food = "food"
   case wine
   case offers
+
+  public enum RowOrder: Equatable, Sendable {
+    case newestFirst
+    case byNewsletter
+  }
+
+  public var rowOrder: RowOrder {
+    switch self {
+    case .opinion: .byNewsletter
+    case .forYou, .transactional, .dailyNews, .tech, .arts, .grabBag, .food, .wine, .offers:
+      .newestFirst
+    }
+  }
 
   public var displayName: String {
     switch self {
@@ -43,6 +57,27 @@ public enum ContentRole: String, Codable, QueryBindable, CaseIterable, Hashable,
     case .wine: 8
     case .offers: 9
     }
+  }
+}
+
+/// The one ordering rule for rows within a ContentRole section.
+public enum ContentRoleRowOrdering {
+  public static func precedes(
+    role: ContentRole,
+    newsletterName lhsName: String,
+    arrivedAt lhsDate: Date,
+    id lhsID: UUID,
+    newsletterName rhsName: String,
+    arrivedAt rhsDate: Date,
+    id rhsID: UUID
+  ) -> Bool {
+    if role.rowOrder == .byNewsletter {
+      let nameOrder = lhsName.compare(
+        rhsName, options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+      if nameOrder != .orderedSame { return nameOrder == .orderedAscending }
+    }
+    if lhsDate != rhsDate { return lhsDate > rhsDate }
+    return lhsID.uuidString < rhsID.uuidString
   }
 }
 

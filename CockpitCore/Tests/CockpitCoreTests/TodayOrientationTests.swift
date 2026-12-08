@@ -73,7 +73,7 @@ struct TodayOrientationTests {
       .forYou, .transactional, .dailyNews, .opinion, .grabBag, .food, .wine
     ])
     #expect(model.rows(for: .dailyNews).map(\.id) == [dailyNews])
-    #expect(model.rows(for: .opinion).map(\.id) == [wapoOpinion, opinion])
+    #expect(model.rows(for: .opinion).map(\.id) == [opinion, wapoOpinion])
     #expect(model.rows(for: .forYou).map(\.id) == [loose])
     #expect(model.rows(for: .food).map(\.id) == [food])
     #expect(model.rows(for: .transactional).map(\.id) == [transactional])

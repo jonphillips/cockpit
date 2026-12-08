@@ -13,6 +13,7 @@ extension TodayReadingQueueRequest {
     public let id: ContentPiece.ID
     public let title: String
     public let publisher: String
+    public let creator: String?
     public let summary: String?
     public let role: ContentRole
     public let arrivedAt: Date
@@ -29,6 +30,7 @@ extension TodayReadingQueueRequest {
       id: ContentPiece.ID,
       title: String,
       publisher: String,
+      creator: String? = nil,
       summary: String? = nil,
       role: ContentRole,
       arrivedAt: Date,
@@ -44,6 +46,7 @@ extension TodayReadingQueueRequest {
       self.id = id
       self.title = title
       self.publisher = publisher
+      self.creator = creator
       self.summary = summary
       self.role = role
       self.arrivedAt = arrivedAt
@@ -60,6 +63,8 @@ extension TodayReadingQueueRequest {
     public var sourceLabel: String {
       ContentPieceSourceLabel.make(publisher: publisher, streamName: streamName)
     }
+
+    public var newsletterName: String { SenderDisplayName.make(from: creator ?? publisher) }
   }
 }
 
@@ -152,6 +157,7 @@ extension TodayReadingQueueRequest {
       id: piece.id,
       title: piece.title,
       publisher: piece.publisher,
+      creator: piece.creator,
       summary: piece.summary,
       role: routedRole ?? editionRole(for: editionEntry?.section),
       arrivedAt: ReceivedDate.resolve(
@@ -183,8 +189,15 @@ public enum ReadingQueueOrdering {
   public static func ordered(_ rows: [TodayReadingQueueRequest.Row]) -> [TodayReadingQueueRequest.Row] {
     rows.sorted {
       if $0.role.sortOrder != $1.role.sortOrder { return $0.role.sortOrder < $1.role.sortOrder }
-      if $0.arrivedAt != $1.arrivedAt { return $0.arrivedAt > $1.arrivedAt }
-      return $0.id.uuidString < $1.id.uuidString
+      return ContentRoleRowOrdering.precedes(
+        role: $0.role,
+        newsletterName: $0.newsletterName,
+        arrivedAt: $0.arrivedAt,
+        id: $0.id,
+        newsletterName: $1.newsletterName,
+        arrivedAt: $1.arrivedAt,
+        id: $1.id
+      )
     }
   }
 }
