@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-08 — Refresh finishes (`effort/refresh-finishes-mail-sync-stops`)
+
+- **Result:** Gmail reconciliation now runs once per sync with one Stream fetch. Unattended joins are bounded and recorded, Open runs start on foreground arrival, interrupted work is labelled, and Settings shows stage timing.
+- **Verification:** Ran against b6dc666 (pushed to origin/effort/refresh-finishes-mail-sync-stops). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache; swift test --package-path CockpitCore. Failed: none. 444 CockpitCore tests passed; strict SwiftLint passed; the iOS app build and simulator test build passed.
+- **Owed:** refresh-finishes Dispatch 1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-06 — Offer Watch records each push before sending it · Dispatch 1 (`effort/offer-watch-records-each-push-be`)
 
 - **Result:** Offer Watch now persists every mail alert, heartbeat, and status marker before sending. Leftover mail sends become interrupted and remain suppressed; delivery outcomes preserve retries when no device accepted.
