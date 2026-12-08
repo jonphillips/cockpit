@@ -31,6 +31,63 @@ struct TodayOriginalHTMLTests {
     #expect(TrackerDomainList.trackerDomain(in: "https://analytics.google.com/pixel") == "analytics.google.com")
   }
 
+  @Test("Tracker host matching reports the most specific listed domain")
+  func matchesMostSpecificTrackerDomain() {
+    let domains: Set<String> = ["track.example", "pixel.track.example"]
+    #expect(TrackerDomainList.trackerDomain(in: "https://a.pixel.track.example/p", domains: domains)
+      == "pixel.track.example")
+    #expect(TrackerDomainList.trackerDomain(in: "//cdn.track.example/p", domains: domains) == "track.example")
+    #expect(TrackerDomainList.trackerDomain(in: "https://TRACK.example./p", domains: domains) == "track.example")
+    #expect(TrackerDomainList.trackerDomain(in: "https://example/p", domains: domains) == nil)
+  }
+
+  @Test("Viewport sanitization replaces existing tags with one device-width tag")
+  func replacesViewport() {
+    let sanitized = TodayOriginalHTML.sanitizedForWebView("""
+      <html><head><meta name="viewport" content="width=980"><meta name="viewport" content="initial-scale=2"></head>
+      <body><p>Newsletter body</p></body></html>
+      """).html
+    #expect(sanitized.lowercased().components(separatedBy: "name=\"viewport\"").count - 1 == 1)
+    #expect(sanitized.contains("width=device-width, initial-scale=1"))
+    #expect(!sanitized.contains("width=980"))
+    #expect(!sanitized.contains("initial-scale=2"))
+  }
+
+  @Test("Viewport sanitization adds a tag when the document has none")
+  func addsViewport() {
+    let sanitized = TodayOriginalHTML.sanitizedForWebView(
+      "<html><body><p>Newsletter body</p></body></html>").html
+    #expect(sanitized.lowercased().components(separatedBy: "name=\"viewport\"").count - 1 == 1)
+    #expect(sanitized.contains("width=device-width, initial-scale=1"))
+  }
+
+  @Test("A fixed-width email gets the fit-zoom stylesheet last in the head")
+  func appendsFitZoomForFixedWidth() throws {
+    let result = TodayOriginalHTML.sanitizedForWebView("""
+      <html><head><style>p { color: black; }</style></head>
+      <body><table width="600"><tr><td><p>Newsletter body</p></td></tr></table></body></html>
+      """)
+    let html = result.html
+    let fitStyle = try #require(html.range(of: "id=\"\(TodayOriginalHTML.fitZoomStyleID)\""))
+    let emailStyle = try #require(html.range(of: "p { color: black; }"))
+    let headEnd = try #require(html.range(of: "</head>"))
+    #expect(result.designWidth == 600)
+    #expect(emailStyle.lowerBound < fitStyle.lowerBound)
+    let fitStyleToHeadEnd = html[fitStyle.upperBound..<headEnd.lowerBound]
+    let fitStyleClose = try #require(fitStyleToHeadEnd.range(of: "</style>"))
+    #expect(fitStyleToHeadEnd[..<fitStyleClose.lowerBound].contains("html { zoom: 0.50; }"))
+    #expect(fitStyleToHeadEnd[fitStyleClose.upperBound...]
+      .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+  }
+
+  @Test("A fluid email gets no fit-zoom stylesheet")
+  func skipsFitZoomForFluidEmail() {
+    let result = TodayOriginalHTML.sanitizedForWebView(
+      "<html><body><table width='100%'><tr><td><p>Newsletter body</p></td></tr></table></body></html>")
+    #expect(result.designWidth == nil)
+    #expect(!result.html.contains(TodayOriginalHTML.fitZoomStyleID))
+  }
+
   @Test("Reader removes tracker loads and reports each distinct blocked domain")
   func removesTrackerLoadsFromAllSupportedHTMLLocations() {
     let html = """

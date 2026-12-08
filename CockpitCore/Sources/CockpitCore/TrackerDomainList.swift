@@ -42,26 +42,23 @@ public enum TrackerDomainList {
 
   /// Returns the matching listed tracker domain, excluding IP hosts and lookalike suffixes.
   public static func trackerDomain(in value: String) -> String? {
-    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-    let urlText = trimmed.hasPrefix("//") ? "https:\(trimmed)" : trimmed
-    guard let components = URLComponents(string: urlText),
-      let rawHost = components.host
-    else { return nil }
-    let host = canonicalDomain(rawHost)
-    guard isValidDomain(host), !isIPAddress(host) else { return nil }
-    return domains
-      .filter { host == $0 || host.hasSuffix(".\($0)") }
-      .max(by: { $0.count < $1.count })
+    trackerDomain(in: value, domains: domains)
   }
 
+  /// Walks the host's own label suffixes, longest first, so each lookup costs a few set probes
+  /// rather than a scan of the whole list. The first hit is the most specific listed domain.
   static func trackerDomain(in value: String, domains: Set<String>) -> String? {
     let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
     let urlText = trimmed.hasPrefix("//") ? "https:\(trimmed)" : trimmed
     guard let components = URLComponents(string: urlText), let rawHost = components.host else { return nil }
     let host = canonicalDomain(rawHost)
     guard isValidDomain(host), !isIPAddress(host) else { return nil }
-    return domains.filter { host == $0 || host.hasSuffix(".\($0)") }
-      .max(by: { $0.count < $1.count })
+    var suffix = Substring(host)
+    while true {
+      if domains.contains(String(suffix)) { return String(suffix) }
+      guard let dot = suffix.firstIndex(of: ".") else { return nil }
+      suffix = suffix[suffix.index(after: dot)...]
+    }
   }
 
   private static func canonicalDomain(_ value: String) -> String {

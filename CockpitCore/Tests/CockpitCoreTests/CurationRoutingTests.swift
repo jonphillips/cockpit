@@ -639,6 +639,22 @@ struct CurationRoutingTests {
     #expect(messageInfoSentence(for: edited, section: .food) == "Food, because its List-ID `\(seededLocator)` has a rule you set.")
     #expect(messageInfoSentence(for: .promotionsDefault, section: .offers) == "Offers, because Gmail marked this message as Promotions.")
     #expect(messageInfoSentence(for: .noRule, section: .forYou) == "For you: no rule matches this sender or list.")
+    #expect(messageInfoSentence(for: .transactional(bySenderCorrection: true), section: .transactional)
+      == "Transactional, because you corrected this sender.")
+    #expect(messageInfoSentence(for: .transactional(bySenderCorrection: false), section: .transactional)
+      == "Transactional, because the message was classified as transactional.")
+    #expect(messageInfoSentence(for: seeded, section: .opinion)
+      == "Opinion, because its List-ID `\(seededLocator)` has a seeded rule.")
+    #expect(messageInfoSentence(for: followed, section: .opinion)
+      == "Opinion, because its followed Stream `stream.example.com` has a seeded rule.")
+    #expect(messageInfoSentence(
+      for: .rule(locator: "sender@example.com", source: .sender, role: .offers, isJonsEdit: true),
+      section: .offers) == "Offers, because its sender `sender@example.com` has a rule you set.")
+    #expect(messageInfoSentence(
+      for: .rule(locator: "https://example.com/a", source: .url, role: .food, isJonsEdit: false),
+      section: .food) == "Food, because its URL `https://example.com/a` has a seeded rule.")
+    #expect(messageInfoSentence(for: .muted(locator: "muted.example.com"), section: .forYou)
+      == "Muted, because its locator `muted.example.com` has a muted rule.")
   }
 
   @Test("Message Info uses newest Gmail provenance and legacy Primary fallback")
