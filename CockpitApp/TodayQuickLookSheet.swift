@@ -36,17 +36,11 @@ struct TodayQuickLookSheet: View {
           row: session.currentRow,
           archive: {
             await model.archive(session.currentRow)
-            if let batchID = model.lastDisposition?.batchID {
-              await model.dispositionQueue.waitForSettlement(batchID)
-            }
             await didChangeQueue()
             reconcileSession()
           },
           trash: {
             await model.trash(session.currentRow)
-            if let batchID = model.lastDisposition?.batchID {
-              await model.dispositionQueue.waitForSettlement(batchID)
-            }
             await didChangeQueue()
             reconcileSession()
           },
@@ -79,17 +73,7 @@ struct TodayQuickLookSheet: View {
   }
 
   private func reconcileSession() {
-    let currentID = session.currentRow.id
-    let isDispositionPending = model.dispositionQueue.batches.contains { batch in
-      batch.contentPieceIDs.contains(currentID) && batch.phase != .settled
-    }
-    let pendingSectionRowIDs = todayModel.rows(for: session.role).map(\.id)
-    switch session.reconcile(
-      sections: todayModel.sections,
-      queueRows: model.rows,
-      currentRowDispositionPending: isDispositionPending,
-      pendingSectionRowIDs: pendingSectionRowIDs
-    ) {
+    switch session.reconcile(sections: todayModel.sections, queueRows: model.rows) {
     case .stay, .waitingForRow:
       return
     case let .close(leavingID):

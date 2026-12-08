@@ -221,7 +221,7 @@ private extension TodayView {
     let session = TodayQuickLookSessionModel(
       row: row,
       role: section?.role ?? row.role,
-      sectionRowIDs: section?.displayedRows.map(\.id) ?? [contentPieceID]
+      sectionRowIDs: section?.rows.map(\.id) ?? [contentPieceID]
     )
     quickLookSessionForDismiss = session
     quickLookSession = session

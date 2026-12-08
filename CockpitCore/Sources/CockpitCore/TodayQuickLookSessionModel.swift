@@ -36,18 +36,10 @@ public final class TodayQuickLookSessionModel: Identifiable {
 
   public func reconcile(
     sections: [TodayModel.RoleSection],
-    queueRows: [TodayReadingQueueRequest.Row],
-    currentRowDispositionPending: Bool = false,
-    pendingSectionRowIDs: [ContentPiece.ID]? = nil
+    queueRows: [TodayReadingQueueRequest.Row]
   ) -> Reconciliation {
     guard !isClosed, currentRow.editionEntryID == nil else { return .stay }
     let currentID = currentRow.id
-    if currentRowDispositionPending {
-      if let pendingSectionRowIDs, pendingSectionRowIDs.contains(currentID) {
-        sectionRowIDs = pendingSectionRowIDs
-      }
-      return .stay
-    }
     let visibleSectionIDs = sections.first(where: { $0.role == role })?.rows.map(\.id) ?? []
     guard !visibleSectionIDs.contains(currentID) else {
       sectionRowIDs = visibleSectionIDs

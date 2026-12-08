@@ -26,8 +26,7 @@ struct TodayQuickLookSessionModelTests {
     let (today, queue) = try await models()
     let session = try makeSession(role: .forYou, openingID: middleID, today: today, queue: queue)
 
-    let firstBatch = try await archive(middleID, in: queue)
-    await queue.dispositionQueue.waitForSettlement(firstBatch.id)
+    _ = try await archive(middleID, in: queue)
     await reload(today: today, queue: queue)
     #expect(session.reconcile(
       sections: today.sections,
@@ -42,20 +41,17 @@ struct TodayQuickLookSessionModelTests {
     #expect(today.sections.first { $0.role == .forYou }?.rows.contains { $0.id == middleID } == true)
     #expect(session.currentRow.id == lastID)
 
-    let secondBatch = try await archive(lastID, in: queue)
-    await queue.dispositionQueue.waitForSettlement(secondBatch.id)
+    _ = try await archive(lastID, in: queue)
     await reload(today: today, queue: queue)
     #expect(session.reconcile(sections: today.sections, queueRows: queue.rows)
       == .advance(leaving: lastID, to: middleID))
 
-    let thirdBatch = try await archive(middleID, in: queue)
-    await queue.dispositionQueue.waitForSettlement(thirdBatch.id)
+    _ = try await archive(middleID, in: queue)
     await reload(today: today, queue: queue)
     #expect(session.reconcile(sections: today.sections, queueRows: queue.rows)
       == .advance(leaving: nil, to: firstID))
 
-    let finalBatch = try await archive(firstID, in: queue)
-    await queue.dispositionQueue.waitForSettlement(finalBatch.id)
+    _ = try await archive(firstID, in: queue)
     await reload(today: today, queue: queue)
     #expect(session.reconcile(sections: today.sections, queueRows: queue.rows) == .close(leaving: firstID))
     #expect(session.close() == nil)
@@ -75,8 +71,7 @@ struct TodayQuickLookSessionModelTests {
     try await today.$content.load()
     #expect(session.reconcile(sections: today.sections, queueRows: queue.rows) == .stay)
 
-    let batch = try await archive(currentID, in: queue)
-    await queue.dispositionQueue.waitForSettlement(batch.id)
+    _ = try await archive(currentID, in: queue)
     await reload(today: today, queue: queue)
     #expect(session.reconcile(sections: today.sections, queueRows: queue.rows)
       == .advance(leaving: currentID, to: firstID))
@@ -92,8 +87,7 @@ struct TodayQuickLookSessionModelTests {
     let (today, queue) = try await models()
     let session = try makeSession(role: .dailyNews, openingID: lastID, today: today, queue: queue)
 
-    let batch = try await trash(lastID, in: queue)
-    await queue.dispositionQueue.waitForSettlement(batch.id)
+    _ = try await trash(lastID, in: queue)
     await reload(today: today, queue: queue)
 
     #expect(session.reconcile(sections: today.sections, queueRows: queue.rows)
@@ -107,31 +101,40 @@ struct TodayQuickLookSessionModelTests {
     let (today, queue) = try await models()
     let session = try makeSession(role: .food, openingID: onlyID, today: today, queue: queue)
 
-    let batch = try await archive(onlyID, in: queue)
-    await queue.dispositionQueue.waitForSettlement(batch.id)
+    _ = try await archive(onlyID, in: queue)
     await reload(today: today, queue: queue)
 
     #expect(session.reconcile(sections: today.sections, queueRows: queue.rows) == .close(leaving: onlyID))
   }
 
-  @Test("A failed disposition and Mark as Unread keep the current row")
-  func nonRemovingActionsStay() async throws {
+  @Test("A skipped disposition and Mark as Unread stay; a later Gmail failure keeps the next row")
+  func skippedAndFailedActionsStayAtTheirOutcome() async throws {
     let firstID = try await seed("stay-a", treatment: .newsletter, receivedAt: 400_002, locator: "quick-stay-a")
     let currentID = try await seed(
       "stay-b", treatment: .newsletter, receivedAt: 400_001, locator: "quick-stay-b")
     try await route(["quick-stay-a", "quick-stay-b"], to: .wine)
     let (today, queue) = try await models()
     let session = try makeSession(role: .wine, openingID: currentID, today: today, queue: queue)
-    #expect(session.reconcile(
-      sections: [],
-      queueRows: [],
-      currentRowDispositionPending: true,
-      pendingSectionRowIDs: [firstID, currentID]
-    ) == .stay)
-    #expect(session.sectionRowIDs == [firstID, currentID])
+    let reader = ContentPieceReaderModel(contentPieceID: currentID)
+    try await reader.$content.load()
+    await reader.markUnread()
+    await reload(today: today, queue: queue)
+    #expect(session.reconcile(sections: today.sections, queueRows: queue.rows) == .stay)
 
+    let currentRow = try #require(queue.rows.first { $0.id == currentID })
+    let skippedRow = TodayReadingQueueRequest.Row(
+      id: UUID(), title: currentRow.title, publisher: currentRow.publisher,
+      creator: currentRow.creator, summary: currentRow.summary, role: currentRow.role,
+      arrivedAt: currentRow.arrivedAt, isGmailSource: false)
+    await queue.archive(skippedRow)
+    #expect(session.reconcile(sections: today.sections, queueRows: queue.rows) == .stay)
+
+    let failureGate = DispositionFailureGate()
     let failingClient = GmailDispositionClient(
-      archive: { _ in throw GmailDispositionOperations.Failure.notGmailArtifact },
+      archive: { _ in
+        await failureGate.waitForRelease()
+        throw GmailDispositionOperations.Failure.notGmailArtifact
+      },
       trash: { _ in throw GmailDispositionOperations.Failure.notGmailArtifact },
       reAddInbox: { _ in throw GmailDispositionOperations.Failure.notGmailArtifact },
       untrash: { _ in throw GmailDispositionOperations.Failure.notGmailArtifact }
@@ -141,16 +144,18 @@ struct TodayQuickLookSessionModelTests {
     } operation: {
       try await archive(currentID, in: queue)
     }
+    await failureGate.waitUntilStarted()
+    await reload(today: today, queue: queue)
+    #expect(session.reconcile(sections: today.sections, queueRows: queue.rows)
+      == .advance(leaving: currentID, to: firstID))
+    #expect(session.currentRow.id == firstID)
+
+    await failureGate.release()
     await queue.dispositionQueue.waitForSettlement(batch.id)
     await reload(today: today, queue: queue)
     #expect(session.reconcile(sections: today.sections, queueRows: queue.rows) == .stay)
-
-    let reader = ContentPieceReaderModel(contentPieceID: currentID)
-    try await reader.$content.load()
-    await reader.markUnread()
-    await reload(today: today, queue: queue)
-    #expect(session.reconcile(sections: today.sections, queueRows: queue.rows) == .stay)
-    #expect(session.currentRow.id == currentID)
+    #expect(session.currentRow.id == firstID)
+    #expect(today.sections.first { $0.role == .wine }?.rows.contains { $0.id == currentID } == true)
     #expect(queue.rows.contains { $0.id == firstID })
   }
 
@@ -266,7 +271,7 @@ struct TodayQuickLookSessionModelTests {
     return TodayQuickLookSessionModel(
       row: row,
       role: role,
-      sectionRowIDs: section.displayedRows.map(\.id)
+      sectionRowIDs: section.rows.map(\.id)
     )
   }
 
@@ -377,4 +382,27 @@ private struct QuickLookGmailProvenance: Encodable {
   let dkimDomain: String?
   let toRecipientCount: Int
   let ccRecipientCount: Int
+}
+
+private actor DispositionFailureGate {
+  private var isStarted = false
+  private var startContinuation: CheckedContinuation<Void, Never>?
+  private var releaseContinuation: CheckedContinuation<Void, Never>?
+
+  func waitForRelease() async {
+    isStarted = true
+    startContinuation?.resume()
+    startContinuation = nil
+    await withCheckedContinuation { releaseContinuation = $0 }
+  }
+
+  func waitUntilStarted() async {
+    guard !isStarted else { return }
+    await withCheckedContinuation { startContinuation = $0 }
+  }
+
+  func release() {
+    releaseContinuation?.resume()
+    releaseContinuation = nil
+  }
 }

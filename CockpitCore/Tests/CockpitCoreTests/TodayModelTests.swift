@@ -77,7 +77,7 @@ struct TodayModelTests {
     let session = TodayQuickLookSessionModel(
       row: openedRow,
       role: .opinion,
-      sectionRowIDs: todayOpinion.displayedRows.map(\.id)
+      sectionRowIDs: todayOpinion.rows.map(\.id)
     )
     let todayRow = try #require(model.content.rows.first { $0.id == alphaOld })
     await model.clear(todayRow)
