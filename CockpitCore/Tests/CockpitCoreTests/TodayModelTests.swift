@@ -42,6 +42,36 @@ struct TodayModelTests {
     expectNoDifference(model.sections[1].rows.map(\.id), [transactional])
   }
 
+  @Test("Today and Process share Opinion newsletter order while other roles stay newest first")
+  func opinionNewsletterOrderMatchesProcess() async throws {
+    let alphaOld = UUID(7_050)
+    let beta = UUID(7_051)
+    let alphaNew = UUID(7_052)
+    try await seed(
+      alphaOld, treatment: .newsletter, receivedAt: 100,
+      publisher: "Original Publisher", creator: "Alpha <alpha@example.com>",
+      locator: "list.washingtonpost.com/opinions")
+    try await seed(
+      beta, treatment: .newsletter, receivedAt: 300,
+      publisher: "Beta <beta@example.com>", locator: "list.washingtonpost.com/opinions")
+    try await seed(
+      alphaNew, treatment: .newsletter, receivedAt: 200,
+      publisher: "Original Publisher", creator: "Alpha <alpha@example.com>",
+      locator: "list.washingtonpost.com/opinions")
+
+    let model = TodayModel()
+    try await model.$content.load()
+    let todayOpinion = try #require(model.sections.first { $0.role == .opinion })
+    let processOpinionIDs = try await database.read { db in
+      try TodayReadingQueueRequest().fetch(db).rows
+        .filter { $0.role == .opinion }
+        .map(\.id)
+    }
+
+    expectNoDifference(todayOpinion.rows.map(\.id), [alphaNew, alphaOld, beta])
+    expectNoDifference(processOpinionIDs, todayOpinion.rows.map(\.id))
+  }
+
   @Test("Today role sections cap at twenty, expand independently, and fill after a clear")
   func roleSectionExpansion() async throws {
     let personalIDs = (0..<21).map { UUID(7_900 + $0) }
@@ -309,6 +339,8 @@ struct TodayModelTests {
     treatment: EmailTreatment,
     receivedAt: TimeInterval,
     publisher: String = "Sender",
+    creator: String? = nil,
+    locator: String? = nil,
     summary: String? = nil,
     providerProvenance: String = "{}"
   ) async throws -> Artifact.ID {
@@ -317,15 +349,17 @@ struct TodayModelTests {
       try ContentPiece.insert {
         ContentPiece.Draft(
           id: pieceID, kind: .email, title: "\(treatment.rawValue) \(receivedAt)",
-          publisher: publisher, publishedAt: Date(timeIntervalSince1970: receivedAt), summary: summary,
+          creator: creator, publisher: publisher,
+          publishedAt: Date(timeIntervalSince1970: receivedAt), summary: summary,
           emailTreatment: treatment, createdAt: .distantPast)
       }.execute(db)
       try Artifact.insert {
         Artifact.Draft(
           id: artifactID, transport: .gmail,
           providerID: "gmail:message:\(pieceID.uuidString)",
-          acquiredAt: Date(timeIntervalSince1970: receivedAt), rawSourceText: "Body",
-          providerProvenance: providerProvenance, contentPieceID: pieceID)
+          canonicalURL: locator, acquiredAt: Date(timeIntervalSince1970: receivedAt),
+          rawSourceText: "Body", providerProvenance: providerProvenance,
+          contentPieceID: pieceID)
       }.execute(db)
     }
     return artifactID

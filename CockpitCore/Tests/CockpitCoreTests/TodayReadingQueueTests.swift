@@ -5,6 +5,12 @@ import Testing
 
 @Suite("Today reading queue")
 struct TodayReadingQueueTests {
+  @Test("Opinion is the only role ordered by newsletter")
+  func roleRowOrder() {
+    #expect(ContentRole.allCases.filter { $0.rowOrder == .byNewsletter } == [.opinion])
+    #expect(ContentRole.allCases.filter { $0.rowOrder == .newestFirst } == ContentRole.allCases.filter { $0 != .opinion })
+  }
+
   @Test("Process source labels prefer the Stream and otherwise use the sender display name")
   func sourceLabels() {
     let stream = TodayReadingQueueRequest.Row(
@@ -109,6 +115,28 @@ struct TodayReadingQueueTests {
     ]
 
     #expect(ReadingQueueOrdering.ordered(rows).map(\.id) == [UUID(10_013), UUID(10_011), UUID(10_012)])
+  }
+
+  @Test("Opinion sorts by display name, then date and stable ID")
+  func opinionByNewsletterOrder() {
+    func row(_ id: Int, _ sender: String, _ timestamp: TimeInterval) -> TodayReadingQueueRequest.Row {
+      TodayReadingQueueRequest.Row(
+        id: UUID(id), title: "Issue", publisher: sender, role: .opinion,
+        arrivedAt: Date(timeIntervalSince1970: timestamp))
+    }
+    let rows = [
+      row(10_061, "Matt <matt@example.com>", 100),
+      row(10_062, "González <g@example.com>", 200),
+      row(10_063, " <z@example.com>", 500),
+      row(10_064, "Gonzalez <g@example.com>", 300),
+      row(10_065, "matt <matt@example.com>", 150),
+      row(10_066, "Matt <matt@example.com>", 100),
+    ]
+
+    #expect(rows[2].newsletterName == "z@example.com")
+    #expect(ReadingQueueOrdering.ordered(rows).map(\.id) == [
+      UUID(10_064), UUID(10_062), UUID(10_065), UUID(10_061), UUID(10_066), UUID(10_063),
+    ])
   }
 
   @Test("selection advances, falls back, and clears for a one-row queue")

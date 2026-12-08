@@ -81,13 +81,11 @@ public final class TodayModel {
     return FeedsDoor.make(from: listedFeedsModel.content)
   }
 
-  /// The orientation sections are content roles, in the same order used by the future reading
-  /// queue. Rows stay in the projection's arrival order within a role.
+  /// The orientation sections are content roles, in the same order used by the reading queue.
   public var sections: [RoleSection] {
     ContentRole.allCases.sorted { $0.sortOrder < $1.sortOrder }.compactMap { role in
-      let rows = content.rows.filter {
-        $0.role == role && !OfferPieces.isOffer(role: $0.role, treatment: $0.treatment)
-          && !dispositionQueue.hiddenContentPieceIDs.contains($0.id)
+      let rows = rows(for: role).filter {
+        !dispositionQueue.hiddenContentPieceIDs.contains($0.id)
       }
       return rows.isEmpty ? nil : RoleSection(
         role: role, rows: rows, isExpanded: expandedRoles.contains(role))

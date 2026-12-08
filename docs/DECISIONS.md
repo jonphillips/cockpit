@@ -1678,7 +1678,7 @@ their newest issue would still reshuffle the section every time mail arrives, wh
 **Still out.** A sort setting or a per-section sort control. Ordering by Stream name (Process shows a followed Stream's
 name, but its position follows the sender name). Group headers or collapsing a newsletter's issues into one row.
 
-**Amends.** Nothing; §24's roles and §37's section behavior hold. Brief: `docs/efforts/opinion-by-newsletter.md`
+**Amends.** Nothing; §24's roles and §37's section behavior hold. Brief: `docs/efforts/archive/opinion-by-newsletter.md`
 (Dispatch 1).
 
 ## 41. Message Info: why a message is in its section, and what the reader blocked — RESOLVED when its plan PR merges (2026-12-08, Jon)
