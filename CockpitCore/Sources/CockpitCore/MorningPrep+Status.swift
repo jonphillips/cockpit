@@ -1,6 +1,20 @@
 import Foundation
 
 extension MorningPrep {
+  public func recordOpen(at date: Date? = nil, calendar: Calendar = .current) {
+    store.recordFirstOpen(at: date ?? now(), calendar: calendar)
+    days = store.days
+  }
+
+  public func readyRun(on day: MorningPrepDay) -> MorningPrepRun? {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: day.timeZoneID) ?? .current
+    return records.first { run in
+      isReadyCandidate(run, on: day.firstOpenAt, calendar: calendar)
+        && (run.endedAt.map { $0 < day.firstOpenAt } ?? false)
+    }
+  }
+
   public func scheduleNextRefresh() async {
     guard let date = MorningPrepSchedule.nextRefresh(after: now(), calendar: calendar()) else {
       setScheduleFailure("Could not calculate the next refresh time.")
@@ -46,6 +60,9 @@ extension MorningPrep {
 
   public func status(for run: MorningPrepRun) -> MorningPrepRunStatus {
     if run.outcome == .alreadyReady { return .alreadyReady }
+    if run.outcome == .joined { return .joined }
+    if run.state == .interrupted || (run.state == .running && activeRunID != run.id) { return .didntFinish }
+    if run.state == .running { return .running }
     guard let day = days.first(where: { value in
       var localCalendar = Calendar(identifier: .gregorian)
       localCalendar.timeZone = TimeZone(identifier: value.timeZoneID) ?? .current

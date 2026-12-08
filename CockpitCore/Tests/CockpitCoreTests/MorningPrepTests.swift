@@ -79,6 +79,88 @@ struct MorningPrepTests {
     #expect(summaryCalls.withLock { $0 } == 0)
   }
 
+  @Test("An unattended join keeps its own budget and stores the unfinished stages")
+  func unattendedJoinTimesOutAndRecordsRow() async {
+    let gate = AsyncGate()
+    let client = MorningPrepClient(
+      lastMailSync: { nil }, syncMail: { await gate.pause(); return 1 },
+      lastFeedPoll: { nil }, pollFeeds: { _, _ in (1, 1) }, processOffers: { _ in (1, 0) })
+    let model = MorningPrep(client: client, store: .inMemory())
+    let original = Task { await model.run(.init(trigger: .manual)) }
+    await gate.waitUntilEntered()
+
+    let joined = await model.run(.init(trigger: .automation, timeBudget: .milliseconds(20)))
+
+    #expect(joined.outcome == .joined)
+    #expect(joined.mail == .outOfTime)
+    #expect(joined.feeds == .outOfTime)
+    #expect(joined.summaries == .outOfTime)
+    #expect(joined.joinedRunID != nil)
+    #expect(model.records.filter { $0.outcome == .joined }.count == 1)
+    #expect(model.todayStatus() == .running)
+    await gate.release()
+    _ = await original.value
+  }
+
+  @Test("An unattended join that finishes in budget saves a joined row")
+  func unattendedJoinCompletesInBudget() async {
+    let gate = AsyncGate()
+    let client = MorningPrepClient(
+      lastMailSync: { nil }, syncMail: { await gate.pause(); return 2 },
+      lastFeedPoll: { nil }, pollFeeds: { _, _ in (3, 3) }, processOffers: { _ in (1, 0) })
+    let model = MorningPrep(client: client, store: .inMemory())
+    let original = Task { await model.run(.init(trigger: .manual)) }
+    await gate.waitUntilEntered()
+    let joining = Task { await model.run(.init(trigger: .automation, timeBudget: .seconds(1))) }
+    await gate.release()
+
+    let result = await joining.value
+    _ = await original.value
+
+    #expect(result.mail == .synced(2))
+    #expect(model.records.filter { $0.outcome == .joined }.count == 1)
+    #expect(model.records.first(where: { $0.outcome == .joined })?.mail == .synced(2))
+  }
+
+  @Test("Foreground arrivals start one open run, including a return from background")
+  func foregroundOpenRunGate() async {
+    let calls = Mutex(0)
+    let client = MorningPrepClient(
+      lastMailSync: { nil }, syncMail: { calls.withLock { $0 += 1 }; return 1 },
+      lastFeedPoll: { nil }, pollFeeds: { _, _ in (1, 1) }, processOffers: { _ in (0, 0) })
+    let model = MorningPrep(client: client, store: .inMemory())
+
+    await model.foregroundDidChange(isActive: false)
+    #expect(model.records.isEmpty)
+    await model.foregroundDidChange(isActive: true)
+    await model.foregroundDidChange(isActive: true)
+    await model.foregroundDidChange(isActive: false)
+    await model.foregroundDidChange(isActive: true)
+
+    #expect(calls.withLock { $0 } == 2)
+    #expect(model.records.filter { $0.trigger == .open }.count == 2)
+  }
+
+  @Test("Each executed stage stores its start and end")
+  func stageTimesArePersisted() async {
+    let start = Date(timeIntervalSince1970: 1_800_000_000)
+    let client = MorningPrepClient(
+      lastMailSync: { nil }, syncMail: { 1 }, applyPolicies: {}, lastFeedPoll: { nil },
+      pollFeeds: { _, _ in (1, 1) }, processOffers: { _ in (0, 0) })
+    let model = MorningPrep(client: client, store: .inMemory(), now: { start })
+
+    let run = await model.run(.init(trigger: .open))
+
+    #expect(run.mailStartedAt == start)
+    #expect(run.mailEndedAt == start)
+    #expect(run.policiesStartedAt == start)
+    #expect(run.policiesEndedAt == start)
+    #expect(run.feedsStartedAt == start)
+    #expect(run.feedsEndedAt == start)
+    #expect(run.summariesStartedAt == start)
+    #expect(run.summariesEndedAt == start)
+  }
+
   @Test("Concurrent callers share one operation, and cancelling a waiter leaves it running")
   func singleFlightAndCancelledWaiter() async {
     let mailCalls = Mutex(0)
@@ -374,7 +456,10 @@ struct MorningPrepTests {
 
     let encodedMarker = try #require(try? JSONEncoder().encode(result))
     var oldRecord = try #require(try? JSONSerialization.jsonObject(with: encodedMarker) as? [String: Any])
-    oldRecord.removeValue(forKey: "outcome")
+    ["outcome", "joinedRunID", "mailStartedAt", "mailEndedAt", "policiesStartedAt", "policiesEndedAt",
+      "feedsStartedAt", "feedsEndedAt", "summariesStartedAt", "summariesEndedAt"].forEach {
+      oldRecord.removeValue(forKey: $0)
+    }
     let oldData = try #require(try? JSONSerialization.data(withJSONObject: oldRecord))
     let decoded = try #require(try? JSONDecoder().decode(MorningPrepRun.self, from: oldData))
     #expect(decoded.outcome == nil)
@@ -554,7 +639,7 @@ struct MorningPrepTests {
     #expect(markerModel.todayStatus(at: laterProblem.endedAt!) == .problem("Mail not updated: sign in to Gmail"))
   }
 
-  @Test("Settings run status covers ready, updated, not-ready, and already-ready")
+  @Test("Settings run status covers ready, updated, not-ready, already-ready, and interrupted")
   func settingsRunStatus() {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(secondsFromGMT: 0)!
@@ -574,9 +659,17 @@ struct MorningPrepTests {
     let alreadyReady = MorningPrepRun(
       trigger: .backgroundRefresh, startedAt: firstOpen.addingTimeInterval(3 * 60),
       endedAt: firstOpen.addingTimeInterval(3 * 60), state: .finished, outcome: .alreadyReady)
+    let interrupted = storedRun(
+      trigger: .automation, startedAt: firstOpen.addingTimeInterval(4 * 60), endedAt: nil,
+      mail: nil, feeds: nil, state: .interrupted)
+    let joined = MorningPrepRun(
+      trigger: .automation, startedAt: firstOpen.addingTimeInterval(5 * 60),
+      endedAt: firstOpen.addingTimeInterval(5 * 60), state: .finished,
+      outcome: .joined, joinedRunID: ready.id, mail: .outOfTime,
+      feeds: .outOfTime, summaries: .outOfTime)
     let store = MorningPrepRecordStore.inMemory()
     store.recordFirstOpen(at: firstOpen, calendar: testCalendar)
-    [ready, updated, notReady, alreadyReady].forEach { store.save($0, now: firstOpen) }
+    [ready, updated, notReady, alreadyReady, interrupted, joined].forEach { store.save($0, now: firstOpen) }
     let client = MorningPrepClient(
       lastMailSync: { nil }, syncMail: { 0 }, lastFeedPoll: { nil },
       pollFeeds: { _, _ in (0, 0) }, processOffers: { _ in (0, 0) })
@@ -586,6 +679,9 @@ struct MorningPrepTests {
     #expect(model.status(for: updated) == .updated)
     #expect(model.status(for: notReady) == .notReady)
     #expect(model.status(for: alreadyReady) == .alreadyReady)
+    #expect(model.status(for: interrupted) == .didntFinish)
+    #expect(model.status(for: joined) == .joined)
+    #expect(model.readyRun(on: model.days[0])?.id == ready.id)
   }
 
   @Test("Today status text covers ready, running, updated, and problems")

@@ -151,8 +151,7 @@ private struct CockpitRootView: View {
       await pendingFindModel.refreshHandoffState()
     }
     .task {
-      morningPrep.recordOpen()
-      _ = await morningPrep.run(.init(trigger: .open))
+      await handleForegroundArrival()
       await reloadTodayAndQueue()
       try? await listedFeedsModel.reload()
     }
@@ -169,9 +168,8 @@ private struct CockpitRootView: View {
       }
       guard phase == .active else { return }
       Task {
+        await handleForegroundArrival()
         await pendingFindModel.refreshHandoffState()
-        morningPrep.recordOpen()
-        _ = await morningPrep.run(.init(trigger: .open))
         await readingQueueModel.reload()
         try? await todayModel.$content.load()
         try? await todayModel.$offers.load()
@@ -189,6 +187,19 @@ private struct CockpitRootView: View {
     try? await todayModel.$content.load()
     try? await todayModel.$offers.load()
     await readingQueueModel.reload()
+  }
+
+}
+
+@MainActor
+private extension CockpitRootView {
+  func handleForegroundArrival() async {
+    guard scenePhase == .active else {
+      await morningPrep.foregroundDidChange(isActive: false)
+      return
+    }
+    morningPrep.recordOpen()
+    await morningPrep.foregroundDidChange(isActive: true)
   }
 }
 
