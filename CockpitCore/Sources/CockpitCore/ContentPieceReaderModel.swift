@@ -25,6 +25,7 @@ public final class ContentPieceReaderModel {
   @ObservationIgnored @Fetch public var readerTeaching = ReaderTeachingClaimRequest.Value()
   @ObservationIgnored @Fetch public var matchedPersonalKnowledge = MatchedPersonalKnowledgeClaimRequest.Value()
   public let contentPieceID: ContentPiece.ID
+  public internal(set) var messageInfo: MessageInfo?
   public internal(set) var routingResolution: CurationRoutingResolution?
   public internal(set) var isTransactionalCorrection = false
   public internal(set) var mailMessageURL: URL?

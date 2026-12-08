@@ -220,15 +220,12 @@ public enum CurationRouting {
     var roleByContentPieceID: [ContentPiece.ID: ContentRole] = [:]
     var mutedContentPieceIDs = Set<ContentPiece.ID>()
     for (contentPieceID, candidates) in candidatesByContentPieceID {
-      switch routeDecision(
+      let decision = routeDecision(
         for: contentPiecesByID[contentPieceID], candidates: candidates, rules: rules)
-      {
-      case let .role(role):
+      if let role = decision.role {
         roleByContentPieceID[contentPieceID] = role
-      case .muted:
+      } else {
         mutedContentPieceIDs.insert(contentPieceID)
-      case .unconfigured:
-        roleByContentPieceID[contentPieceID] = .forYou
       }
     }
 

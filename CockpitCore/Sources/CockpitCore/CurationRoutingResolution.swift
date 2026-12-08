@@ -27,6 +27,35 @@ public struct CurationRoutingResolution: Equatable, Sendable {
 }
 
 extension CurationRouting {
+  /// Returns the winning routing input for one ContentPiece using the same ordered candidates and
+  /// rule overlay as Today. This is an explanation of the decision, not a second routing policy.
+  public static func explanation(
+    for contentPieceID: ContentPiece.ID, in db: Database
+  ) throws -> RouteDecision {
+    let artifacts = try Artifact.where { $0.contentPieceID.eq(contentPieceID) }
+      .fetchAll(db)
+      .sorted { $0.id.uuidString < $1.id.uuidString }
+    let streamsByID = Dictionary(
+      uniqueKeysWithValues: try Stream.all.fetchAll(db).map { ($0.id, $0) })
+    let rules = Dictionary(uniqueKeysWithValues: try effectiveRules(in: db).map {
+      ($0.locator, $0)
+    })
+    let editedRuleLocators = Set(try ContentRoleRoutingRule.all.fetchAll(db).map {
+      canonicalLocator($0.locator)
+    })
+    let contentPiece = try ContentPiece.find(contentPieceID).fetchOne(db)
+    let senderKey = GmailHeaderParser.senderKey(from: contentPiece?.creator ?? contentPiece?.publisher)
+    let bySenderCorrection = try senderKey.flatMap { key in
+      try EmailSenderTreatmentOverride.find(key).fetchOne(db)
+    }?.treatment == .transactional
+    let candidates = artifacts.flatMap { artifact in
+      routeCandidates(for: artifact, stream: artifact.streamID.flatMap { streamsByID[$0] })
+    }
+    return routeDecision(
+      for: contentPiece, candidates: candidates, rules: rules,
+      editedRuleLocators: editedRuleLocators, bySenderCorrection: bySenderCorrection)
+  }
+
   /// Resolves the same ordered locator candidates used by `snapshot` for one ContentPiece. This is
   /// the Reader-facing seam for editing a route without introducing a second locator policy.
   public static func resolution(

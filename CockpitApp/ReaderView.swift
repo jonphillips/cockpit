@@ -15,6 +15,7 @@ struct ReaderView: View {
   @State var correctingClaim: PersonalKnowledgeRequest.Row?
   @State var offlineSheet: OfflineAvailabilitySheet?
   @State var replySheet: ReaderReplySheet?
+  @State private var messageInfoSheet: MessageInfo?
   @State var isShowingTeaching = false
   @State private var isConfirmingTransactionalCorrection = false
 
@@ -77,6 +78,9 @@ struct ReaderView: View {
     .sheet(item: $replySheet) { sheet in
       ReaderReplyView(model: sheet.model, sendAndArchive: sendReplyAndArchive)
     }
+    .sheet(item: $messageInfoSheet) { info in
+      MessageInfoView(info: info, blockingReport: originalWebViewStore.blockingReport)
+    }
     .safeAreaInset(edge: .bottom) {
       if let error = model.errorMessage ?? editionContext?.model.errorMessage {
         HStack {
@@ -103,6 +107,7 @@ private extension ReaderView {
       queueContext: queueContext,
       openReply: openReply,
       openMail: openMail,
+      openMessageInfo: openMessageInfo,
       requestTransactionalCorrection: { isConfirmingTransactionalCorrection = true },
       openTeaching: { isShowingTeaching = true },
       sendToYesChef: sendReaderFindToYesChef,
@@ -183,6 +188,13 @@ extension ReaderView {
 }
 
 private extension ReaderView {
+  func openMessageInfo() {
+    Task {
+      await model.loadMessageInfo()
+      messageInfoSheet = model.messageInfo
+    }
+  }
+
   func openMail() {
     guard let url = model.mailMessageURL else { return }
     openURL(url) { accepted in

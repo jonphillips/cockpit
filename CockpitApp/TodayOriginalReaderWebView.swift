@@ -1,6 +1,5 @@
 import CockpitCore
 import Observation
-import SwiftSoup
 import SwiftUI
 import UIKit
 import WebKit
@@ -9,98 +8,10 @@ enum TodayOriginalReaderConfiguration {
   /// The original email design may load remote images and fonts for fidelity. JavaScript,
   /// navigation, cookies, and persistent web data remain disabled below.
   static let loadRemoteContent = true
-}
 
-enum TodayOriginalHTML {
-  struct SanitizedHTML {
-    let html: String
-    let designWidth: Double?
-    let presentationKind: EmailPresentation.Kind
-    let supportsDarkAppearance: Bool
-    let paintsOwnBackground: Bool
-  }
-
-  static func sanitizedForWebView(_ rawHTML: String, adjustmentStep: Int = 0) -> SanitizedHTML {
-    guard let document = try? SwiftSoup.parse(rawHTML) else {
-      return SanitizedHTML(
-        html: rawHTML, designWidth: nil, presentationKind: .letter,
-        supportsDarkAppearance: false, paintsOwnBackground: false
-      )
-    }
-    _ = try? document.select("script").remove()
-    normalizeViewport(in: document)
-    let presentationKind = EmailPresentation.kind(in: document)
-    let designWidth: Double?
-    if case let .designed(width) = presentationKind { designWidth = width }
-    else { designWidth = nil }
-    appendFitZoom(to: document, designWidth: designWidth, adjustmentStep: adjustmentStep)
-
-    for image in (try? document.select("img").array()) ?? [] {
-      if EmailImageSignals.isTrackingPixel(image) { try? image.remove() }
-    }
-
-    if !TodayOriginalReaderConfiguration.loadRemoteContent {
-      removeRemoteContent(from: document)
-    }
-    return SanitizedHTML(
-      html: (try? document.html()) ?? rawHTML,
-      designWidth: designWidth,
-      presentationKind: presentationKind,
-      supportsDarkAppearance: EmailPresentation.supportsDarkAppearance(in: document),
-      paintsOwnBackground: EmailPresentation.paintsOwnBackground(in: document)
-    )
-  }
-
-  private static func normalizeViewport(in document: SwiftSoup.Document) {
-    let viewportTags = (try? document.select("meta[name]").array()) ?? []
-    for meta in viewportTags where ((try? meta.attr("name")) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-      .caseInsensitiveCompare("viewport") == .orderedSame {
-      _ = try? meta.remove()
-    }
-
-    guard let viewport = try? document.createElement("meta") else { return }
-    _ = try? viewport.attr("name", "viewport")
-    _ = try? viewport.attr(
-      "content", "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
-    )
-    if let head = document.head() {
-      _ = try? head.appendChild(viewport)
-    } else {
-      _ = try? document.prependChild(viewport)
-    }
-  }
-
-  /// Appended last in `<head>` so it follows the email's own head styles.
-  private static func appendFitZoom(to document: SwiftSoup.Document, designWidth: Double?, adjustmentStep: Int) {
-    guard let css = EmailFitZoom.stylesheet(designWidth: designWidth, adjustmentStep: adjustmentStep),
-      let head = document.head(),
-      let style = try? document.createElement("style")
-    else { return }
-    _ = try? style.attr("id", fitZoomStyleID)
-    _ = try? style.html(css)
-    _ = try? head.appendChild(style)
-  }
-
-  static let fitZoomStyleID = "cockpit-email-fit"
-
-  private static func removeRemoteContent(from document: SwiftSoup.Document) {
-    for image in (try? document.select("img").array()) ?? [] {
-      _ = try? image.removeAttr("src")
-      _ = try? image.removeAttr("srcset")
-    }
-    for link in (try? document.select("link[href]").array()) ?? [] {
-      _ = try? link.removeAttr("href")
-    }
-    for style in (try? document.select("style").array()) ?? [] {
-      guard let css = try? style.html(),
-        let regex = try? NSRegularExpression(
-          pattern: #"(?i)url\(\s*(['\"]?)(?:https?:)?//[^)]*\)"#)
-      else { continue }
-      let range = NSRange(css.startIndex..<css.endIndex, in: css)
-      let localCSS = regex.stringByReplacingMatches(
-        in: css, options: [], range: range, withTemplate: "none")
-      _ = try? style.html(localCSS)
-    }
+  static func sanitizedHTML(_ rawHTML: String, adjustmentStep: Int = 0) -> TodayOriginalHTML.SanitizedHTML {
+    TodayOriginalHTML.sanitizedForWebView(
+      rawHTML, adjustmentStep: adjustmentStep, loadRemoteContent: loadRemoteContent)
   }
 }
 
@@ -121,6 +32,7 @@ final class TodayOriginalWebViewStore {
   private(set) var emailPresentationKind: EmailPresentation.Kind?
   private(set) var supportsDarkAppearance = false
   private(set) var paintsOwnBackground = false
+  private(set) var blockingReport = EmailHTMLBlockingReport()
 
   init() {
     let configuration = WKWebViewConfiguration()
@@ -150,11 +62,13 @@ final class TodayOriginalWebViewStore {
 
   func load(rawHTML: String, adjustmentStep: Int = 0) {
     prepareForLoading(rawHTML: rawHTML)
-    let sanitized = TodayOriginalHTML.sanitizedForWebView(rawHTML, adjustmentStep: adjustmentStep)
+    let sanitized = TodayOriginalReaderConfiguration.sanitizedHTML(
+      rawHTML, adjustmentStep: adjustmentStep)
     designWidth = sanitized.designWidth
     emailPresentationKind = sanitized.presentationKind
     supportsDarkAppearance = sanitized.supportsDarkAppearance
     paintsOwnBackground = sanitized.paintsOwnBackground
+    blockingReport = sanitized.blockingReport
     guard loadedHTML != sanitized.html else { return }
     let isSameMessageAdjustment = loadedRawHTML == rawHTML && loadedAdjustmentStep != adjustmentStep
     webView.stopLoading()
@@ -175,6 +89,7 @@ final class TodayOriginalWebViewStore {
     emailPresentationKind = nil
     supportsDarkAppearance = false
     paintsOwnBackground = false
+    blockingReport = EmailHTMLBlockingReport()
   }
 
   func reportViewportWidth(_ width: CGFloat) {
