@@ -15,8 +15,3 @@ moves it into a milestone or effort and sets `docs/NEXT_UP.md`.
   composition, …), the measurement-triggered type-call model swap, and the permanent "no" boundaries.
   Read it when planning what follows M6:
   [`milestones/archive/M6-decisions-and-sequencing.md`](milestones/archive/M6-decisions-and-sequencing.md).
-- **Expired Gmail history cursor in the inbox path (found 2026-12-09).** `GmailInboxIngestor` doesn't
-  catch `GmailInboxHistoryError.expiredCursor`, though Offer Watch does (it resets to a baseline and
-  logs the gap). If Cockpit doesn't finish a mail sync for about a week, every later sync fails until
-  the cursor is reset. Candidate fix: fall back to a full read and record the gap. Departures during
-  the gap can't be known. Named in `efforts/archive/mail-keeps-up.md` § Not in this dispatch.
