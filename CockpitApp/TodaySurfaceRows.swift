@@ -12,8 +12,12 @@ struct TodayRoleSectionView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      SectionLabel(title: section.title, count: section.rows.count)
-        .padding(.bottom, 2)
+      SectionLabel(title: section.title, count: section.rows.count) {
+        if section.role.isRowOrderSwitchable {
+          OpinionRowOrderMenu(model: model)
+        }
+      }
+      .padding(.bottom, 2)
       ForEach(Array(section.displayedRows.enumerated()), id: \.element.id) { index, row in
         if section.role == .forYou && index == 0 {
           leadRow(row)
@@ -52,7 +56,37 @@ struct TodayRoleSectionView: View {
     }
   }
 
-  private func leadRow(_ row: TodayRequest.Row) -> some View {
+}
+
+private struct OpinionRowOrderMenu: View {
+  let model: TodayModel
+
+  var body: some View {
+    Menu {
+      Picker("Opinion order", selection: Binding(
+        get: { model.opinionRowOrder },
+        set: { model.setOpinionRowOrder($0) }
+      )) {
+        ForEach(ContentRole.RowOrder.allCases, id: \.self) { order in
+          Text(order.displayName).tag(order)
+        }
+      }
+    } label: {
+      HStack(spacing: 3) {
+        Text(model.opinionRowOrder.displayName)
+        Image(systemName: "chevron.down")
+          .font(.system(size: 8, weight: .semibold))
+      }
+      .font(Theme.sectionLabel)
+      .tracking(0.4)
+      .foregroundStyle(Theme.inkTertiary)
+    }
+    .accessibilityLabel("Opinion order, \(model.opinionRowOrder.displayName)")
+  }
+}
+
+private extension TodayRoleSectionView {
+  func leadRow(_ row: TodayRequest.Row) -> some View {
     Button { openQuickLook(row.id) } label: {
       VStack(alignment: .leading, spacing: 4) {
         HeadlineText(title: row.title, isUnread: row.isUnread)

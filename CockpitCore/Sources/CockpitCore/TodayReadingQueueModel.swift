@@ -1,6 +1,7 @@
 import Dependencies
 import Foundation
 import Observation
+import Sharing
 import SQLiteData
 
 /// Owns the one ordered reading queue shared by Today and Process. It owns source disposition
@@ -44,6 +45,7 @@ public final class TodayReadingQueueModel {
   @ObservationIgnored @Dependency(\.defaultDatabase) var database
   @ObservationIgnored @Dependency(\.date.now) var now
   @ObservationIgnored @Dependency(\.gmailDispositionClient) var dispositionClient
+  @ObservationIgnored @Shared(.opinionRowOrder) public var opinionRowOrder = ContentRole.RowOrder.byNewsletter
   public let dispositionQueue: GmailDispositionQueue
   @ObservationIgnored @Fetch(TodayReadingQueueRequest()) public var content = .init()
   @ObservationIgnored var presentedProcessContentPieceIDs: Set<ContentPiece.ID> = []
@@ -69,7 +71,8 @@ public final class TodayReadingQueueModel {
   }
 
   public var rows: [TodayReadingQueueRequest.Row] {
-    content.rows.filter { !dispositionQueue.hiddenContentPieceIDs.contains($0.id) }
+    ReadingQueueOrdering.ordered(content.rows, opinionChoice: opinionRowOrder)
+      .filter { !dispositionQueue.hiddenContentPieceIDs.contains($0.id) }
   }
 
   public static func shouldSelectInitialPiece(isCompactWidth: Bool) -> Bool {
@@ -90,6 +93,7 @@ public final class TodayReadingQueueModel {
   public var doneCount: Int { doneByID.count }
 
   public var doneRoles: [ContentRole] {
+    let rows = self.rows
     let completedRoles = Set(doneByID.values).filter { role in
       !rows.contains { $0.role == role }
     }
@@ -99,6 +103,7 @@ public final class TodayReadingQueueModel {
   }
 
   public var position: (index: Int, total: Int)? {
+    let rows = self.rows
     guard let selectedContentPieceID,
       let selectedIndex = rows.firstIndex(where: { $0.id == selectedContentPieceID })
     else { return nil }
@@ -117,9 +122,9 @@ public final class TodayReadingQueueModel {
   }
 
   public var sections: [Section] {
-    ContentRole.allCases.sorted { $0.sortOrder < $1.sortOrder }.compactMap { role in
-      let rows = self.rows.filter { $0.role == role }
-      return rows.isEmpty ? nil : Section(role: role, rows: rows)
+    let rowsByRole = Dictionary(grouping: rows, by: \.role)
+    return ContentRole.allCases.sorted { $0.sortOrder < $1.sortOrder }.compactMap { role in
+      rowsByRole[role].map { Section(role: role, rows: $0) }
     }
   }
 

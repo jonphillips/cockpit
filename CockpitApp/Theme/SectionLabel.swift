@@ -1,8 +1,15 @@
 import SwiftUI
 
-struct SectionLabel: View {
+struct SectionLabel<Accessory: View>: View {
   let title: String
   let count: Int
+  let accessory: Accessory
+
+  init(title: String, count: Int, @ViewBuilder accessory: () -> Accessory) {
+    self.title = title
+    self.count = count
+    self.accessory = accessory()
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.sectionLabelRuleSpacing) {
@@ -10,19 +17,28 @@ struct SectionLabel: View {
         .fill(Theme.ink)
         .frame(height: 1)
 
-      HStack {
+      HStack(spacing: 8) {
         Text(title.uppercased())
           .font(Theme.sectionLabel)
           .tracking(Theme.sectionLabelTracking)
           .foregroundStyle(Theme.ink)
+          .accessibilityLabel("\(title), \(count)")
+        accessory
         Spacer(minLength: 8)
         Text(count, format: .number)
           .font(Theme.sectionLabel)
           .tracking(0.4)
           .foregroundStyle(Theme.inkTertiary)
+          .accessibilityHidden(true)
       }
     }
-    .accessibilityElement(children: .combine)
+    .accessibilityElement(children: .contain)
+  }
+}
+
+extension SectionLabel where Accessory == EmptyView {
+  init(title: String, count: Int) {
+    self.init(title: title, count: count) { EmptyView() }
   }
 }
 

@@ -4,7 +4,7 @@ extension TodayModel {
       $0.role == role && !OfferPieces.isOffer(role: $0.role, treatment: $0.treatment)
     }.sorted {
       ContentRoleRowOrdering.precedes(
-        role: role,
+        order: role.rowOrder(opinionChoice: opinionRowOrder),
         newsletterName: $0.sender,
         arrivedAt: $0.arrivedAt,
         id: $0.id,

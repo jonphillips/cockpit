@@ -5,10 +5,14 @@ import Testing
 
 @Suite("Today reading queue")
 struct TodayReadingQueueTests {
-  @Test("Opinion is the only role ordered by newsletter")
+  @Test("Opinion alone can switch between the two row orders")
   func roleRowOrder() {
-    #expect(ContentRole.allCases.filter { $0.rowOrder == .byNewsletter } == [.opinion])
-    #expect(ContentRole.allCases.filter { $0.rowOrder == .newestFirst } == ContentRole.allCases.filter { $0 != .opinion })
+    #expect(ContentRole.allCases.filter(\.isRowOrderSwitchable) == [.opinion])
+    for role in ContentRole.allCases {
+      #expect(role.rowOrder(opinionChoice: .byNewsletter) == (role == .opinion ? .byNewsletter : .newestFirst))
+      #expect(role.rowOrder(opinionChoice: .newestFirst) == .newestFirst)
+    }
+    #expect(ContentRole.RowOrder.allCases.map(\.displayName) == ["By Date", "By Newsletter"])
   }
 
   @Test("Process source labels prefer the Stream and otherwise use the sender display name")
@@ -96,7 +100,7 @@ struct TodayReadingQueueTests {
     ]
 
     expectNoDifference(
-      ReadingQueueOrdering.ordered(rows).map(\.role),
+      ReadingQueueOrdering.ordered(rows, opinionChoice: .byNewsletter).map(\.role),
       [.forYou, .transactional, .dailyNews, .opinion, .food, .wine, .offers]
     )
   }
@@ -114,7 +118,7 @@ struct TodayReadingQueueTests {
         arrivedAt: Date(timeIntervalSince1970: 200)),
     ]
 
-    #expect(ReadingQueueOrdering.ordered(rows).map(\.id) == [UUID(10_013), UUID(10_011), UUID(10_012)])
+    #expect(ReadingQueueOrdering.ordered(rows, opinionChoice: .newestFirst).map(\.id) == [UUID(10_013), UUID(10_011), UUID(10_012)])
   }
 
   @Test("Opinion sorts by display name, then date and stable ID")
@@ -134,9 +138,13 @@ struct TodayReadingQueueTests {
     ]
 
     #expect(rows[2].newsletterName == "z@example.com")
-    #expect(ReadingQueueOrdering.ordered(rows).map(\.id) == [
+    #expect(ReadingQueueOrdering.ordered(rows, opinionChoice: .byNewsletter).map(\.id) == [
       UUID(10_064), UUID(10_062), UUID(10_065), UUID(10_061), UUID(10_066), UUID(10_063),
     ])
+    #expect(ReadingQueueOrdering.ordered(rows, opinionChoice: .newestFirst).map(\.id) == rows.sorted {
+      if $0.arrivedAt != $1.arrivedAt { return $0.arrivedAt > $1.arrivedAt }
+      return $0.id.uuidString < $1.id.uuidString
+    }.map(\.id))
   }
 
   @Test("selection advances, falls back, and clears for a one-row queue")

@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-09 — Opinion can switch between newsletter order and newest first (`effort/opinion-can-switch-between-newsl`)
+
+- **Result:** Added a per-device Opinion order switch on Today and made Process follow it while keeping the selected piece in place. Other roles remain newest first.
+- **Verification:** Ran against 758d912 (pushed to origin/effort/opinion-can-switch-between-newsl). Passed: swift test --package-path CockpitCore; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache. Failed: none. 470 core tests passed; strict lint and both required Xcode builds passed.
+- **Owed:** opinion-order-switch Dispatch 1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-08 — Message Info and tracker blocking (`effort/message-info`)
 
 - **Result:** Added the read-only Message Info sheet with routing explanations and Gmail headers, and moved the email HTML pass into CockpitCore with EasyPrivacy tracker blocking and per-render reports.
