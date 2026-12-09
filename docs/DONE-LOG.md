@@ -6,6 +6,18 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-09 — Device passes as a run sheet (`plan/device-pass-run-sheet`)
+
+- **Result:** `device-passes.md` gains a run sheet: the 24 lines as eight sittings (the builds and the mini, Today
+  and Process, Yes Chef, offers and Finds, Feeds, the iPhone and alerts, ten mornings, closing the filter trial), each
+  step naming the lines it serves. No line left the gates, because none has passed in full. The Mail keeps up line
+  said TestFlight, but Cockpit installs from Xcode, so it now says the Xcode build. Production APNs delivery can't
+  run until Cockpit ships through TestFlight, so the run sheet marks it as not yet runnable.
+- **Verification:** read on the mini, 2026-12-09: Offer Watch's binary dates from #158's merge, its LaunchAgent is
+  loaded, and its ledger has rows every day since 2026-11-29 (so the S-w2 trial is running and the model judges). No
+  top-level *Offer Watch* folder exists, the `watched.txt` mirror matches iCloud, no status report has been sent, and
+  both pairings are `sandbox`. Each step's labels were checked against `CockpitApp` at 0f22945.
+
 ## 2026-12-09 — Mail recovers from an expired history cursor · Dispatch 1 (`effort/history-cursor-expiry`)
 
 - **Result:** Expired Gmail history cursors now trigger a bounded current-membership resync through the existing per-message loop. Promotions epoch is preserved, confirmed Today departures are cleared externally, and progress records the recovery.
