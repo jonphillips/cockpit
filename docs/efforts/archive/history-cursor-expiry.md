@@ -14,7 +14,7 @@ any of that to move, stop and raise a `question-for-architect`.
   so every later run asks for the same expired cursor and fails the same way. Only deleting the cursor (sign out and
   back in) recovers.
 - Gmail keeps history for about a week, and sometimes less. A week away from the iPad, or a week of morning runs
-  that never finish Mail (the defect [mail-keeps-up](archive/mail-keeps-up.md) fixed), is enough.
+  that never finish Mail (the defect [mail-keeps-up](mail-keeps-up.md) fixed), is enough.
 - Offer Watch already handles it (`OfferWatchFilterPolling`): it takes a new baseline and logs the gap. That
   watcher only needs new mail from now on. Cockpit also needs what arrived and left during the gap, so its recovery
   is different.

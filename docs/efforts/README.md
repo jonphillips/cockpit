@@ -10,8 +10,6 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 ## Live
 
-- [history-cursor-expiry.md](history-cursor-expiry.md) — **Ready** · When Gmail has expired the history cursor, mail sync
-  resyncs from the current Inbox instead of failing every run, keeping the Promotions epoch and clearing mail that left.
 - [offer-watch.md](offer-watch.md) — **Blocked** (the S-w2 filter trial) · A read-only client on Jon's Mac alerts his iPad and iPhone about
   mail from senders he lists, then adds an on-device filter for other offers and polling of restaurants' own sites,
   each proven silently first.

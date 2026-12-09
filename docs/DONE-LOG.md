@@ -6,6 +6,11 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-09 — Mail recovers from an expired history cursor · Dispatch 1 (`effort/history-cursor-expiry`)
+
+- **Result:** Expired Gmail history cursors now trigger a bounded current-membership resync through the existing per-message loop. Promotions epoch is preserved, confirmed Today departures are cleared externally, and progress records the recovery.
+- **Verification:** Ran against 4638f2b (pushed to origin/effort/history-cursor-expiry). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swift test --package-path CockpitCore; swiftlint lint --strict --no-cache. Failed: none. 478 CockpitCore tests, strict SwiftLint, iOS build, simulator build-for-testing, check-handoff.
+
 ## 2026-12-09 — Mail keeps up (`effort/mail-keeps-up-dispatch-1`)
 
 - **Result:** Delta sync now reads known Gmail messages by labels, writes new messages as their reads complete, treats 404s as departures, and records live Mail timing and counts in Settings.
