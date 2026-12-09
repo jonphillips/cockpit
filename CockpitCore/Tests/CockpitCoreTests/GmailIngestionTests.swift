@@ -158,6 +158,51 @@ struct GmailIngestionTests {
     #expect(cursor?.promotionsSince == epoch)
   }
 
+  @Test("A resync lists members oldest first by Gmail id, so the delta loop reads the newest first")
+  func resyncChangesOrderByID() {
+    let changes = GmailInboxAPI.resyncChanges(
+      primaryInboxIDs: ["18c2", "18a1"], promotionsInboxIDs: ["18b0", "18a1", "9ff"])
+    expectNoDifference(changes, [
+      GmailInboxChange(id: "9ff", category: .promotions),
+      GmailInboxChange(id: "18a1", category: .primary),
+      GmailInboxChange(id: "18b0", category: .promotions),
+      GmailInboxChange(id: "18c2", category: .primary),
+    ])
+    expectNoDifference(GmailInboxIngestor.newestFirst(changes).first?.id, "18c2")
+  }
+
+  @Test("A resync's departure check reads only the resynced account's mail on Today")
+  func resyncDepartureCheckIsAccountScoped() async throws {
+    _ = try await GmailInboxIngestor(client: GmailInboxClient(currentInbox: {
+      GmailInboxSnapshot(accountID: "other@example.com", historyID: "o1",
+        messages: [Self.message(id: "theirs", unread: false)])
+    })).ingest(into: database)
+    try await database.write { db in try GmailSyncState.delete().execute(db) }
+    _ = try await GmailInboxIngestor(client: GmailInboxClient(currentInbox: {
+      GmailInboxSnapshot(accountID: "jon@example.com", historyID: "j1",
+        messages: [Self.message(id: "mine", unread: false)])
+    })).ingest(into: database)
+    let todayBefore = try await database.read { db in try TodayRequest().fetch(db).rows.count }
+    expectNoDifference(todayBefore, 2)
+
+    let labelReads = Mutex<[String]>([])
+    let ingestor = GmailInboxIngestor(client: GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      readLabels: { id in
+        labelReads.withLock { $0.append(id) }
+        throw GmailInboxError(status: 404, reason: nil, message: "gone")
+      }))
+    let result = await ingestor.reconcileResyncDepartures(
+      GmailInboxChangeSet(accountID: "jon@example.com", historyID: "j2", pageCount: 2, changes: []),
+      at: Date(timeIntervalSince1970: 5), database: database)
+
+    expectNoDifference(labelReads.withLock { $0 }, ["mine"])
+    expectNoDifference(result.reads, 1)
+    expectNoDifference(result.cleared, 1)
+    let todayAfter = try await database.read { db in try TodayRequest().fetch(db).rows.count }
+    expectNoDifference(todayAfter, 1)
+  }
+
   @Test("Delta IDs are read newest first in reverse history order")
   func deltaReadsNewestFirst() {
     let historyOrder = ["oldest", "middle", "newest"].map {

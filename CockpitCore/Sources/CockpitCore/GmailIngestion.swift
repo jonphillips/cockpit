@@ -52,6 +52,8 @@ extension GmailInboxIngestor {
     _ changes: GmailInboxChangeSet, at date: Date, database: any DatabaseWriter
   ) async -> (reads: Int, cleared: Int) {
     let listed = Set(changes.changes.map { Self.stableProviderID(accountID: changes.accountID, messageID: $0.id) })
+    // Only this account's mail: another account's message would read as a 404 here.
+    let accountPrefix = Self.stableProviderID(accountID: changes.accountID, messageID: "")
     let targets = (try? await database.read { db -> [(String, String)] in
       let todayIDs = Set(try TodayRequest().fetch(db).rows.map(\.id))
       guard !todayIDs.isEmpty else { return [] }
@@ -60,7 +62,7 @@ extension GmailInboxIngestor {
         $0.transport.eq(StreamTransport.gmail) && $0.contentPieceID.in(optionalIDs)
       }.select { GmailUnreadRefreshTarget.Columns(id: $0.id, providerID: $0.providerID) }
         .fetchAll(db).compactMap { row in
-          guard let providerID = row.providerID,
+          guard let providerID = row.providerID, providerID.hasPrefix(accountPrefix),
             let messageID = GmailReadStateService.messageID(from: row.providerID) else { return nil }
           return (providerID, messageID)
         }
@@ -82,10 +84,10 @@ extension GmailInboxIngestor {
     }
     guard !Task.isCancelled, !departed.isEmpty else { return (reads, 0) }
     let departedProviderIDs = departed
-    try? await database.write { db in
+    let cleared = (try? await database.write { db in
       try TodayAttentionOperations.clearDeparted(providerIDs: departedProviderIDs, at: date, in: db)
-    }
-    return (reads, departed.count)
+    }) ?? 0
+    return (reads, cleared)
   }
 }
 
@@ -171,7 +173,7 @@ extension GmailInboxIngestor {
     let providerIDs = snapshot.departedMessageIDs.map {
       stableProviderID(accountID: snapshot.accountID, messageID: $0)
     }
-    try? await database.write { db in
+    _ = try? await database.write { db in
       try TodayAttentionOperations.clearDeparted(providerIDs: providerIDs, at: date, in: db)
     }
   }
