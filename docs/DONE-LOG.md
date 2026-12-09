@@ -9,7 +9,7 @@ History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), t
 ## 2026-12-09 — Mail recovers from an expired history cursor · Dispatch 1 (`effort/history-cursor-expiry`)
 
 - **Result:** Expired Gmail history cursors now trigger a bounded current-membership resync through the existing per-message loop. Promotions epoch is preserved, confirmed Today departures are cleared externally, and progress records the recovery.
-- **Verification:** Ran against 4638f2b (pushed to origin/effort/history-cursor-expiry). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swift test --package-path CockpitCore; swiftlint lint --strict --no-cache. Failed: none. 478 CockpitCore tests, strict SwiftLint, iOS build, simulator build-for-testing, check-handoff.
+- **Verification:** Ran against 0e1f3bf (pushed to origin/effort/history-cursor-expiry). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swift test --package-path CockpitCore; swiftlint lint --strict --no-cache. Failed: none. 486 CockpitCore tests, strict SwiftLint, iOS build, simulator build-for-testing, check-handoff.
 
 ## 2026-12-09 — Mail keeps up (`effort/mail-keeps-up-dispatch-1`)
 
