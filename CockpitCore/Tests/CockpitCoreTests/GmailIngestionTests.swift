@@ -233,6 +233,50 @@ struct GmailIngestionTests {
     #expect(cursorAfterRetry?.historyID == "cancel-h2")
   }
 
+  @Test("A cancelled delta stops queuing reads and leaves them out of the breakdown")
+  func cancelledDeltaStopsQueuingReads() async throws {
+    _ = try await GmailInboxIngestor(client: GmailInboxClient(currentInbox: {
+      GmailInboxSnapshot(accountID: "jon@example.com", historyID: "drain-h1", messages: [])
+    })).ingest(into: database)
+    let gate = DeltaReadGate()
+    let wrote = DeltaWriteSignal()
+    let readIDs = Mutex<[String]>([])
+    let persistedProgress = Mutex<GmailInboxProgress?>(nil)
+    // Twelve changes, twice the read window; only the newest one's read completes before cancel.
+    let changes = GmailInboxChangeSet(
+      accountID: "jon@example.com", historyID: "drain-h2", pageCount: 1,
+      changes: (1...12).map { GmailInboxChange(id: "new-\($0)", category: .primary) })
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse }, inboxChangeSet: { _, _, _ in changes },
+      readMessage: { id, category in
+        readIDs.withLock { $0.append(id) }
+        if id != "new-12" {
+          await gate.pause()
+          throw URLError(.cancelled)
+        }
+        return Self.simpleMessage(id: id, threadID: "thread-\(id)", subject: id, category: category)
+      },
+      readLabels: { _ in GmailInboxLabels(isUnread: false) }
+    )
+    let task = Task {
+      try await GmailInboxIngestor(client: client, progress: { value in
+        persistedProgress.withLock { $0 = value }
+        if value.messagesWritten > 0 { await wrote.signal() }
+      }).ingest(into: database)
+    }
+
+    await wrote.wait()
+    task.cancel()
+    await gate.release()
+    await #expect(throws: CancellationError.self) { _ = try await task.value }
+
+    let progress = persistedProgress.withLock { $0 }
+    #expect(readIDs.withLock { $0.count } <= GmailInboxAPI.maxConcurrentMessageReads + 1)
+    #expect(progress?.fullReads == 1)
+    #expect(progress?.messagesWritten == 1)
+    #expect(progress?.failures == 0)
+  }
+
   @Test("One sync links old unresolved mail and still links each newly recorded message")
   func reconciliationRunsAfterMessageWrites() async throws {
     let streamID = UUID()
