@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 public enum GmailInboxCategory: String, Codable, Equatable, Sendable {
   case primary
@@ -14,6 +15,11 @@ public struct GmailInboxClient: Sendable {
   public var inboxChanges: @Sendable (
     _ accountID: String, _ startHistoryID: String, _ promotionsSince: Date
   ) async throws -> GmailInboxSnapshot
+  public var inboxChangeSet: @Sendable (
+    _ accountID: String, _ startHistoryID: String, _ promotionsSince: Date
+  ) async throws -> GmailInboxChangeSet
+  public var readMessage: @Sendable (_ id: String, _ category: GmailInboxCategory) async throws -> GmailInboxMessage
+  public var readLabels: @Sendable (_ id: String) async throws -> GmailInboxLabels
   /// Refreshes labels for existing Gmail messages, using minimal bounded reads in the live client.
   public var refreshUnreadStates: (@Sendable ([String]) async throws -> [String: Bool])?
 
@@ -22,12 +28,41 @@ public struct GmailInboxClient: Sendable {
     inboxChanges: (@Sendable (
       _ accountID: String, _ startHistoryID: String, _ promotionsSince: Date
     ) async throws -> GmailInboxSnapshot)? = nil,
+    inboxChangeSet: (@Sendable (
+      _ accountID: String, _ startHistoryID: String, _ promotionsSince: Date
+    ) async throws -> GmailInboxChangeSet)? = nil,
+    readMessage: (@Sendable (_ id: String, _ category: GmailInboxCategory) async throws -> GmailInboxMessage)? = nil,
+    readLabels: (@Sendable (_ id: String) async throws -> GmailInboxLabels)? = nil,
     refreshUnreadStates: (@Sendable ([String]) async throws -> [String: Bool])? = nil
   ) {
     self.currentInbox = currentInbox
     // Keeping this fallback makes existing read-only callers deterministic while a dedicated
     // delta closure is introduced. The live client always supplies the real history endpoint.
-    self.inboxChanges = inboxChanges ?? { @Sendable _, _, _ in try await currentInbox() }
+    let snapshotCache = Mutex<[String: GmailInboxMessage]>([:])
+    let changesReader = inboxChanges ?? { @Sendable _, _, _ in try await currentInbox() }
+    self.inboxChanges = changesReader
+    self.inboxChangeSet = inboxChangeSet ?? { @Sendable accountID, historyID, promotionsSince in
+      let snapshot = try await changesReader(accountID, historyID, promotionsSince)
+      snapshotCache.withLock {
+        $0 = Dictionary(snapshot.messages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+      }
+      return GmailInboxChangeSet(snapshot: snapshot)
+    }
+    self.readMessage = readMessage ?? { id, category in
+      guard let message = snapshotCache.withLock({ $0[id] }) else {
+        throw GmailInboxClientError.unsupportedIncrementalRead
+      }
+      return GmailInboxMessage(
+        id: message.id, threadID: message.threadID, headers: message.headers,
+        bodyHTML: message.bodyHTML, bodyPlainText: message.bodyPlainText,
+        labelIDs: message.labelIDs, inboxCategory: category, internalDate: message.internalDate)
+    }
+    self.readLabels = readLabels ?? { id in
+      guard let message = snapshotCache.withLock({ $0[id] }) else {
+        throw GmailInboxClientError.unsupportedIncrementalRead
+      }
+      return GmailInboxLabels(isUnread: message.labelIDs.contains("UNREAD"))
+    }
     self.refreshUnreadStates = refreshUnreadStates
   }
 
@@ -38,9 +73,65 @@ public struct GmailInboxClient: Sendable {
       inboxChanges: { accountID, historyID, promotionsSince in
         try await api.inboxChanges(accountID: accountID, since: historyID, promotionsSince: promotionsSince)
       },
+      inboxChangeSet: { accountID, historyID, promotionsSince in
+        try await api.inboxChangeSet(accountID: accountID, since: historyID, promotionsSince: promotionsSince)
+      },
+      readMessage: { id, category in try await api.message(id: id, category: category) },
+      readLabels: { id in try await api.messageLabels(id: id) },
       refreshUnreadStates: { try await api.unreadStates(messageIDs: $0) }
     )
   }
+}
+
+public enum GmailInboxClientError: Error { case unsupportedIncrementalRead }
+
+public struct GmailInboxLabels: Equatable, Sendable {
+  public let isUnread: Bool
+  public init(isUnread: Bool) { self.isUnread = isUnread }
+}
+
+public struct GmailInboxChange: Equatable, Sendable {
+  public let id: String
+  public let category: GmailInboxCategory
+  public init(id: String, category: GmailInboxCategory) { self.id = id; self.category = category }
+}
+
+public struct GmailInboxChangeSet: Equatable, Sendable {
+  public let accountID: String
+  public let historyID: String?
+  public let pageCount: Int
+  public let changes: [GmailInboxChange]
+  public let failures: [GmailInboxMessageFailure]
+  public let departedMessageIDs: [String]
+
+  public init(accountID: String, historyID: String?, pageCount: Int, changes: [GmailInboxChange],
+              failures: [GmailInboxMessageFailure] = [], departedMessageIDs: [String] = []) {
+    self.accountID = accountID
+    self.historyID = historyID
+    self.pageCount = pageCount
+    self.changes = changes
+    self.failures = failures
+    self.departedMessageIDs = departedMessageIDs
+  }
+
+  init(snapshot: GmailInboxSnapshot) {
+    self.init(accountID: snapshot.accountID, historyID: snapshot.historyID, pageCount: snapshot.pageCount,
+              changes: snapshot.messages.map { GmailInboxChange(id: $0.id, category: $0.inboxCategory) },
+              failures: snapshot.failures, departedMessageIDs: snapshot.departedMessageIDs)
+  }
+}
+
+public struct GmailInboxProgress: Codable, Equatable, Sendable {
+  public var changesSeen: Int = 0
+  public var fullReads: Int = 0
+  public var labelsOnlyReads: Int = 0
+  public var messagesWritten: Int = 0
+  public var failures: Int = 0
+  public var listingSeconds: Double = 0
+  public var readingSeconds: Double = 0
+  public var writingSeconds: Double = 0
+
+  public init() {}
 }
 
 public struct GmailInboxSnapshot: Equatable, Sendable {
@@ -146,13 +237,15 @@ public struct GmailInboxIngestReport: Equatable, Sendable {
   public let messageCount: Int
   public let contentPieces: [ContentPiece]
   public let failures: [GmailInboxMessageFailure]
+  public let progress: GmailInboxProgress
 
-  public init(snapshot: GmailInboxSnapshot, contentPieces: [ContentPiece]) {
+  public init(snapshot: GmailInboxSnapshot, contentPieces: [ContentPiece], progress: GmailInboxProgress = .init()) {
     accountID = snapshot.accountID
     historyID = snapshot.historyID
     pageCount = snapshot.pageCount
-    messageCount = snapshot.messages.count
+    messageCount = max(snapshot.messages.count, progress.fullReads)
     self.contentPieces = contentPieces
     failures = snapshot.failures
+    self.progress = progress
   }
 }

@@ -1,6 +1,13 @@
 import Foundation
 
 extension GmailInboxAPI {
+  func messageLabels(id: String) async throws -> GmailInboxLabels {
+    let response: GmailMessageMetadata = try await get(
+      path: "messages/\(id)", query: [URLQueryItem(name: "format", value: "minimal")]
+    )
+    return GmailInboxLabels(isUnread: response.labelIDs.contains("UNREAD"))
+  }
+
   /// Reads current UNREAD labels without downloading bodies. Legacy mirrors are backfilled only
   /// for Gmail messages already in Today, using the normal bounded message-read window.
   func unreadStates(messageIDs: [String]) async throws -> [String: Bool] {

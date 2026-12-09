@@ -36,7 +36,10 @@ extension MorningPrep {
     let mailStartedAt = now()
     run.mailStartedAt = mailStartedAt
     persist(run)
-    let mail = await executeMail(request, startedAt: mailStartedAt, deadline: deadline)
+    let mail = await executeMail(request, startedAt: mailStartedAt, deadline: deadline) { value in
+      self.recordMailProgress(runID: id, value: value)
+    }
+    run.mailBreakdown = store.records.first(where: { $0.id == id })?.mailBreakdown
     run.mail = mail.result
     run.mailEndedAt = mail.endedAt
     persist(run)
@@ -70,7 +73,8 @@ extension MorningPrep {
   }
 
   private func executeMail(
-    _ request: MorningPrepRequest, startedAt: Date, deadline: ContinuousClock.Instant?
+    _ request: MorningPrepRequest, startedAt: Date, deadline: ContinuousClock.Instant?,
+    progress: @escaping @MainActor @Sendable (GmailInboxProgress) -> Void
   ) async -> (result: MorningPrepMailResult, startedAt: Date, endedAt: Date) {
     let result: MorningPrepMailResult
     do {
@@ -81,7 +85,12 @@ extension MorningPrep {
       else if hasExpired(deadline) { result = .outOfTime }
       else {
         do {
-          let count = try await withTimeBudget(until: deadline, now: monotonicNow) { try await self.client.syncMail() }
+          let count = try await withTimeBudget(until: deadline, now: monotonicNow) {
+            if let syncMailWithProgress = self.client.syncMailWithProgress {
+              return try await syncMailWithProgress(GmailInboxProgressReporter(report: progress))
+            }
+            return try await self.client.syncMail()
+          }
           result = .synced(count)
         } catch MorningPrepAuthorizationError.notAuthorized { result = .notAuthorized }
         catch is MorningPrepTimeBudgetExpired { result = .outOfTime }
@@ -135,6 +144,13 @@ extension MorningPrep {
   }
 
   private func persist(_ run: MorningPrepRun) { store.save(run, now: now()) }
+
+  private func recordMailProgress(runID: UUID, value: GmailInboxProgress) {
+    guard var run = store.records.first(where: { $0.id == runID }) else { return }
+    run.mailBreakdown = value
+    persist(run)
+    records = store.records
+  }
 
   private func hasFreshSummary(now: Date) -> Bool {
     store.records.contains { run in

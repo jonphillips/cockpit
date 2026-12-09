@@ -97,6 +97,7 @@ public struct MorningPrepRun: Codable, Equatable, Identifiable, Sendable {
   public var mail: MorningPrepMailResult?
   public var feeds: MorningPrepFeedsResult?
   public var summaries: MorningPrepSummariesResult?
+  public var mailBreakdown: GmailInboxProgress?
   public var mailStartedAt: Date?
   public var mailEndedAt: Date?
   public var policiesStartedAt: Date?
@@ -110,7 +111,7 @@ public struct MorningPrepRun: Codable, Equatable, Identifiable, Sendable {
     id: UUID = UUID(), trigger: MorningPrepTrigger, startedAt: Date,
     endedAt: Date? = nil, state: State = .running, outcome: Outcome? = nil, joinedRunID: UUID? = nil,
     mail: MorningPrepMailResult? = nil, feeds: MorningPrepFeedsResult? = nil,
-    summaries: MorningPrepSummariesResult? = nil,
+    summaries: MorningPrepSummariesResult? = nil, mailBreakdown: GmailInboxProgress? = nil,
     mailStartedAt: Date? = nil, mailEndedAt: Date? = nil,
     policiesStartedAt: Date? = nil, policiesEndedAt: Date? = nil,
     feedsStartedAt: Date? = nil, feedsEndedAt: Date? = nil,
@@ -126,6 +127,7 @@ public struct MorningPrepRun: Codable, Equatable, Identifiable, Sendable {
     self.mail = mail
     self.feeds = feeds
     self.summaries = summaries
+    self.mailBreakdown = mailBreakdown
     self.mailStartedAt = mailStartedAt
     self.mailEndedAt = mailEndedAt
     self.policiesStartedAt = policiesStartedAt
@@ -153,6 +155,7 @@ public struct MorningPrepDay: Codable, Equatable, Sendable {
 public struct MorningPrepClient: Sendable {
   public var lastMailSync: @Sendable () async throws -> Date?
   public var syncMail: @Sendable () async throws -> Int
+  public var syncMailWithProgress: (@Sendable (GmailInboxProgressReporter) async throws -> Int)?
   public var applyPolicies: @Sendable () async -> Void
   public var lastFeedPoll: @Sendable () async throws -> Date?
   public var pollFeeds: @Sendable (_ maximumConcurrent: Int, _ totalTimeout: Duration) async -> (succeeded: Int, attempted: Int)
@@ -161,6 +164,7 @@ public struct MorningPrepClient: Sendable {
   public init(
     lastMailSync: @escaping @Sendable () async throws -> Date?,
     syncMail: @escaping @Sendable () async throws -> Int,
+    syncMailWithProgress: (@Sendable (GmailInboxProgressReporter) async throws -> Int)? = nil,
     applyPolicies: @escaping @Sendable () async -> Void = {},
     lastFeedPoll: @escaping @Sendable () async throws -> Date?,
     pollFeeds: @escaping @Sendable (Int, Duration) async -> (succeeded: Int, attempted: Int),
@@ -168,10 +172,23 @@ public struct MorningPrepClient: Sendable {
   ) {
     self.lastMailSync = lastMailSync
     self.syncMail = syncMail
+    self.syncMailWithProgress = syncMailWithProgress
     self.applyPolicies = applyPolicies
     self.lastFeedPoll = lastFeedPoll
     self.pollFeeds = pollFeeds
     self.processOffers = processOffers
+  }
+}
+
+public struct GmailInboxProgressReporter: Sendable {
+  private let report: @MainActor @Sendable (GmailInboxProgress) -> Void
+
+  public init(report: @escaping @MainActor @Sendable (GmailInboxProgress) -> Void) {
+    self.report = report
+  }
+
+  public func callAsFunction(_ progress: GmailInboxProgress) async {
+    await report(progress)
   }
 }
 public enum MorningPrepAuthorizationError: Error { case notAuthorized }

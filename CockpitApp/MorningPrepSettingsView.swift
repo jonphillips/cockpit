@@ -53,6 +53,9 @@ private func runDetails(_ run: MorningPrepRun, records: [MorningPrepRun], isLive
       LabeledContent("Result", value: "Joined \(joinedRunDescription(run, records: records))")
     } else {
       LabeledContent("Mail", value: stageDescription(mailDescription(run.mail), start: run.mailStartedAt, end: run.mailEndedAt, isLive: isLive))
+      if let breakdown = run.mailBreakdown {
+        LabeledContent("Mail detail", value: mailBreakdownDescription(breakdown))
+      }
       if let start = run.policiesStartedAt {
         LabeledContent("Policies", value: stageDescription("Applied", start: start, end: run.policiesEndedAt, isLive: isLive))
       }
@@ -126,6 +129,14 @@ private func mailDescription(_ result: MorningPrepMailResult?) -> String {
   case nil: "Didn't finish"
   }
 }
+
+private func mailBreakdownDescription(_ value: GmailInboxProgress) -> String {
+  "\(value.changesSeen) changes · \(value.fullReads) new · \(value.labelsOnlyReads) labels · " +
+    "\(value.failures) failed · list \(seconds(value.listingSeconds)) · " +
+    "read \(seconds(value.readingSeconds)) · write \(seconds(value.writingSeconds))"
+}
+
+private func seconds(_ value: Double) -> String { String(format: "%.1f s", max(0, value)) }
 
 private func feedsDescription(_ result: MorningPrepFeedsResult?) -> String {
   switch result {
