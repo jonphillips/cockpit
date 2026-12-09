@@ -1,4 +1,5 @@
 import Foundation
+import Sharing
 import SQLiteData
 
 /// The surface section for a ContentPiece. This is deliberately separate from Gmail's
@@ -16,17 +17,35 @@ public enum ContentRole: String, Codable, QueryBindable, CaseIterable, Hashable,
   case wine
   case offers
 
-  public enum RowOrder: Equatable, Sendable {
+  public enum RowOrder: String, CaseIterable, Equatable, Sendable {
     case newestFirst
     case byNewsletter
+
+    public var displayName: String {
+      switch self {
+      case .newestFirst: "By Date"
+      case .byNewsletter: "By Newsletter"
+      }
+    }
   }
 
-  public var rowOrder: RowOrder {
+  public var defaultRowOrder: RowOrder {
     switch self {
     case .opinion: .byNewsletter
     case .forYou, .transactional, .dailyNews, .tech, .arts, .grabBag, .food, .wine, .offers:
       .newestFirst
     }
+  }
+
+  public var isRowOrderSwitchable: Bool {
+    switch self {
+    case .opinion: true
+    case .forYou, .transactional, .dailyNews, .tech, .arts, .grabBag, .food, .wine, .offers: false
+    }
+  }
+
+  public func rowOrder(opinionChoice: RowOrder) -> RowOrder {
+    isRowOrderSwitchable ? opinionChoice : defaultRowOrder
   }
 
   public var displayName: String {
@@ -63,7 +82,7 @@ public enum ContentRole: String, Codable, QueryBindable, CaseIterable, Hashable,
 /// The one ordering rule for rows within a ContentRole section.
 public enum ContentRoleRowOrdering {
   public static func precedes(
-    role: ContentRole,
+    order: ContentRole.RowOrder,
     newsletterName lhsName: String,
     arrivedAt lhsDate: Date,
     id lhsID: UUID,
@@ -71,13 +90,19 @@ public enum ContentRoleRowOrdering {
     arrivedAt rhsDate: Date,
     id rhsID: UUID
   ) -> Bool {
-    if role.rowOrder == .byNewsletter {
+    if order == .byNewsletter {
       let nameOrder = lhsName.compare(
         rhsName, options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
       if nameOrder != .orderedSame { return nameOrder == .orderedAscending }
     }
     if lhsDate != rhsDate { return lhsDate > rhsDate }
     return lhsID.uuidString < rhsID.uuidString
+  }
+}
+
+extension SharedKey where Self == AppStorageKey<ContentRole.RowOrder>.Default {
+  public static var opinionRowOrder: Self {
+    Self[.appStorage("cockpit-opinionRowOrder"), default: .byNewsletter]
   }
 }
 

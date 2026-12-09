@@ -3,6 +3,7 @@ import SwiftUI
 struct SectionLabel: View {
   let title: String
   let count: Int
+  var trailingAccessory: AnyView? = nil
 
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.sectionLabelRuleSpacing) {
@@ -10,19 +11,24 @@ struct SectionLabel: View {
         .fill(Theme.ink)
         .frame(height: 1)
 
-      HStack {
+      HStack(spacing: 8) {
         Text(title.uppercased())
           .font(Theme.sectionLabel)
           .tracking(Theme.sectionLabelTracking)
           .foregroundStyle(Theme.ink)
+          .accessibilityLabel("\(title), \(count)")
+        if let trailingAccessory {
+          trailingAccessory
+        }
         Spacer(minLength: 8)
         Text(count, format: .number)
           .font(Theme.sectionLabel)
           .tracking(0.4)
           .foregroundStyle(Theme.inkTertiary)
+          .accessibilityHidden(true)
       }
     }
-    .accessibilityElement(children: .combine)
+    .accessibilityElement(children: .contain)
   }
 }
 

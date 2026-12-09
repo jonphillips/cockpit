@@ -2,6 +2,7 @@ import Dependencies
 import Foundation
 import LLMClientKit
 import Observation
+import Sharing
 import SQLiteData
 
 /// Owns the role-oriented orientation projection and Cockpit-only resolution for the Today destination.
@@ -48,6 +49,7 @@ public final class TodayModel {
   @ObservationIgnored @Dependency(\.defaultDatabase) var database
   @ObservationIgnored @Dependency(\.date.now) var now
   @ObservationIgnored @Dependency(\.gmailDispositionClient) var dispositionClient
+  @ObservationIgnored @Shared(.opinionRowOrder) public var opinionRowOrder = ContentRole.RowOrder.byNewsletter
   @ObservationIgnored @Dependency(\.modelClient) private var modelClient
   @ObservationIgnored private var listedFeedsModel: ListedFeedsModel?
   public let dispositionQueue: GmailDispositionQueue
@@ -94,6 +96,10 @@ public final class TodayModel {
 
   public func expand(_ role: ContentRole) {
     expandedRoles.insert(role)
+  }
+
+  public func setOpinionRowOrder(_ order: ContentRole.RowOrder) {
+    $opinionRowOrder.withLock { $0 = order }
   }
 
   /// One review door per role with a Today offer, in the same deterministic order as role sections.

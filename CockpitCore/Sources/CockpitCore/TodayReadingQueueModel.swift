@@ -1,6 +1,7 @@
 import Dependencies
 import Foundation
 import Observation
+import Sharing
 import SQLiteData
 
 /// Owns the one ordered reading queue shared by Today and Process. It owns source disposition
@@ -44,6 +45,7 @@ public final class TodayReadingQueueModel {
   @ObservationIgnored @Dependency(\.defaultDatabase) var database
   @ObservationIgnored @Dependency(\.date.now) var now
   @ObservationIgnored @Dependency(\.gmailDispositionClient) var dispositionClient
+  @ObservationIgnored @Shared(.opinionRowOrder) public var opinionRowOrder = ContentRole.RowOrder.byNewsletter
   public let dispositionQueue: GmailDispositionQueue
   @ObservationIgnored @Fetch(TodayReadingQueueRequest()) public var content = .init()
   @ObservationIgnored var presentedProcessContentPieceIDs: Set<ContentPiece.ID> = []
@@ -69,7 +71,8 @@ public final class TodayReadingQueueModel {
   }
 
   public var rows: [TodayReadingQueueRequest.Row] {
-    content.rows.filter { !dispositionQueue.hiddenContentPieceIDs.contains($0.id) }
+    ReadingQueueOrdering.ordered(content.rows, opinionChoice: opinionRowOrder)
+      .filter { !dispositionQueue.hiddenContentPieceIDs.contains($0.id) }
   }
 
   public static func shouldSelectInitialPiece(isCompactWidth: Bool) -> Bool {

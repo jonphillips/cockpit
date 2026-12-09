@@ -126,7 +126,7 @@ extension TodayReadingQueueRequest {
   public func fetch(_ db: Database) throws -> Value {
     let inputs = try TodayReadingQueueFetchInputs(db: db)
     let rows = inputs.pieces.compactMap { row(for: $0, inputs: inputs) }
-    return Value(rows: ReadingQueueOrdering.ordered(rows))
+    return Value(rows: rows)
   }
 
   private func row(for piece: ContentPiece, inputs: TodayReadingQueueFetchInputs) -> Row? {
@@ -186,18 +186,22 @@ extension TodayReadingQueueRequest {
 
 /// Shared ordering for the orientation's sections and the reading surface's single queue.
 public enum ReadingQueueOrdering {
-  public static func ordered(_ rows: [TodayReadingQueueRequest.Row]) -> [TodayReadingQueueRequest.Row] {
-    rows.sorted {
-      if $0.role.sortOrder != $1.role.sortOrder { return $0.role.sortOrder < $1.role.sortOrder }
-      return ContentRoleRowOrdering.precedes(
-        role: $0.role,
-        newsletterName: $0.newsletterName,
-        arrivedAt: $0.arrivedAt,
-        id: $0.id,
-        newsletterName: $1.newsletterName,
-        arrivedAt: $1.arrivedAt,
-        id: $1.id
-      )
+  public static func ordered(
+    _ rows: [TodayReadingQueueRequest.Row], opinionChoice: ContentRole.RowOrder
+  ) -> [TodayReadingQueueRequest.Row] {
+    let rowsByRole = Dictionary(grouping: rows, by: \.role)
+    return rowsByRole.keys.sorted { $0.sortOrder < $1.sortOrder }.flatMap { role in
+      (rowsByRole[role] ?? []).sorted {
+        ContentRoleRowOrdering.precedes(
+          order: role.rowOrder(opinionChoice: opinionChoice),
+          newsletterName: $0.newsletterName,
+          arrivedAt: $0.arrivedAt,
+          id: $0.id,
+          newsletterName: $1.newsletterName,
+          arrivedAt: $1.arrivedAt,
+          id: $1.id
+        )
+      }
     }
   }
 }
