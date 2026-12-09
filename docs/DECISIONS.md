@@ -1657,6 +1657,9 @@ Offer Watch stayed report-only.
 
 ## 40. Opinion is ordered by newsletter, not by arrival — RESOLVED when its plan PR merges (2026-12-08, Jon)
 
+**Amended 2026-12-08 by §43.** Opinion has a per-device switch between newsletter order (the default) and
+newest first. "A sort setting or a per-section sort control" is no longer out, for Opinion only.
+
 **Evidence (Jon, 2026-12-08).** Jon has routed almost all his newsletters into Opinion. Every section is ordered
 newest first, so Opinion mixes a dozen writers together, and reading one writer's issues together means hunting for them.
 
@@ -1752,6 +1755,32 @@ section. Advancing in the Tail's sections.
 
 **Amends.** §31 (the quick look; "Closing it leaves Today exactly where it was" still holds). Live doc:
 `docs/TODAY-EXPERIENCE.md`. Brief: `docs/efforts/archive/quick-look-advance.md` (Dispatch 1).
+
+## 43. Opinion can switch between newsletter order and newest first — RESOLVED when its plan PR merges (2026-12-08, Jon)
+
+**Evidence (Jon, 2026-12-08).** §40 shipped Opinion in a fixed newsletter order. Jon wanted to switch between that and
+date order, and found no way to. The plan behind §40 had excluded a sort control. That wasn't what Jon had asked for.
+
+**Decision.**
+
+- **Opinion has two orders: By Newsletter (§40's rule) and By Date (newest first, as every other role).** By Newsletter
+  is the default, so nothing changes until Jon switches.
+- **The switch is a small menu on Today's Opinion section header.** It shows the current order and offers the other.
+  Process has no control of its own.
+- **Process follows the same choice.** Today and Process read one value, so Process's next piece is still the row
+  below it on Today (§40, §42).
+- **The choice is per device.** It's a device-local preference, not synced: no schema, sync, or sharing change. A
+  new device starts at By Newsletter.
+- **Opinion only.** Every other role stays newest first with no control. Giving another role the switch is a
+  one-line change in code and a note here.
+- **Switching keeps your place.** The selected piece in Process and an open quick look stay on the same email. Only
+  the rows around it move. Today's twenty-then-More (§37) is counted in the new order.
+
+**Still out.** A switch on other sections. A synced or account-wide setting. A global sort setting in Settings.
+Ordering by Stream name, group headers, and collapsing a newsletter's issues (all still out, as in §40).
+
+**Amends.** §40 ("Still out" no longer covers a sort control for Opinion; its ordering rule holds as By Newsletter).
+Brief: `docs/efforts/opinion-order-switch.md` (Dispatch 1).
 
 ---
 
