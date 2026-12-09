@@ -1780,7 +1780,7 @@ date order, and found no way to. The plan behind §40 had excluded a sort contro
 Ordering by Stream name, group headers, and collapsing a newsletter's issues (all still out, as in §40).
 
 **Amends.** §40 ("Still out" no longer covers a sort control for Opinion; its ordering rule holds as By Newsletter).
-Brief: `docs/efforts/opinion-order-switch.md` (Dispatch 1).
+Brief: `docs/efforts/archive/opinion-order-switch.md` (Dispatch 1).
 
 ---
 

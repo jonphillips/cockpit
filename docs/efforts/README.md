@@ -10,8 +10,6 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 ## Live
 
-- [opinion-order-switch.md](opinion-order-switch.md) — **Dispatched** · A menu on Today's Opinion header switches
-  between By Newsletter (default) and By Date; Process follows the same per-device choice (DECISIONS §43).
 - [offer-watch.md](offer-watch.md) — **Blocked** (the S-w2 filter trial) · A read-only client on Jon's Mac alerts his iPad and iPhone about
   mail from senders he lists, then adds an on-device filter for other offers and polling of restaurants' own sites,
   each proven silently first.
