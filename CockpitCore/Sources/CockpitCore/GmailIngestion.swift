@@ -47,6 +47,46 @@ extension GmailInboxIngestor {
       _ = try EmailTreatmentOperations.classify(emailContentPieceIDs: linked, in: db)
     }
   }
+
+  func reconcileResyncDepartures(
+    _ changes: GmailInboxChangeSet, at date: Date, database: any DatabaseWriter
+  ) async -> (reads: Int, cleared: Int) {
+    let listed = Set(changes.changes.map { Self.stableProviderID(accountID: changes.accountID, messageID: $0.id) })
+    let targets = (try? await database.read { db -> [(String, String)] in
+      let todayIDs = Set(try TodayRequest().fetch(db).rows.map(\.id))
+      guard !todayIDs.isEmpty else { return [] }
+      let optionalIDs: [ContentPiece.ID?] = todayIDs.map { $0 }
+      return try Artifact.where {
+        $0.transport.eq(StreamTransport.gmail) && $0.contentPieceID.in(optionalIDs)
+      }.select { GmailUnreadRefreshTarget.Columns(id: $0.id, providerID: $0.providerID) }
+        .fetchAll(db).compactMap { row in
+          guard let providerID = row.providerID,
+            let messageID = GmailReadStateService.messageID(from: row.providerID) else { return nil }
+          return (providerID, messageID)
+        }
+    }) ?? []
+    var reads = 0
+    var departed: [String] = []
+    for (providerID, messageID) in targets where !listed.contains(providerID) {
+      do {
+        let labels = try await client.readLabels(messageID)
+        reads += 1
+        guard !labels.isInInbox else { continue }
+        departed.append(providerID)
+      } catch let error as GmailInboxError where error.status == 404 {
+        reads += 1
+        departed.append(providerID)
+      } catch {
+        // Departure checks are best-effort; an inconclusive read leaves the row alone.
+      }
+    }
+    guard !Task.isCancelled, !departed.isEmpty else { return (reads, 0) }
+    let departedProviderIDs = departed
+    try? await database.write { db in
+      try TodayAttentionOperations.clearDeparted(providerIDs: departedProviderIDs, at: date, in: db)
+    }
+    return (reads, departed.count)
+  }
 }
 
 extension GmailInboxIngestor {

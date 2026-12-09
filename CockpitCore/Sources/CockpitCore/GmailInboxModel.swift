@@ -18,6 +18,7 @@ public struct GmailInboxClient: Sendable {
   public var inboxChangeSet: @Sendable (
     _ accountID: String, _ startHistoryID: String, _ promotionsSince: Date
   ) async throws -> GmailInboxChangeSet
+  public var inboxResync: @Sendable (_ accountID: String, _ promotionsSince: Date) async throws -> GmailInboxChangeSet
   public var readMessage: @Sendable (_ id: String, _ category: GmailInboxCategory) async throws -> GmailInboxMessage
   public var readLabels: @Sendable (_ id: String) async throws -> GmailInboxLabels
   /// Refreshes labels for existing Gmail messages, using minimal bounded reads in the live client.
@@ -31,6 +32,7 @@ public struct GmailInboxClient: Sendable {
     inboxChangeSet: (@Sendable (
       _ accountID: String, _ startHistoryID: String, _ promotionsSince: Date
     ) async throws -> GmailInboxChangeSet)? = nil,
+    inboxResync: (@Sendable (_ accountID: String, _ promotionsSince: Date) async throws -> GmailInboxChangeSet)? = nil,
     readMessage: (@Sendable (_ id: String, _ category: GmailInboxCategory) async throws -> GmailInboxMessage)? = nil,
     readLabels: (@Sendable (_ id: String) async throws -> GmailInboxLabels)? = nil,
     refreshUnreadStates: (@Sendable ([String]) async throws -> [String: Bool])? = nil
@@ -48,6 +50,12 @@ public struct GmailInboxClient: Sendable {
       }
       return GmailInboxChangeSet(snapshot: snapshot)
     }
+    self.inboxResync = inboxResync ?? { @Sendable accountID, _ in
+      let snapshot = try await currentInbox()
+      guard GmailInboxIngestor.canonicalAccountID(snapshot.accountID)
+        == GmailInboxIngestor.canonicalAccountID(accountID) else { throw GmailInboxError.accountChanged }
+      return GmailInboxChangeSet(snapshot: snapshot)
+    }
     self.readMessage = readMessage ?? { id, category in
       guard let message = snapshotCache.withLock({ $0[id] }) else {
         throw GmailInboxClientError.unsupportedIncrementalRead
@@ -61,7 +69,7 @@ public struct GmailInboxClient: Sendable {
       guard let message = snapshotCache.withLock({ $0[id] }) else {
         throw GmailInboxClientError.unsupportedIncrementalRead
       }
-      return GmailInboxLabels(isUnread: message.labelIDs.contains("UNREAD"))
+      return GmailInboxLabels(isUnread: message.labelIDs.contains("UNREAD"), isInInbox: message.labelIDs.contains("INBOX"))
     }
     self.refreshUnreadStates = refreshUnreadStates
   }
@@ -76,6 +84,9 @@ public struct GmailInboxClient: Sendable {
       inboxChangeSet: { accountID, historyID, promotionsSince in
         try await api.inboxChangeSet(accountID: accountID, since: historyID, promotionsSince: promotionsSince)
       },
+      inboxResync: { accountID, promotionsSince in
+        try await api.inboxResync(accountID: accountID, promotionsSince: promotionsSince)
+      },
       readMessage: { id, category in try await api.message(id: id, category: category) },
       readLabels: { id in try await api.messageLabels(id: id) },
       refreshUnreadStates: { try await api.unreadStates(messageIDs: $0) }
@@ -87,7 +98,8 @@ public enum GmailInboxClientError: Error { case unsupportedIncrementalRead }
 
 public struct GmailInboxLabels: Equatable, Sendable {
   public let isUnread: Bool
-  public init(isUnread: Bool) { self.isUnread = isUnread }
+  public let isInInbox: Bool
+  public init(isUnread: Bool, isInInbox: Bool = true) { self.isUnread = isUnread; self.isInInbox = isInInbox }
 }
 
 public struct GmailInboxChange: Equatable, Sendable {
@@ -130,6 +142,7 @@ public struct GmailInboxProgress: Codable, Equatable, Sendable {
   public var listingSeconds: Double = 0
   public var readingSeconds: Double = 0
   public var writingSeconds: Double = 0
+  public var resyncedAfterExpiredCursor: Bool? = nil
 
   public init() {}
 }

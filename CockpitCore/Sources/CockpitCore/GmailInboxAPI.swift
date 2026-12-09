@@ -98,6 +98,21 @@ public struct GmailInboxAPI: Sendable {
     )
   }
 
+  /// Captures the cursor before listing so changes during a long resync are picked up next run.
+  func inboxResync(accountID: String, promotionsSince: Date) async throws -> GmailInboxChangeSet {
+    let profile: GmailProfile = try await get(path: "profile")
+    guard GmailInboxIngestor.canonicalAccountID(profile.emailAddress)
+      == GmailInboxIngestor.canonicalAccountID(accountID) else { throw GmailInboxError.accountChanged }
+    let primary = try await primaryInboxMessageIDs()
+    let promotions = try await promotionsInboxMessageIDs(since: promotionsSince)
+    let membership = Self.changedInboxMembership(
+      changedIDs: Array(primary).sorted() + Array(promotions).sorted(),
+      primaryInboxIDs: primary, promotionsInboxIDs: promotions)
+    return GmailInboxChangeSet(
+      accountID: profile.emailAddress, historyID: profile.historyID,
+      pageCount: 2, changes: membership.map { GmailInboxChange(id: $0.key, category: $0.value) })
+  }
+
   /// Changed messages currently held by the Primary or epoch-scoped Promotions membership. If
   /// Gmail ever returns an id in both searches, Primary is the more specific attention category.
   static func changedInboxMembership(

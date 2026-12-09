@@ -131,7 +131,8 @@ private func mailDescription(_ result: MorningPrepMailResult?) -> String {
 }
 
 private func mailBreakdownDescription(_ value: GmailInboxProgress) -> String {
-  "\(value.changesSeen) changes · \(value.fullReads) new · \(value.labelsOnlyReads) labels · " +
+  (value.resyncedAfterExpiredCursor == true ? "History expired · resynced · " : "") +
+    "\(value.changesSeen) changes · \(value.fullReads) new · \(value.labelsOnlyReads) labels · " +
     "\(value.failures) failed · list \(seconds(value.listingSeconds)) · " +
     "read \(seconds(value.readingSeconds)) · write \(seconds(value.writingSeconds))"
 }

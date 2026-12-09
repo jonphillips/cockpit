@@ -22,9 +22,10 @@ extension GmailInboxIngestor {
     _ cursor: GmailSyncState, startedAt: Date, database: any DatabaseWriter
   ) async throws -> GmailInboxIngestReport {
     let listStarted = ProcessInfo.processInfo.systemUptime
-    let changes = try await client.inboxChangeSet(
-      cursor.accountID, cursor.historyID, cursor.promotionsSince ?? startedAt)
+    let promotionsSince = cursor.promotionsSince ?? startedAt
+    let (changes, didResync) = try await loadChangeSet(cursor, promotionsSince: promotionsSince)
     var reportProgress = GmailInboxProgress()
+    reportProgress.resyncedAfterExpiredCursor = didResync ? true : nil
     reportProgress.changesSeen = changes.changes.count
     reportProgress.failures = changes.failures.count
     reportProgress.listingSeconds = ProcessInfo.processInfo.systemUptime - listStarted
@@ -61,7 +62,15 @@ extension GmailInboxIngestor {
     if let treatmentProcessor {
       _ = try? await treatmentProcessor.process(emailContentPieceIDs: pieces.map(\.id), in: database)
     }
-    await Self.reconcileDepartures(in: snapshot, at: acquiredAt, database: database)
+    if didResync {
+      let departures = await reconcileResyncDepartures(changes, at: acquiredAt, database: database)
+      reportProgress.labelsOnlyReads += departures.reads
+      reportProgress.messagesWritten += departures.cleared
+      await progress?(reportProgress)
+    } else {
+      await Self.reconcileDepartures(in: snapshot, at: acquiredAt, database: database)
+    }
+    try Task.checkCancellation()
     var refreshedAt = cursor.readStateRefreshCompletedAt
     if refreshedAt == nil, let refreshUnreadStates = client.refreshUnreadStates {
       refreshedAt = await Self.refreshTodayUnreadState(using: refreshUnreadStates, at: acquiredAt, database: database)
@@ -69,9 +78,19 @@ extension GmailInboxIngestor {
     try await Self.advanceCursorIfClean(
       snapshot: snapshot, failures: failures, at: acquiredAt,
       readStateRefreshCompletedAt: refreshedAt,
-      promotionsSince: cursor.promotionsSince ?? startedAt, database: database)
+      promotionsSince: promotionsSince, database: database)
     return GmailInboxIngestReport(
       snapshot: snapshot, contentPieces: pieces, progress: reportProgress)
+  }
+
+  private func loadChangeSet(
+    _ cursor: GmailSyncState, promotionsSince: Date
+  ) async throws -> (GmailInboxChangeSet, Bool) {
+    do {
+      return (try await client.inboxChangeSet(cursor.accountID, cursor.historyID, promotionsSince), false)
+    } catch GmailInboxHistoryError.expiredCursor {
+      return (try await client.inboxResync(cursor.accountID, promotionsSince), true)
+    }
   }
 
   static func updateLabels(

@@ -123,6 +123,41 @@ struct GmailIngestionTests {
     #expect(after.2.inboxCategory == .promotions)
   }
 
+  @Test("Expired history cursor resyncs through the delta read loop and preserves Promotions epoch")
+  func expiredCursorResyncs() async throws {
+    let held = Self.message(id: "resync-held", unread: true)
+    let epoch = Date(timeIntervalSince1970: 1_700_000_000)
+    _ = try await GmailInboxIngestor(client: GmailInboxClient(currentInbox: {
+      GmailInboxSnapshot(accountID: "jon@example.com", historyID: "resync-h1", messages: [held])
+    }), now: { epoch }).ingest(into: database)
+    let labelReads = Mutex<[String]>([])
+    let fullReads = Mutex<[String]>([])
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { _, _, _ in throw GmailInboxHistoryError.expiredCursor },
+      inboxResync: { accountID, promotionsSince in
+        #expect(accountID == "jon@example.com")
+        #expect(promotionsSince == epoch)
+        return GmailInboxChangeSet(accountID: accountID, historyID: "resync-h2", pageCount: 2,
+          changes: [GmailInboxChange(id: "resync-held", category: .primary),
+                    GmailInboxChange(id: "resync-new", category: .promotions)])
+      },
+      readMessage: { id, category in
+        fullReads.withLock { $0.append(id) }
+        return Self.simpleMessage(id: id, threadID: "thread-\(id)", subject: id, category: category)
+      },
+      readLabels: { id in labelReads.withLock { $0.append(id) }; return GmailInboxLabels(isUnread: false) }
+    )
+
+    let report = try await GmailInboxIngestor(client: client).ingest(into: database)
+    let cursor = try await database.read { db in try GmailSyncState.all.fetchAll(db).first }
+    #expect(report.progress.resyncedAfterExpiredCursor == true)
+    #expect(labelReads.withLock { $0 } == ["resync-held"])
+    #expect(fullReads.withLock { $0 } == ["resync-new"])
+    #expect(cursor?.historyID == "resync-h2")
+    #expect(cursor?.promotionsSince == epoch)
+  }
+
   @Test("Delta IDs are read newest first in reverse history order")
   func deltaReadsNewestFirst() {
     let historyOrder = ["oldest", "middle", "newest"].map {
