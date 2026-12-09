@@ -93,6 +93,7 @@ public final class TodayReadingQueueModel {
   public var doneCount: Int { doneByID.count }
 
   public var doneRoles: [ContentRole] {
+    let rows = self.rows
     let completedRoles = Set(doneByID.values).filter { role in
       !rows.contains { $0.role == role }
     }
@@ -102,6 +103,7 @@ public final class TodayReadingQueueModel {
   }
 
   public var position: (index: Int, total: Int)? {
+    let rows = self.rows
     guard let selectedContentPieceID,
       let selectedIndex = rows.firstIndex(where: { $0.id == selectedContentPieceID })
     else { return nil }
@@ -120,9 +122,9 @@ public final class TodayReadingQueueModel {
   }
 
   public var sections: [Section] {
-    ContentRole.allCases.sorted { $0.sortOrder < $1.sortOrder }.compactMap { role in
-      let rows = self.rows.filter { $0.role == role }
-      return rows.isEmpty ? nil : Section(role: role, rows: rows)
+    let rowsByRole = Dictionary(grouping: rows, by: \.role)
+    return ContentRole.allCases.sorted { $0.sortOrder < $1.sortOrder }.compactMap { role in
+      rowsByRole[role].map { Section(role: role, rows: $0) }
     }
   }
 

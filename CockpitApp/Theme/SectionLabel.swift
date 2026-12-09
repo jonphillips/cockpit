@@ -1,9 +1,15 @@
 import SwiftUI
 
-struct SectionLabel: View {
+struct SectionLabel<Accessory: View>: View {
   let title: String
   let count: Int
-  var trailingAccessory: AnyView? = nil
+  let accessory: Accessory
+
+  init(title: String, count: Int, @ViewBuilder accessory: () -> Accessory) {
+    self.title = title
+    self.count = count
+    self.accessory = accessory()
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.sectionLabelRuleSpacing) {
@@ -17,9 +23,7 @@ struct SectionLabel: View {
           .tracking(Theme.sectionLabelTracking)
           .foregroundStyle(Theme.ink)
           .accessibilityLabel("\(title), \(count)")
-        if let trailingAccessory {
-          trailingAccessory
-        }
+        accessory
         Spacer(minLength: 8)
         Text(count, format: .number)
           .font(Theme.sectionLabel)
@@ -29,6 +33,12 @@ struct SectionLabel: View {
       }
     }
     .accessibilityElement(children: .contain)
+  }
+}
+
+extension SectionLabel where Accessory == EmptyView {
+  init(title: String, count: Int) {
+    self.init(title: title, count: count) { EmptyView() }
   }
 }
 

@@ -60,11 +60,21 @@ struct TodayModelTests {
       alphaNew, treatment: .newsletter, receivedAt: 200,
       publisher: "Original Publisher", creator: "Alpha <alpha@example.com>",
       locator: "list.washingtonpost.com/opinions")
+    let newsAlpha = UUID(7_053)
+    let newsZeta = UUID(7_054)
+    try await seed(
+      newsAlpha, treatment: .newsletter, receivedAt: 400,
+      publisher: "Alpha News", locator: "list.washingtonpost.com/morning")
+    try await seed(
+      newsZeta, treatment: .newsletter, receivedAt: 500,
+      publisher: "Zeta News", locator: "list.washingtonpost.com/morning")
 
     let model = TodayModel()
     try await model.$content.load()
     let todayOpinion = try #require(model.sections.first { $0.role == .opinion })
     expectNoDifference(todayOpinion.rows.map(\.id), [alphaNew, alphaOld, beta])
+    let dailyNewsIDs = { model.sections.first { $0.role == .dailyNews }?.rows.map(\.id) }
+    expectNoDifference(dailyNewsIDs(), [newsZeta, newsAlpha])
 
     let queue = TodayReadingQueueModel()
     try await queue.$content.load()
@@ -72,6 +82,11 @@ struct TodayModelTests {
     _ = try #require(queue.rows.first { $0.id == beta })
     queue.selectedContentPieceID = beta
     model.setOpinionRowOrder(.newestFirst)
+    expectNoDifference(
+      model.sections.first { $0.role == .opinion }?.rows.map(\.id), [beta, alphaNew, alphaOld])
+    expectNoDifference(dailyNewsIDs(), [newsZeta, newsAlpha])
+    expectNoDifference(
+      queue.rows.filter { $0.role == .dailyNews }.map(\.id), [newsZeta, newsAlpha])
     #expect(queue.rows.filter { $0.role == .opinion }.map(\.id) == [beta, alphaNew, alphaOld])
     #expect(queue.selectedContentPieceID == beta)
     #expect(queue.rows.first { $0.id == beta }?.id == beta)

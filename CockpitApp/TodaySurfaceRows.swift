@@ -12,14 +12,12 @@ struct TodayRoleSectionView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      SectionLabel(
-        title: section.title,
-        count: section.rows.count,
-        trailingAccessory: section.role.isRowOrderSwitchable
-          ? AnyView(OpinionRowOrderMenu(model: model))
-          : nil
-      )
-        .padding(.bottom, 2)
+      SectionLabel(title: section.title, count: section.rows.count) {
+        if section.role.isRowOrderSwitchable {
+          OpinionRowOrderMenu(model: model)
+        }
+      }
+      .padding(.bottom, 2)
       ForEach(Array(section.displayedRows.enumerated()), id: \.element.id) { index, row in
         if section.role == .forYou && index == 0 {
           leadRow(row)
@@ -61,7 +59,7 @@ struct TodayRoleSectionView: View {
 }
 
 private struct OpinionRowOrderMenu: View {
-  @Bindable var model: TodayModel
+  let model: TodayModel
 
   var body: some View {
     Menu {
@@ -80,6 +78,7 @@ private struct OpinionRowOrderMenu: View {
           .font(.system(size: 8, weight: .semibold))
       }
       .font(Theme.sectionLabel)
+      .tracking(0.4)
       .foregroundStyle(Theme.inkTertiary)
     }
     .accessibilityLabel("Opinion order, \(model.opinionRowOrder.displayName)")
