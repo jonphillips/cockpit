@@ -189,9 +189,10 @@ struct GmailIngestionTests {
       inboxResync: { _, _ in GmailInboxChangeSet(accountID: "jon@example.com", historyID: "cursor-new", pageCount: 2, changes: []) },
       readLabels: { id in
         switch id {
-        case "gone": return GmailInboxLabels(isUnread: false, isInInbox: false)
+        // "disposed" left the Inbox through Cockpit's own Archive, so only D9 keeps it on Today.
+        case "gone", "disposed": return GmailInboxLabels(isUnread: false, isInInbox: false)
         case "missing": throw GmailInboxError(status: 404, reason: nil, message: "gone")
-        case "still", "disposed": return GmailInboxLabels(isUnread: false, isInInbox: true)
+        case "still": return GmailInboxLabels(isUnread: false, isInInbox: true)
         default: throw GmailInboxError(status: 500, reason: nil, message: "temporary")
         }
       }
