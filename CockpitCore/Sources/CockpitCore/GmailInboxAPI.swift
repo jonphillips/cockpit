@@ -98,6 +98,30 @@ public struct GmailInboxAPI: Sendable {
     )
   }
 
+  /// Captures the cursor before listing so changes during a long resync are picked up next run.
+  func inboxResync(accountID: String, promotionsSince: Date) async throws -> GmailInboxChangeSet {
+    let profile: GmailProfile = try await get(path: "profile")
+    guard GmailInboxIngestor.canonicalAccountID(profile.emailAddress)
+      == GmailInboxIngestor.canonicalAccountID(accountID) else { throw GmailInboxError.accountChanged }
+    let primary = try await primaryInboxMessageIDs()
+    let promotions = try await promotionsInboxMessageIDs(since: promotionsSince)
+    return GmailInboxChangeSet(
+      accountID: profile.emailAddress, historyID: profile.historyID, pageCount: 2,
+      changes: Self.resyncChanges(primaryInboxIDs: primary, promotionsInboxIDs: promotions))
+  }
+
+  /// Every current member as a change, oldest first like a history listing, so the delta loop's
+  /// `newestFirst` reads the newest first. Gmail message ids are hex that grows with arrival time,
+  /// so they order by length, then by value. Primary wins an id both searches return.
+  static func resyncChanges(
+    primaryInboxIDs: Set<String>, promotionsInboxIDs: Set<String>
+  ) -> [GmailInboxChange] {
+    let ids = primaryInboxIDs.union(promotionsInboxIDs).sorted { ($0.count, $0) < ($1.count, $1) }
+    let membership = changedInboxMembership(
+      changedIDs: ids, primaryInboxIDs: primaryInboxIDs, promotionsInboxIDs: promotionsInboxIDs)
+    return ids.compactMap { id in membership[id].map { GmailInboxChange(id: id, category: $0) } }
+  }
+
   /// Changed messages currently held by the Primary or epoch-scoped Promotions membership. If
   /// Gmail ever returns an id in both searches, Primary is the more specific attention category.
   static func changedInboxMembership(

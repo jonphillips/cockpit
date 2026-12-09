@@ -55,7 +55,10 @@ public enum TodayAttentionOperations {
   /// re-adds the message in Gmail and clears the log entry, but nothing un-clears an attention marker,
   /// so the row would be stranded off Today forever (ADR-0002 D9). Reconciliation is therefore the
   /// strict complement of Cockpit-initiated disposition, not an overlap.
-  public static func clearDeparted(providerIDs: [String], at date: Date, in db: Database) throws {
+  /// Returns how many rows it cleared; a Cockpit disposition that can still be undone is skipped (D9).
+  @discardableResult
+  public static func clearDeparted(providerIDs: [String], at date: Date, in db: Database) throws -> Int {
+    var cleared = 0
     let cockpitDisposedProviderIDs = Set(
       try GmailDispositionLogEntry.where { $0.reversedAt.is(nil) }.fetchAll(db).map(\.providerID))
     for providerID in Set(providerIDs) where !cockpitDisposedProviderIDs.contains(providerID) {
@@ -65,6 +68,8 @@ public enum TodayAttentionOperations {
       try TodayAttention.insert {
         TodayAttention.Draft(contentPieceID: contentPieceID, clearedAt: date)
       } onConflictDoUpdate: { _ in }.execute(db)
+      cleared += 1
     }
+    return cleared
   }
 }

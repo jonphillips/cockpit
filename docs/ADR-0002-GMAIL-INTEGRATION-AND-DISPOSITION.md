@@ -95,7 +95,7 @@ load on this account, which the M5 S6 delta-sync build measures.
 `history.list` returns 404 for the saved cursor, the ingestor re-lists current membership once, using the
 delta's own per-message reads (labels only for held mail), keeps the Promotions epoch, checks Today's mail
 for departures, and saves the profile `historyId` it read first. This is the one exception to "never re-lists
-the Inbox" in rule 1. Effort: `docs/efforts/history-cursor-expiry.md`.
+the Inbox" in rule 1. Effort: `docs/efforts/archive/history-cursor-expiry.md`.
 
 **Amendment (2026-09-26, DECISIONS §27): Promotions, new mail only.** Promotions is read in the same
 `historyId` delta as Primary. It isn't on its own cadence and there's no backfill. Membership becomes

@@ -5,7 +5,8 @@ extension GmailInboxAPI {
     let response: GmailMessageMetadata = try await get(
       path: "messages/\(id)", query: [URLQueryItem(name: "format", value: "minimal")]
     )
-    return GmailInboxLabels(isUnread: response.labelIDs.contains("UNREAD"))
+    return GmailInboxLabels(
+      isUnread: response.labelIDs.contains("UNREAD"), isInInbox: response.labelIDs.contains("INBOX"))
   }
 
   /// Reads current UNREAD labels without downloading bodies. Legacy mirrors are backfilled only
