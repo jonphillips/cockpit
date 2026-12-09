@@ -3,13 +3,13 @@
 Status: Ready
 Summary: Mail sync writes each message as soon as Gmail returns it, so a run cut off at 20 seconds keeps what it got. A message Cockpit already holds gets its labels re-read, not its whole body. A message Gmail no longer has stops holding the history cursor. Each run records where Mail's time went. No schema, sync, or sharing change.
 
-Defect, not a decision change. [DECISIONS.md](../DECISIONS.md) §35 and §38 stand as written: one `MorningPrep`
+Defect, not a decision change. [DECISIONS.md](../../DECISIONS.md) §35 and §38 stand as written: one `MorningPrep`
 operation, mail then feeds then on-device offer summaries, the 20-second unattended budget, no Gmail write unattended.
 If a change here seems to need any of that to move, stop and raise a `question-for-architect`.
 
 ## Evidence (Jon, 2026-12-09)
 
-Settings › Morning prep, after [refresh-finishes.md](archive/refresh-finishes.md) shipped stage times:
+Settings › Morning prep, after [refresh-finishes.md](refresh-finishes.md) shipped stage times:
 
 | Run | Mail | Feeds | Offer summaries |
 | --- | --- | --- | --- |

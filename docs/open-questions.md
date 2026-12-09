@@ -19,4 +19,4 @@ moves it into a milestone or effort and sets `docs/NEXT_UP.md`.
   catch `GmailInboxHistoryError.expiredCursor`, though Offer Watch does (it resets to a baseline and
   logs the gap). If Cockpit doesn't finish a mail sync for about a week, every later sync fails until
   the cursor is reset. Candidate fix: fall back to a full read and record the gap. Departures during
-  the gap can't be known. Named in `efforts/mail-keeps-up.md` § Not in this dispatch.
+  the gap can't be known. Named in `efforts/archive/mail-keeps-up.md` § Not in this dispatch.

@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-09 — Mail keeps up (`effort/mail-keeps-up-dispatch-1`)
+
+- **Result:** Delta sync now reads known Gmail messages by labels, writes new messages as their reads complete, treats 404s as departures, and records live Mail timing and counts in Settings.
+- **Verification:** Ran against fd8d5b5 (pushed to origin/effort/mail-keeps-up-dispatch-1). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swift test --package-path CockpitCore; swiftlint lint --strict --no-cache. Failed: none. 476 tests, strict lint, iOS build, and test-target build passed; real mailbox duration awaits the device pass.
+- **Owed:** This slice's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-09 — Opinion can switch between newsletter order and newest first (`effort/opinion-can-switch-between-newsl`)
 
 - **Result:** Added a per-device Opinion order switch on Today and made Process follow it while keeping the selected piece in place. Other roles remain newest first.
