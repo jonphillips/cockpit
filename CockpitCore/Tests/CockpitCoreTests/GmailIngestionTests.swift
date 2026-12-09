@@ -32,7 +32,7 @@ struct GmailIngestionTests {
     expectNoDifference(first.messageCount, 1)
     expectNoDifference(first.pageCount, 2)
     expectNoDifference(first.historyID, "history-7")
-    expectNoDifference(first.contentPieces.map(\.id), second.contentPieces.map(\.id))
+    expectNoDifference(second.contentPieces, [])
     let expectedProviderID = "gmail:jon@example.com:message:message-1"
     let expectedID = ContentIdentity.derive(
       for: ContentIdentityInput(providerStableID: expectedProviderID, title: "Inbox dispatch", publisher: "Dispatch <letters@example.com>"),
@@ -70,6 +70,211 @@ struct GmailIngestionTests {
       expectNoDifference(provenance.toRecipientCount, 2)
       expectNoDifference(provenance.ccRecipientCount, 1)
     }
+  }
+
+  @Test("Known delta messages get labels only and leave their ContentPiece untouched")
+  func knownDeltaUsesLabelsOnly() async throws {
+    let initial = Self.message(id: "known-delta", unread: true)
+    let first = try await GmailInboxIngestor(
+      client: GmailInboxClient(currentInbox: {
+        GmailInboxSnapshot(accountID: "jon@example.com", historyID: "known-h1", messages: [initial])
+      })
+    ).ingest(into: database)
+    let pieceID = try #require(first.contentPieces.first?.id)
+    let before = try await database.read { db in
+      let maybePiece = try ContentPiece.find(pieceID).fetchOne(db)
+      let piece = try #require(maybePiece)
+      let maybeArtifact = try Artifact.where { $0.contentPieceID.eq(pieceID) }.fetchOne(db)
+      let artifact = try #require(maybeArtifact)
+      return (piece, artifact, try NormalizedTextOperations.text(for: pieceID, in: db))
+    }
+    let fullReads = Mutex(0)
+    let labelReads = Mutex(0)
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { _, _, _ in
+        GmailInboxChangeSet(accountID: "jon@example.com", historyID: "known-h2", pageCount: 1,
+                            changes: [GmailInboxChange(id: "known-delta", category: .promotions)])
+      },
+      readMessage: { _, _ in fullReads.withLock { $0 += 1 }; return initial },
+      readLabels: { _ in labelReads.withLock { $0 += 1 }; return GmailInboxLabels(isUnread: false) }
+    )
+
+    let report = try await GmailInboxIngestor(client: client).ingest(into: database)
+
+    #expect(report.contentPieces.isEmpty)
+    #expect(report.progress.fullReads == 0)
+    #expect(report.progress.labelsOnlyReads == 1)
+    #expect(report.progress.messagesWritten == 1)
+    #expect(fullReads.withLock { $0 } == 0)
+    #expect(labelReads.withLock { $0 } == 1)
+    let after = try await database.read { db in
+      let maybePiece = try ContentPiece.find(pieceID).fetchOne(db)
+      let piece = try #require(maybePiece)
+      let maybeArtifact = try Artifact.find(before.1.id).fetchOne(db)
+      let artifact = try #require(maybeArtifact)
+      let provenance = try JSONDecoder().decode(
+        GmailArtifactProvenance.self, from: try #require(artifact.providerProvenance?.data(using: .utf8)))
+      return (piece, artifact, provenance, try NormalizedTextOperations.text(for: pieceID, in: db))
+    }
+    #expect(after.0 == before.0)
+    #expect(after.3 == before.2)
+    #expect(after.1.providerIsUnread == false)
+    #expect(after.2.inboxCategory == .promotions)
+  }
+
+  @Test("Delta IDs are read newest first in reverse history order")
+  func deltaReadsNewestFirst() {
+    let historyOrder = ["oldest", "middle", "newest"].map {
+      GmailInboxChange(id: $0, category: .primary)
+    }
+    #expect(GmailInboxIngestor.newestFirst(historyOrder).map(\.id) == ["newest", "middle", "oldest"])
+  }
+
+  @Test("404 reads are departures while other read errors hold the cursor")
+  func deltaNotFoundDoesNotHoldCursor() async throws {
+    let held = Self.message(id: "vanished-held", unread: true)
+    let first = try await GmailInboxIngestor(client: GmailInboxClient(currentInbox: {
+      GmailInboxSnapshot(accountID: "jon@example.com", historyID: "departure-h1", messages: [held])
+    })).ingest(into: database)
+    let pieceID = try #require(first.contentPieces.first?.id)
+    let changes = GmailInboxChangeSet(
+      accountID: "jon@example.com", historyID: "departure-h2", pageCount: 1,
+      changes: [GmailInboxChange(id: "vanished-held", category: .primary),
+                GmailInboxChange(id: "vanished-new", category: .primary),
+                GmailInboxChange(id: "server-error", category: .primary)]
+    )
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse }, inboxChangeSet: { _, _, _ in changes },
+      readMessage: { id, _ in
+        if id == "server-error" { throw GmailInboxError(status: 500, reason: nil, message: "server") }
+        throw GmailInboxError(status: 404, reason: nil, message: "gone")
+      },
+      readLabels: { _ in throw GmailInboxError(status: 404, reason: nil, message: "gone") }
+    )
+
+    let report = try await GmailInboxIngestor(client: client).ingest(into: database)
+    let cursor = try await database.read { db in try GmailSyncState.all.fetchAll(db).first }
+    let today = try await database.read { db in try TodayRequest().fetch(db).rows }
+
+    #expect(report.failures.map(\.messageID) == ["server-error"])
+    #expect(cursor?.historyID == "departure-h1")
+    #expect(today.map(\.id) == [])
+    let retainedPiece = try await database.read { db in try ContentPiece.find(pieceID).fetchOne(db) }
+    #expect(retainedPiece != nil)
+  }
+
+  @Test("A cancelled delta keeps completed writes and retries them as labels only")
+  func cancelledDeltaKeepsProgress() async throws {
+    _ = try await GmailInboxIngestor(client: GmailInboxClient(currentInbox: {
+      GmailInboxSnapshot(accountID: "jon@example.com", historyID: "cancel-h1", messages: [])
+    })).ingest(into: database)
+    let gate = DeltaReadGate()
+    let wrote = DeltaWriteSignal()
+    let persistedProgress = Mutex<GmailInboxProgress?>(nil)
+    let changes = GmailInboxChangeSet(
+      accountID: "jon@example.com", historyID: "cancel-h2", pageCount: 1,
+      changes: (1...6).map { GmailInboxChange(id: "new-\($0)", category: .primary) })
+    let firstPass = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse }, inboxChangeSet: { _, _, _ in changes },
+      readMessage: { id, category in
+        if id != "new-6" {
+          await gate.pause()
+          try Task.checkCancellation()
+        }
+        return Self.simpleMessage(id: id, threadID: "thread-\(id)", subject: id, category: category)
+      },
+      readLabels: { _ in GmailInboxLabels(isUnread: false) }
+    )
+    let task = Task {
+      try await GmailInboxIngestor(client: firstPass, progress: { value in
+        persistedProgress.withLock { $0 = value }
+        if value.messagesWritten > 0 { await wrote.signal() }
+      }).ingest(into: database)
+    }
+
+    await wrote.wait()
+    task.cancel()
+    await gate.release()
+    do {
+      _ = try await task.value
+      Issue.record("Expected the cancelled delta pass to throw")
+    } catch is CancellationError {
+      // Expected: only the completed per-message commits survive cancellation.
+    }
+
+    let cursorAfterCancel = try await database.read { db in try GmailSyncState.all.fetchAll(db).first }
+    let writtenPiece = try await database.read { db in
+      try ContentPiece.where { $0.title.eq("new-6") }.fetchOne(db)
+    }
+    #expect(cursorAfterCancel?.historyID == "cancel-h1")
+    #expect(writtenPiece != nil)
+    #expect(persistedProgress.withLock { $0?.messagesWritten } == 1)
+
+    let fullReads = Mutex<[String]>([])
+    let labelReads = Mutex<[String]>([])
+    let retryClient = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse }, inboxChangeSet: { _, _, _ in changes },
+      readMessage: { id, category in
+        fullReads.withLock { $0.append(id) }
+        return Self.simpleMessage(id: id, threadID: "thread-\(id)", subject: id, category: category)
+      },
+      readLabels: { id in
+        labelReads.withLock { $0.append(id) }
+        return GmailInboxLabels(isUnread: false)
+      }
+    )
+    let retried = try await GmailInboxIngestor(client: retryClient).ingest(into: database)
+    #expect(labelReads.withLock { $0 } == ["new-6"])
+    #expect(fullReads.withLock { $0 }.count == 5)
+    #expect(retried.progress.labelsOnlyReads == 1)
+    #expect(retried.progress.fullReads == 5)
+    let cursorAfterRetry = try await database.read { db in try GmailSyncState.all.fetchAll(db).first }
+    #expect(cursorAfterRetry?.historyID == "cancel-h2")
+  }
+
+  @Test("A cancelled delta stops queuing reads and leaves them out of the breakdown")
+  func cancelledDeltaStopsQueuingReads() async throws {
+    _ = try await GmailInboxIngestor(client: GmailInboxClient(currentInbox: {
+      GmailInboxSnapshot(accountID: "jon@example.com", historyID: "drain-h1", messages: [])
+    })).ingest(into: database)
+    let gate = DeltaReadGate()
+    let wrote = DeltaWriteSignal()
+    let readIDs = Mutex<[String]>([])
+    let persistedProgress = Mutex<GmailInboxProgress?>(nil)
+    // Twelve changes, twice the read window; only the newest one's read completes before cancel.
+    let changes = GmailInboxChangeSet(
+      accountID: "jon@example.com", historyID: "drain-h2", pageCount: 1,
+      changes: (1...12).map { GmailInboxChange(id: "new-\($0)", category: .primary) })
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse }, inboxChangeSet: { _, _, _ in changes },
+      readMessage: { id, category in
+        readIDs.withLock { $0.append(id) }
+        if id != "new-12" {
+          await gate.pause()
+          throw URLError(.cancelled)
+        }
+        return Self.simpleMessage(id: id, threadID: "thread-\(id)", subject: id, category: category)
+      },
+      readLabels: { _ in GmailInboxLabels(isUnread: false) }
+    )
+    let task = Task {
+      try await GmailInboxIngestor(client: client, progress: { value in
+        persistedProgress.withLock { $0 = value }
+        if value.messagesWritten > 0 { await wrote.signal() }
+      }).ingest(into: database)
+    }
+
+    await wrote.wait()
+    task.cancel()
+    await gate.release()
+    await #expect(throws: CancellationError.self) { _ = try await task.value }
+
+    let progress = persistedProgress.withLock { $0 }
+    #expect(readIDs.withLock { $0.count } <= GmailInboxAPI.maxConcurrentMessageReads + 1)
+    #expect(progress?.fullReads == 1)
+    #expect(progress?.messagesWritten == 1)
+    #expect(progress?.failures == 0)
   }
 
   @Test("One sync links old unresolved mail and still links each newly recorded message")
@@ -722,5 +927,37 @@ struct GmailIngestionTests {
         ),
       ]
     )
+  }
+}
+
+private actor DeltaReadGate {
+  private var waiters: [CheckedContinuation<Void, Never>] = []
+  private var released = false
+
+  func pause() async {
+    if released { return }
+    await withCheckedContinuation { waiters.append($0) }
+  }
+
+  func release() {
+    released = true
+    waiters.forEach { $0.resume() }
+    waiters.removeAll()
+  }
+}
+
+private actor DeltaWriteSignal {
+  private var signaled = false
+  private var waiters: [CheckedContinuation<Void, Never>] = []
+
+  func signal() {
+    signaled = true
+    waiters.forEach { $0.resume() }
+    waiters.removeAll()
+  }
+
+  func wait() async {
+    if signaled { return }
+    await withCheckedContinuation { waiters.append($0) }
   }
 }

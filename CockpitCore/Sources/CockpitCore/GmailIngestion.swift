@@ -3,7 +3,7 @@ import Foundation
 import SQLiteData
 
 public struct GmailInboxIngestor {
-  @Dependency(\.uuid) private var uuid
+  @Dependency(\.uuid) var uuid
 
   public let client: GmailInboxClient
   public let identityNamespace: UUID
@@ -11,17 +11,20 @@ public struct GmailInboxIngestor {
   /// S8 processing is opt-in at this boundary so S4's read-only ingest remains independently
   /// testable and callers can surface a model failure without treating it as a Gmail failure.
   public let treatmentProcessor: EmailTreatmentProcessor?
+  public let progress: (@Sendable (GmailInboxProgress) async -> Void)?
 
   public init(
     client: GmailInboxClient,
     identityNamespace: UUID = ContentIdentity.cockpitNamespace,
     now: @escaping @Sendable () -> Date = Date.init,
-    treatmentProcessor: EmailTreatmentProcessor? = nil
+    treatmentProcessor: EmailTreatmentProcessor? = nil,
+    progress: (@Sendable (GmailInboxProgress) async -> Void)? = nil
   ) {
     self.client = client
     self.identityNamespace = identityNamespace
     self.now = now
     self.treatmentProcessor = treatmentProcessor
+    self.progress = progress
   }
 
   @discardableResult
@@ -31,71 +34,13 @@ public struct GmailInboxIngestor {
     let savedCursor = try await database.read { db in
       try GmailSyncState.all.fetchAll(db).first
     }
-    let snapshot = try await Self.fetchSnapshot(
-      using: client, cursor: savedCursor, startedAt: syncStartedAt)
-    let acquiredAt = syncStartedAt
-    let namespace = identityNamespace
-    var pieces: [ContentPiece] = []
-    var failures = snapshot.failures
-
-    // Every successful message gets its own durable write. One bad message therefore cannot throw
-    // away its neighbours, and the history cursor below remains behind the failure for a retry.
-    for message in snapshot.messages {
-      try Task.checkCancellation()
-      let artifactID = uuid()
-      do {
-        let piece = try await database.write { db in
-          let recorded = try Self.record(
-            message: message,
-            artifactID: artifactID,
-            accountID: snapshot.accountID,
-            acquiredAt: acquiredAt,
-            namespace: namespace,
-            in: db
-          )
-          let classified = try EmailTreatmentOperations.classify(
-            emailContentPieceIDs: [recorded.id], in: db)
-          return classified.first(where: { $0.id == recorded.id }) ?? recorded
-        }
-        pieces.append(piece)
-      } catch is CancellationError {
-        throw CancellationError()
-      } catch {
-        failures.append(GmailInboxMessageFailure(messageID: message.id, description: error.localizedDescription))
-      }
-    }
-    try await reconcileUnlinkedArtifacts(in: database)
-    if let treatmentProcessor {
-      _ = try? await treatmentProcessor.process(emailContentPieceIDs: pieces.map(\.id), in: database)
-    }
-
-    await Self.reconcileDepartures(in: snapshot, at: acquiredAt, database: database)
-
-    var refreshedAt = savedCursor?.readStateRefreshCompletedAt
-    if refreshedAt == nil, let refreshUnreadStates = client.refreshUnreadStates {
-      refreshedAt = await Self.refreshTodayUnreadState(
-        using: refreshUnreadStates, at: acquiredAt, database: database
-      )
-    }
-
-    try await Self.advanceCursorIfClean(
-      snapshot: snapshot, failures: failures, at: acquiredAt,
-      readStateRefreshCompletedAt: refreshedAt,
-      promotionsSince: savedCursor?.promotionsSince ?? syncStartedAt,
-      database: database)
-
-    let reportSnapshot = GmailInboxSnapshot(
-      accountID: snapshot.accountID,
-      historyID: snapshot.historyID,
-      pageCount: snapshot.pageCount,
-      messages: snapshot.messages,
-      failures: failures
-    )
-    return GmailInboxIngestReport(snapshot: reportSnapshot, contentPieces: pieces)
+    if let savedCursor { return try await ingestDelta(savedCursor, startedAt: syncStartedAt, database: database) }
+    return try await ingestFullInbox(startedAt: syncStartedAt, database: database)
   }
 }
 
-private extension GmailInboxIngestor {
+
+extension GmailInboxIngestor {
   func reconcileUnlinkedArtifacts(in database: any DatabaseWriter) async throws {
     try await database.write { db in
       let linked = try GmailStreamResolver.linkUnresolvedArtifacts(in: db)
@@ -118,7 +63,7 @@ extension GmailInboxIngestor {
   /// Advances the history cursor — itself a committed local write — only after every message in the
   /// range is durable. Keeping the old cursor on even one failure makes the next history request retry
   /// that message without inventing a parallel retry queue.
-  private static func advanceCursorIfClean(
+  static func advanceCursorIfClean(
     snapshot: GmailInboxSnapshot, failures: [GmailInboxMessageFailure], at date: Date,
     readStateRefreshCompletedAt: Date?,
     promotionsSince: Date,
@@ -140,7 +85,7 @@ extension GmailInboxIngestor {
 
   /// Backfills the mirror only for messages in the current Today projection. A deleted Gmail message
   /// is omitted by the client; other failures leave the completion marker unset for a natural retry.
-  private static func refreshTodayUnreadState(
+  static func refreshTodayUnreadState(
     using refresh: @Sendable ([String]) async throws -> [String: Bool],
     at date: Date,
     database: any DatabaseWriter
@@ -179,7 +124,7 @@ extension GmailInboxIngestor {
     }
   }
 
-  private static func reconcileDepartures(
+  static func reconcileDepartures(
     in snapshot: GmailInboxSnapshot, at date: Date, database: any DatabaseWriter
   ) async {
     guard !snapshot.departedMessageIDs.isEmpty else { return }
@@ -191,7 +136,7 @@ extension GmailInboxIngestor {
     }
   }
 
-  private static func record(
+  static func record(
     message: GmailInboxMessage,
     artifactID: UUID,
     accountID: String,

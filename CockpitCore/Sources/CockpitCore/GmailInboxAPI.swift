@@ -181,7 +181,7 @@ extension GmailInboxAPI {
 
   /// The current Primary set, by the same `category:primary` query as the backfill. Delta changes are
   /// recent and Primary is returned most-recent-first, so one bounded page covers any changed message.
-  private func primaryInboxMessageIDs() async throws -> Set<String> {
+  func primaryInboxMessageIDs() async throws -> Set<String> {
     let query = [
       URLQueryItem(name: "labelIds", value: "INBOX"),
       URLQueryItem(name: "q", value: "category:primary"),
@@ -193,7 +193,7 @@ extension GmailInboxAPI {
 
   /// One bounded page covers any changed message. `after:` uses Unix seconds rather than a
   /// date-only query, whose timezone interpretation is ambiguous.
-  private func promotionsInboxMessageIDs(since date: Date) async throws -> Set<String> {
+  func promotionsInboxMessageIDs(since date: Date) async throws -> Set<String> {
     let query = Self.promotionsQuery(since: date)
     let page: GmailMessageList = try await get(path: "messages", query: query)
     return Set(page.messages?.map(\.id) ?? [])
@@ -208,7 +208,7 @@ extension GmailInboxAPI {
     ]
   }
 
-  private func listHistory(since historyID: String) async throws -> (messageIDs: [String], pageCount: Int) {
+  func listHistory(since historyID: String) async throws -> (messageIDs: [String], pageCount: Int) {
     var messageIDs: [String] = []
     var seenMessageIDs = Set<String>()
     var pageToken: String?
@@ -231,7 +231,7 @@ extension GmailInboxAPI {
     return (messageIDs, pageCount)
   }
 
-  private func message(id: String, category: GmailInboxCategory = .primary) async throws -> GmailInboxMessage {
+  func message(id: String, category: GmailInboxCategory = .primary) async throws -> GmailInboxMessage {
     let response: GmailMessageResponse = try await get(
       path: "messages/\(id)", query: [URLQueryItem(name: "format", value: "full")]
     )

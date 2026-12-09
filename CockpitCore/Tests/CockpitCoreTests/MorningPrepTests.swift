@@ -33,6 +33,64 @@ struct MorningPrepTests {
     #expect(feedCalls.withLock { $0 } == 2)
   }
 
+  @Test("Mail progress is retained and older run records still decode")
+  func mailBreakdownPersistence() async throws {
+    var breakdown = GmailInboxProgress()
+    breakdown.changesSeen = 12
+    breakdown.fullReads = 3
+    breakdown.labelsOnlyReads = 9
+    breakdown.messagesWritten = 12
+    breakdown.listingSeconds = 0.2
+    breakdown.readingSeconds = 1.4
+    breakdown.writingSeconds = 0.3
+    let expectedBreakdown = breakdown
+    let client = MorningPrepClient(
+      lastMailSync: { nil }, syncMail: { 0 },
+      syncMailWithProgress: { report in await report(expectedBreakdown); return 3 },
+      lastFeedPoll: { nil }, pollFeeds: { _, _ in (0, 0) }, processOffers: { _ in (0, 0) })
+    let store = MorningPrepRecordStore.inMemory()
+    let model = MorningPrep(client: client, store: store)
+
+    let run = await model.run(.init(trigger: .manualPrepare))
+    #expect(run.mail == .synced(3))
+    #expect(run.mailBreakdown == breakdown)
+
+    let encoded = try JSONEncoder().encode(run)
+    var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+    object.removeValue(forKey: "mailBreakdown")
+    let legacyData = try JSONSerialization.data(withJSONObject: object)
+    let legacyRun = try JSONDecoder().decode(MorningPrepRun.self, from: legacyData)
+    #expect(legacyRun.mailBreakdown == nil)
+  }
+
+  @Test("A Mail stage stopped at its budget retains the latest breakdown")
+  func outOfTimeMailKeepsBreakdown() async {
+    let now = ContinuousClock().now
+    let expired = Mutex(false)
+    var breakdown = GmailInboxProgress()
+    breakdown.changesSeen = 8
+    breakdown.fullReads = 2
+    breakdown.labelsOnlyReads = 6
+    breakdown.messagesWritten = 5
+    let expectedBreakdown = breakdown
+    let client = MorningPrepClient(
+      lastMailSync: { nil }, syncMail: { 0 },
+      syncMailWithProgress: { report in
+        await report(expectedBreakdown)
+        expired.withLock { $0 = true }
+        throw CancellationError()
+      },
+      lastFeedPoll: { nil }, pollFeeds: { _, _ in (0, 0) }, processOffers: { _ in (0, 0) })
+    let model = MorningPrep(
+      client: client, store: .inMemory(),
+      monotonicNow: { expired.withLock { $0 } ? now.advanced(by: .seconds(2)) : now })
+
+    let run = await model.run(.init(trigger: .automation, timeBudget: .seconds(1)))
+
+    #expect(run.mail == .outOfTime)
+    #expect(run.mailBreakdown == expectedBreakdown)
+  }
+
   @Test("Unattended refresh never applies policies and missing authorization does not stop feeds")
   func unattendedAuthorizationBoundary() async {
     let policyCalls = Mutex(0)

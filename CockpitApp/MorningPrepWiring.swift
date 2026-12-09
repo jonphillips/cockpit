@@ -20,22 +20,8 @@ enum MorningPrepWiring {
 
     let client = MorningPrepClient(
       lastMailSync: { try await GmailAutoSyncPolicy.lastSyncedAt(in: database) },
-      syncMail: {
-        let token: String
-        do { token = try await GmailDispositionWiring.refreshedAccessToken() }
-        catch { throw MorningPrepAuthorizationError.notAuthorized }
-        do {
-          let report = try await GmailInboxIngestor(
-            client: .live(accessToken: token)
-          ).ingest(into: database)
-          return report.contentPieces.count
-        } catch {
-          if GmailInboxAuthorization.isRejected(error) {
-            throw MorningPrepAuthorizationError.notAuthorized
-          }
-          throw error
-        }
-      },
+      syncMail: { try await syncMail(in: database) },
+      syncMailWithProgress: { progress in try await syncMail(in: database, progress: progress) },
       applyPolicies: {
         _ = try? await GmailDispositionPolicyService(client: dispositionClient)
           .applyEnabledPolicies(in: database)
@@ -63,6 +49,29 @@ enum MorningPrepWiring {
       try await scheduleBackgroundRefresh(at: date)
     }
     return MorningPrep(client: client, scheduler: scheduler)
+  }
+
+  private static func syncMail(
+    in database: any DatabaseWriter,
+    progress: GmailInboxProgressReporter? = nil
+  ) async throws -> Int {
+    let token: String
+    do { token = try await GmailDispositionWiring.refreshedAccessToken() }
+    catch { throw MorningPrepAuthorizationError.notAuthorized }
+    do {
+      let ingestor: GmailInboxIngestor
+      if let progress {
+        ingestor = GmailInboxIngestor(
+          client: .live(accessToken: token), progress: { value in await progress(value) })
+      } else {
+        ingestor = GmailInboxIngestor(client: .live(accessToken: token))
+      }
+      let report = try await ingestor.ingest(into: database)
+      return report.contentPieces.count
+    } catch {
+      if GmailInboxAuthorization.isRejected(error) { throw MorningPrepAuthorizationError.notAuthorized }
+      throw error
+    }
   }
 
   static func handleBackgroundRefresh() async {
