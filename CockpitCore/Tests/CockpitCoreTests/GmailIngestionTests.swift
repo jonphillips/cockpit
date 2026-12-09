@@ -16,6 +16,13 @@ import Testing
 )
 struct GmailIngestionTests {
   @Dependency(\.defaultDatabase) private var database
+  private func seedCursor(_ messages: [GmailInboxMessage] = []) async throws {
+    let cursorTestDate = Date(timeIntervalSince1970: 1_700_000_000)
+    let snapshot = GmailInboxSnapshot(accountID: "jon@example.com", historyID: "cursor-old", messages: messages)
+    _ = try await GmailInboxIngestor(
+      client: GmailInboxClient(currentInbox: { snapshot }), now: { cursorTestDate }
+    ).ingest(into: database)
+  }
 
   @Test("Inbox messages become one provider Artifact and derived email ContentPiece")
   func inboxMessageUsesExistingPersistenceSpine() async throws {
@@ -156,6 +163,171 @@ struct GmailIngestionTests {
     #expect(fullReads.withLock { $0 } == ["resync-new"])
     #expect(cursor?.historyID == "resync-h2")
     #expect(cursor?.promotionsSince == epoch)
+  }
+
+  @Test("Resync clears only confirmed external departures and ignores inconclusive reads")
+  func resyncDepartureChecks() async throws {
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let ids = ["gone", "missing", "still", "error", "disposed"]
+    try await seedCursor(ids.map { Self.simpleMessage(id: $0, threadID: "t-\($0)", subject: $0) })
+    let pieceIDs = try await database.read { db -> [String: UUID] in
+      let artifacts = try Artifact.where { $0.transport.eq(StreamTransport.gmail) }.fetchAll(db)
+      return Dictionary(uniqueKeysWithValues: artifacts.compactMap { artifact in
+        guard let providerID = artifact.providerID, let id = GmailReadStateService.messageID(from: providerID),
+          let pieceID = artifact.contentPieceID else { return nil }
+        return (id, pieceID)
+      })
+    }
+    try await database.write { db in
+      _ = try GmailDispositionOperations.recordApplied(
+        id: UUID(), providerID: "gmail:jon@example.com:message:disposed", operation: .archive,
+        at: now, in: db)
+    }
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { _, _, _ in throw GmailInboxHistoryError.expiredCursor },
+      inboxResync: { _, _ in GmailInboxChangeSet(accountID: "jon@example.com", historyID: "cursor-new", pageCount: 2, changes: []) },
+      readLabels: { id in
+        switch id {
+        case "gone": return GmailInboxLabels(isUnread: false, isInInbox: false)
+        case "missing": throw GmailInboxError(status: 404, reason: nil, message: "gone")
+        case "still", "disposed": return GmailInboxLabels(isUnread: false, isInInbox: true)
+        default: throw GmailInboxError(status: 500, reason: nil, message: "temporary")
+        }
+      }
+    )
+
+    let report = try await GmailInboxIngestor(client: client).ingest(into: database)
+    let attentionIDs = try await database.read { db in Set(try TodayAttention.all.fetchAll(db).map(\.contentPieceID)) }
+    let historyID = try await database.read { db in try GmailSyncState.all.fetchAll(db).first?.historyID }
+    #expect(attentionIDs.contains(pieceIDs["gone"]!))
+    #expect(attentionIDs.contains(pieceIDs["missing"]!))
+    #expect(!attentionIDs.contains(pieceIDs["still"]!))
+    #expect(!attentionIDs.contains(pieceIDs["error"]!))
+    #expect(!attentionIDs.contains(pieceIDs["disposed"]!))
+    #expect(historyID == "cursor-new")
+    #expect(report.progress.messagesWritten == 2)
+  }
+
+  @Test("Cancelled resync retains writes, leaves the cursor and performs no departure clears")
+  func cancelledResyncRetriesHeldMessages() async throws {
+    try await seedCursor([Self.simpleMessage(id: "left-during-gap", threadID: "t-left", subject: "left")])
+    let leftPieceID = try await database.read { db in
+      try #require(ContentPiece.where { $0.title.eq("left") }.fetchOne(db)?.id)
+    }
+    let changes = GmailInboxChangeSet(
+      accountID: "jon@example.com", historyID: "cursor-new", pageCount: 2,
+      changes: (1...6).map { GmailInboxChange(id: "resync-\($0)", category: .primary) })
+    let gate = DeltaReadGate()
+    let writeSignal = DeltaWriteSignal()
+    let firstClient = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { _, _, _ in throw GmailInboxHistoryError.expiredCursor },
+      inboxResync: { _, _ in changes },
+      readMessage: { id, category in
+        if id != "resync-6" { await gate.pause(); try Task.checkCancellation() }
+        return Self.simpleMessage(id: id, threadID: "t-\(id)", subject: id, category: category)
+      },
+      readLabels: { _ in GmailInboxLabels(isUnread: false, isInInbox: false) }
+    )
+    let task = Task {
+      try await GmailInboxIngestor(client: firstClient, progress: { value in
+        if value.messagesWritten > 0 { await writeSignal.signal() }
+      }).ingest(into: database)
+    }
+    await writeSignal.wait()
+    task.cancel()
+    await gate.release()
+    await #expect(throws: CancellationError.self) { _ = try await task.value }
+    let partial = try await database.read { db in
+      (try GmailSyncState.all.fetchAll(db).first?.historyID,
+       try ContentPiece.where { $0.title.eq("resync-6") }.fetchOne(db),
+       try TodayAttention.find(leftPieceID).fetchOne(db))
+    }
+    #expect(partial.0 == "cursor-old")
+    #expect(partial.1 != nil)
+    #expect(partial.2 == nil)
+
+    let labelReads = Mutex<[String]>([])
+    let fullReads = Mutex<[String]>([])
+    let retryClient = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { _, _, _ in throw GmailInboxHistoryError.expiredCursor },
+      inboxResync: { _, _ in changes },
+      readMessage: { id, category in
+        fullReads.withLock { $0.append(id) }
+        return Self.simpleMessage(id: id, threadID: "t-\(id)", subject: id, category: category)
+      },
+      readLabels: { id in
+        labelReads.withLock { $0.append(id) }
+        return GmailInboxLabels(isUnread: false, isInInbox: id != "left-during-gap")
+      }
+    )
+    _ = try await GmailInboxIngestor(client: retryClient).ingest(into: database)
+    #expect(labelReads.withLock { $0 }.contains("resync-6"))
+    #expect(fullReads.withLock { $0.count } == 5)
+    #expect(!fullReads.withLock { $0 }.contains("resync-6"))
+    let cursor = try await database.read { db in try GmailSyncState.all.fetchAll(db).first }
+    #expect(cursor?.historyID == "cursor-new")
+  }
+
+  @Test("A full-read failure during resync holds the expired cursor")
+  func resyncReadFailureHoldsCursor() async throws {
+    try await seedCursor()
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { _, _, _ in throw GmailInboxHistoryError.expiredCursor },
+      inboxResync: { _, _ in GmailInboxChangeSet(accountID: "jon@example.com", historyID: "cursor-new", pageCount: 2,
+        changes: [GmailInboxChange(id: "fails", category: .primary)]) },
+      readMessage: { _, _ in throw GmailInboxError(status: 500, reason: nil, message: "server") }
+    )
+    let report = try await GmailInboxIngestor(client: client).ingest(into: database)
+    let cursor = try await database.read { db in try GmailSyncState.all.fetchAll(db).first }
+    #expect(report.failures.map(\.messageID) == ["fails"])
+    #expect(cursor?.historyID == "cursor-old")
+  }
+
+  @Test("A non-expiry history error still fails without starting a resync")
+  func nonExpiryHistoryErrorDoesNotResync() async throws {
+    try await seedCursor()
+    let resyncCalls = Mutex(0)
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { _, _, _ in throw GmailInboxError(status: 503, reason: nil, message: "unavailable") },
+      inboxResync: { _, _ in resyncCalls.withLock { $0 += 1 }; throw GmailInboxError.noResponse }
+    )
+    await #expect(throws: GmailInboxError.self) { _ = try await GmailInboxIngestor(client: client).ingest(into: database) }
+    #expect(resyncCalls.withLock { $0 } == 0)
+  }
+
+  @Test("An account mismatch during resync writes nothing")
+  func resyncAccountMismatchWritesNothing() async throws {
+    try await seedCursor()
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { _, _, _ in throw GmailInboxHistoryError.expiredCursor },
+      inboxResync: { _, _ in throw GmailInboxError.accountChanged }
+    )
+    await #expect(throws: GmailInboxError.self) { _ = try await GmailInboxIngestor(client: client).ingest(into: database) }
+    let state = try await database.read { db in
+      (try GmailSyncState.all.fetchAll(db).first?.historyID, try Artifact.all.fetchCount(db))
+    }
+    #expect(state.0 == "cursor-old")
+    #expect(state.1 == 0)
+  }
+
+  @Test("Older progress records decode and the Mail detail line names resyncs")
+  func progressBackwardCompatibilityAndMailDescription() throws {
+    let older = """
+    {"changesSeen":1,"fullReads":1,"labelsOnlyReads":0,"messagesWritten":1,"failures":0,
+    "listingSeconds":0.1,"readingSeconds":0.2,"writingSeconds":0.3}
+    """.data(using: .utf8)!
+    let decoded = try JSONDecoder().decode(GmailInboxProgress.self, from: older)
+    #expect(decoded.resyncedAfterExpiredCursor == nil)
+    #expect(decoded.mailDetailDescription.hasPrefix("1 changes · 1 new"))
+    var resync = decoded
+    resync.resyncedAfterExpiredCursor = true
+    #expect(resync.mailDetailDescription.hasPrefix("History expired · resynced · "))
   }
 
   @Test("A resync lists members oldest first by Gmail id, so the delta loop reads the newest first")

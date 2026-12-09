@@ -144,7 +144,16 @@ public struct GmailInboxProgress: Codable, Equatable, Sendable {
   public var writingSeconds: Double = 0
   public var resyncedAfterExpiredCursor: Bool? = nil
 
+  public var mailDetailDescription: String {
+    (resyncedAfterExpiredCursor == true ? "History expired · resynced · " : "") +
+      "\(changesSeen) changes · \(fullReads) new · \(labelsOnlyReads) labels · " +
+      "\(failures) failed · list \(Self.seconds(listingSeconds)) · " +
+      "read \(Self.seconds(readingSeconds)) · write \(Self.seconds(writingSeconds))"
+  }
+
   public init() {}
+
+  private static func seconds(_ value: Double) -> String { String(format: "%.1f s", max(0, value)) }
 }
 
 public struct GmailInboxSnapshot: Equatable, Sendable {
