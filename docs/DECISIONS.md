@@ -1484,6 +1484,11 @@ and alerts, S-w2 the silent filter and its trial, S-w3 restaurants' own sites).
 **Amended 2026-12-06 by §38.** Background refresh also asks for a run every two hours from 7 AM to 10 PM, so
 Cockpit is fresh when Jon comes back during the day, not only in the morning.
 
+**Amended 2026-12-11 (defect evidence, architect).** In a run with a budget, Mail gets at most 12 of the 20 seconds,
+then Feeds and summaries get the rest. The order is still mail, then feeds, then summaries. Evidence: all 14
+unattended runs from Dec 9 to Dec 11 spent the whole budget in Mail, and Feeds never started. Brief:
+`docs/efforts/morning-prep-writes.md`.
+
 **Evidence.** Jon asked how specific "start a background process at 7AM … and get Cockpit ready for Jon to just open
 and go" could be. The code has no background refresh at all, although ADR-0001 D1 and §13 said one was registered. Feeds
 poll only on a cold launch, so a morning return to a suspended app shows yesterday's. And iPadOS gives an app no
@@ -1495,7 +1500,8 @@ unproven on a locked, idle iPad.
 - **The promise is "usually ready by 7; if not, it catches up visibly on open."** Nothing depends on a trigger firing.
 - **One operation, several triggers.** Opening Cockpit, refreshing by hand, a Shortcuts automation (main), and
   background refresh (backup) all run the same refresh. Shortcuts owns the time of day.
-- **Mail, then feeds, then on-device offer summaries.** No frontier call runs unattended. The tail stays on request.
+- **Mail, then feeds, then on-device offer summaries.** Unattended, Mail gets at most 12 of the 20 seconds (amended
+  2026-12-11). No frontier call runs unattended. The tail stays on request.
 - **An unattended run makes no Gmail write.** Enabled trash policies wait until Jon opens or refreshes Cockpit.
 - **It shows its work.** Today says when Cockpit was made ready, or what's missing. Device-local run history only, with
   no mail content.

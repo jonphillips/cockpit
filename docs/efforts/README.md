@@ -10,6 +10,9 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 ## Live
 
+- [morning-prep-writes.md](morning-prep-writes.md) — **Ready** · On the iPad, each morning-prep database write takes
+  seconds to come back. Mail commits in one write at a time, gets 12 of the 20 seconds so Feeds gets a turn, and each
+  run records where write time went.
 - [offer-watch.md](offer-watch.md) — **Blocked** (the S-w2 filter trial) · A read-only client on Jon's Mac alerts his iPad and iPhone about
   mail from senders he lists, then adds an on-device filter for other offers and polling of restaurants' own sites,
   each proven silently first.
