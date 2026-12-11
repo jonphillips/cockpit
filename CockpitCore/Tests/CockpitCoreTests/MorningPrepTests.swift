@@ -58,18 +58,28 @@ struct MorningPrepTests {
   @Test("Mail without a run budget is not capped by the unattended share")
   func unbudgetedMailCanRunPastShare() async {
     let start = ContinuousClock().now
+    let elapsed = Mutex(false)
     let syncCalls = Mutex(0)
     let client = MorningPrepClient(
       lastMailSync: { nil },
-      syncMail: { syncCalls.withLock { $0 += 1 }; return 1 },
+      syncMail: {
+        syncCalls.withLock { $0 += 1 }
+        elapsed.withLock { $0 = true }
+        throw URLError(.timedOut)
+      },
       lastFeedPoll: { nil }, pollFeeds: { _, _ in (0, 0) }, processOffers: { _ in (0, 0) })
+    // Mail ends 13 s in. With a 12 s cap this would read as out of time; without a budget it's
+    // Mail's own failure.
     let model = MorningPrep(client: client, store: .inMemory(), monotonicNow: {
-      start.advanced(by: .seconds(13))
+      elapsed.withLock { $0 } ? start.advanced(by: .seconds(13)) : start
     })
 
     let run = await model.run(.init(trigger: .manual))
 
-    #expect(run.mail == .synced(1))
+    guard case .failed = run.mail else {
+      Issue.record("Expected Mail's own failure, got \(String(describing: run.mail))")
+      return
+    }
     #expect(syncCalls.withLock { $0 } == 1)
   }
 
