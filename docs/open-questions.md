@@ -9,7 +9,7 @@ moves it into a milestone or effort and sets `docs/NEXT_UP.md`.
 - **Sync rollout: what's current, and how much of it (found 2026-12-11).** CloudKit sync has never been enabled on
   the iPad (`CockpitCloudKitSyncEnabled` is unset). The stopped SyncEngine still queues a pending change for every
   synced-row change, and nothing drains them. On 2026-12-11 that was 38,391 rows (22 MB). On SQLiteData 1.12.0 each one
-  also cost its own write, the likely cause of morning prep's slow writes (`efforts/morning-prep-writes.md` updates to
+  also cost its own write, the likely cause of morning prep's slow writes (`efforts/archive/morning-prep-writes.md` updates to
   1.13.0). The queue isn't ghosts. It collapses to 8,478 distinct records, 99.9% saves and 39 deletes. 36,144 of the
   rows are saves for the 6,618 ContentPieces, and all 6,618 still exist. Two decisions for the rollout plan:
   1. **Start from current state.** Seed by restore into a fresh sync peer (jon-platform `persistence-and-sync.md`

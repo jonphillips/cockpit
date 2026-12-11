@@ -9,8 +9,8 @@ A defect, with one amendment: §35's "mail, then feeds" now gives Mail a fixed s
 ## Evidence (architect, 2026-12-11)
 
 Jon: "still not kicking ass on the morning prep." The architect copied Settings › Morning prep's run records and the
-database off the iPad (read-only, `devicectl`), on `main` at 317a798 with [mail-keeps-up](archive/mail-keeps-up.md)
-and [history-cursor-expiry](archive/history-cursor-expiry.md) installed.
+database off the iPad (read-only, `devicectl`), on `main` at 317a798 with [mail-keeps-up](mail-keeps-up.md)
+and [history-cursor-expiry](history-cursor-expiry.md) installed.
 
 **Every unattended run since Mail keeps up shipped ran out of time in Mail, and Feeds never started.** There were 14
 runs from Dec 9 18:01 to Dec 11 08:59, including the 6:50 automation on both mornings. Each one was Mail Out of time
@@ -84,7 +84,7 @@ loop:
   dropped, and the next run reads them again. That's fine.
 - One message failing inside a batch must not roll back the others. Use a savepoint per message, or catch per
   message. The failure still holds the cursor, as now.
-- Everything else in [mail-keeps-up](archive/mail-keeps-up.md) Dispatch 1 still holds. The cursor advances only
+- Everything else in [mail-keeps-up](mail-keeps-up.md) Dispatch 1 still holds. The cursor advances only
   after a clean, complete pass. The post-loop steps run only after the loop finishes. A 404 is a departure.
 
 Keep the per-message write function (`record` + `classify`, `updateLabels`, `clearDeparted`) as it is. Only the
