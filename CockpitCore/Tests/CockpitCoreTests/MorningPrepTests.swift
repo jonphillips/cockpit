@@ -55,6 +55,24 @@ struct MorningPrepTests {
     #expect(feedCalls.withLock { $0 } == 1)
   }
 
+  @Test("Mail without a run budget is not capped by the unattended share")
+  func unbudgetedMailCanRunPastShare() async {
+    let start = ContinuousClock().now
+    let syncCalls = Mutex(0)
+    let client = MorningPrepClient(
+      lastMailSync: { nil },
+      syncMail: { syncCalls.withLock { $0 += 1 }; return 1 },
+      lastFeedPoll: { nil }, pollFeeds: { _, _ in (0, 0) }, processOffers: { _ in (0, 0) })
+    let model = MorningPrep(client: client, store: .inMemory(), monotonicNow: {
+      start.advanced(by: .seconds(13))
+    })
+
+    let run = await model.run(.init(trigger: .manual))
+
+    #expect(run.mail == .synced(1))
+    #expect(syncCalls.withLock { $0 } == 1)
+  }
+
   @Test("Freshness is checked separately and manual refresh bypasses both checks")
   func independentFreshness() async {
     let now = Date(timeIntervalSince1970: 1_800_000_000)

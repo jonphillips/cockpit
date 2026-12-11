@@ -1,21 +1,6 @@
 import Foundation
 import SQLiteData
 
-struct GmailDeltaReadResult: Sendable {
-  let piece: ContentPiece?
-  let message: GmailInboxMessage?
-  let labels: GmailInboxLabels?
-  let artifactID: UUID?
-  let change: GmailInboxChange
-  let departed: Bool
-  let failure: GmailInboxMessageFailure?
-  let isFullRead: Bool
-  /// A read the run's cancellation stopped. It isn't a read, a write, or a failure in the breakdown.
-  var wasCancelled = false
-  let readingSeconds: Double
-  let writingSeconds: Double
-}
-
 struct GmailDeltaBatch: Sendable {
   var pieces: [ContentPiece]
   var failures: [GmailInboxMessageFailure]
@@ -125,101 +110,41 @@ extension GmailInboxIngestor {
     var reportProgress = initialProgress
     var pieces: [ContentPiece] = []
     var failures = changes.failures
-    var iterator = Self.newestFirst(changes.changes).makeIterator()
+    let requests = Self.newestFirst(changes.changes).map { change in
+      let providerID = Self.stableProviderID(accountID: changes.accountID, messageID: change.id)
+      let artifactID = held[providerID]
+      return GmailDeltaReadRequest(change: change, artifactID: artifactID,
+        newArtifactID: artifactID == nil ? uuid() : nil)
+    }
     let namespace = identityNamespace
     let accountID = changes.accountID
     let readLimit = GmailInboxAPI.maxConcurrentMessageReads
     let onProgress = progress
-    while !Task.isCancelled {
-      var wave: [GmailInboxChange] = []
-      for _ in 0..<readLimit {
-        guard let change = iterator.next() else { break }
-        wave.append(change)
-      }
-      guard !wave.isEmpty else { break }
-      let results = await withTaskGroup(of: GmailDeltaReadResult.self, returning: [GmailDeltaReadResult].self) { group in
-        for change in wave {
-        let providerID = Self.stableProviderID(accountID: accountID, messageID: change.id)
-        let artifactID = held[providerID]
-        let newArtifactID = artifactID == nil ? self.uuid() : nil
-        let client = self.client
-        group.addTask {
-          await Self.readDelta(
-            change, artifactID: artifactID, newArtifactID: newArtifactID,
-            providerID: providerID, accountID: accountID, acquiredAt: acquiredAt,
-            namespace: namespace, client: client)
-        }
-        }
-        var values: [GmailDeltaReadResult] = []
-        for await value in group { values.append(value) }
-        return values
-      }
-      // Completed reads which have not been committed are deliberately retried next run.
+    let readClient = client
+    let buffer = GmailDeltaReadBuffer()
+    async let readPump: Void = Self.readDeltaContinuously(
+      requests: requests, limit: readLimit, accountID: accountID, acquiredAt: acquiredAt,
+      namespace: namespace, client: readClient, buffer: buffer)
+    while !Task.isCancelled, let landed = await buffer.nextBatch() {
+      // Completed reads not committed before cancellation are deliberately retried next run.
       guard !Task.isCancelled else { break }
-      let landed = results.filter { !$0.wasCancelled }
-      let writes = landed.filter { $0.message != nil || $0.labels != nil || $0.departed }
+      let readable = landed.filter { !$0.wasCancelled }
+      let writes = readable.filter { $0.message != nil || $0.labels != nil || $0.departed }
       let committed = await commitDeltaWrites(writes, accountID: accountID, acquiredAt: acquiredAt,
         namespace: namespace, database: database, progress: reportProgress)
       pieces.append(contentsOf: committed.pieces)
       failures.append(contentsOf: committed.failures)
       reportProgress = committed.progress
-      for result in landed {
-        if let piece = result.piece { pieces.append(piece) }
+      for result in readable {
         if let failure = result.failure { failures.append(failure) }
         if result.isFullRead { reportProgress.fullReads += 1 } else { reportProgress.labelsOnlyReads += 1 }
         if result.failure != nil { reportProgress.failures += 1 }
         reportProgress.readingSeconds += result.readingSeconds
-        reportProgress.writingSeconds += result.writingSeconds
       }
       await onProgress?(reportProgress)
     }
+    _ = await readPump
     return GmailDeltaBatch(pieces: pieces, failures: failures, progress: reportProgress)
   }
 
-  static func newestFirst(_ changes: [GmailInboxChange]) -> [GmailInboxChange] {
-    Array(changes.reversed())
-  }
-
-  static func readDelta(
-    _ change: GmailInboxChange, artifactID: UUID?, newArtifactID: UUID?,
-    providerID: String, accountID: String, acquiredAt: Date, namespace: UUID,
-    client: GmailInboxClient
-  ) async -> GmailDeltaReadResult {
-    let isFullRead = artifactID == nil
-    let readStarted = ProcessInfo.processInfo.systemUptime
-    do {
-      if let artifactID {
-        let labels = try await client.readLabels(change.id)
-        let reading = ProcessInfo.processInfo.systemUptime - readStarted
-        try Task.checkCancellation()
-        return GmailDeltaReadResult(
-          piece: nil, message: nil, labels: labels, artifactID: artifactID, change: change, departed: false,
-          failure: nil, isFullRead: false, readingSeconds: reading, writingSeconds: 0)
-      }
-      let message = try await client.readMessage(change.id, change.category)
-      let reading = ProcessInfo.processInfo.systemUptime - readStarted
-      try Task.checkCancellation()
-      guard let newArtifactID else { throw GmailInboxClientError.unsupportedIncrementalRead }
-      return GmailDeltaReadResult(
-        piece: nil, message: message, labels: nil, artifactID: newArtifactID, change: change, departed: false,
-        failure: nil, isFullRead: true, readingSeconds: reading, writingSeconds: 0)
-    } catch let error where error is CancellationError || Task.isCancelled {
-      // URLSession reports a cancelled request as `URLError.cancelled`, not `CancellationError`.
-      return GmailDeltaReadResult(
-        piece: nil, message: nil, labels: nil, artifactID: artifactID, change: change, departed: false,
-        failure: nil, isFullRead: isFullRead, wasCancelled: true,
-        readingSeconds: ProcessInfo.processInfo.systemUptime - readStarted, writingSeconds: 0)
-    } catch let error as GmailInboxError where error.status == 404 {
-      return GmailDeltaReadResult(
-        piece: nil, message: nil, labels: nil, artifactID: artifactID, change: change, departed: artifactID != nil,
-        failure: nil, isFullRead: isFullRead,
-        readingSeconds: ProcessInfo.processInfo.systemUptime - readStarted, writingSeconds: 0)
-    } catch {
-      return GmailDeltaReadResult(
-        piece: nil, message: nil, labels: nil, artifactID: artifactID, change: change, departed: false,
-        failure: GmailInboxMessageFailure(messageID: change.id, description: error.localizedDescription),
-        isFullRead: isFullRead,
-        readingSeconds: ProcessInfo.processInfo.systemUptime - readStarted, writingSeconds: 0)
-    }
-  }
 }

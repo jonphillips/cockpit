@@ -14,12 +14,11 @@ extension GmailInboxIngestor {
     database: any DatabaseWriter, progress: GmailInboxProgress
   ) async -> GmailDeltaWriteReport {
     guard !writes.isEmpty else { return .init(pieces: [], failures: [], progress: progress) }
-    let clock = writeClock
-    let calledAt = clock()
-    let closureTimes = Mutex((started: Double?.none, ended: Double?.none))
+    let measurement = Mutex<MorningPrepWriteMeasurement?>(nil)
     do {
-      let result = try await database.write { db -> GmailDeltaWriteReport in
-        closureTimes.withLock { $0.started = clock() }
+      let result = try await measuredDatabaseWrite(
+        to: database, clock: writeClock, record: { value in measurement.withLock { $0 = value } }
+      ) { db -> GmailDeltaWriteReport in
         var pieces: [ContentPiece] = []
         var failures: [GmailInboxMessageFailure] = []
         var committedCount = 0
@@ -46,25 +45,23 @@ extension GmailInboxIngestor {
             failures.append(.init(messageID: write.change.id, description: error.localizedDescription))
           }
         }
-        closureTimes.withLock { $0.ended = clock() }
         var updatedProgress = progress
         updatedProgress.failures += failures.count
         updatedProgress.messagesWritten += committedCount
         return GmailDeltaWriteReport(pieces: pieces, failures: failures, progress: updatedProgress)
       }
-      let times = closureTimes.withLock { $0 }
-      if let startedAt = times.started, let endedAt = times.ended {
-        let measurement = MorningPrepWriteMeasurement.measure(
-          writeCalledAt: calledAt, closureStartedAt: startedAt, closureEndedAt: endedAt, awaitReturnedAt: clock())
-        var updated = result
-        var breakdown = updated.progress.writeBreakdown ?? MorningPrepWriteBreakdown()
-        breakdown.record(measurement)
-        updated.progress.writeBreakdown = breakdown
-        updated.progress.writingSeconds += measurement.totalSeconds
-        return updated
-      }
-      return result
+      guard let measurement = measurement.withLock({ $0 }) else { return result }
+      var updated = result
+      var breakdown = updated.progress.writeBreakdown ?? MorningPrepWriteBreakdown()
+      breakdown.record(measurement)
+      updated.progress.writeBreakdown = breakdown
+      updated.progress.writingSeconds += measurement.totalSeconds
+      return updated
     } catch {
+      // A cancelled write was never committed; its reads remain eligible for the next run.
+      if error is CancellationError || Task.isCancelled {
+        return .init(pieces: [], failures: [], progress: progress)
+      }
       var updatedProgress = progress
       let failures = writes.map { GmailInboxMessageFailure(messageID: $0.change.id, description: error.localizedDescription) }
       updatedProgress.failures += failures.count
