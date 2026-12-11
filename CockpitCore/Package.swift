@@ -14,7 +14,7 @@ let package = Package(
     .executable(name: "OfferWatch", targets: ["OfferWatch"]),
   ],
   dependencies: [
-    .package(url: "https://github.com/pointfreeco/sqlite-data", from: "1.8.0"),
+    .package(url: "https://github.com/pointfreeco/sqlite-data", from: "1.13.0"),
     .package(url: "https://github.com/pointfreeco/swift-sharing", from: "2.0.0"),
     .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.0.0"),
     .package(url: "https://github.com/pointfreeco/swift-structured-queries", from: "0.31.0"),

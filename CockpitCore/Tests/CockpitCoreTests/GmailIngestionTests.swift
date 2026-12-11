@@ -130,6 +130,95 @@ struct GmailIngestionTests {
     #expect(after.2.inboxCategory == .promotions)
   }
 
+  @Test("Delta reads continue while a commit waits, then batch reads already landed")
+  func deltaReadsContinueDuringCommit() async throws {
+    try await seedCursor()
+    let databaseWriterReady = DeltaWriteSignal()
+    let releaseDatabaseWriter = DispatchSemaphore(value: 0)
+    let heldWriter = Task {
+      try await database.write { _ in
+        Task { await databaseWriterReady.signal() }
+        releaseDatabaseWriter.wait()
+      }
+    }
+    await databaseWriterReady.wait()
+    let otherReads = DeltaReadGate()
+    let allReads = DeltaReadCountSignal(expected: 6)
+    let writeCalled = DeltaWriteSignal()
+    let writeCounts = Mutex<[Int]>([])
+    let firstWrite = Mutex(true)
+    let clockTicks = Mutex(0)
+    let changes = GmailInboxChangeSet(
+      accountID: "jon@example.com", historyID: "batch-h2", pageCount: 1,
+      changes: (1...6).map { GmailInboxChange(id: "batch-\($0)", category: .primary) })
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { _, _, _ in changes },
+      readMessage: { id, category in
+        if id != "batch-6" { await otherReads.pause() }
+        await allReads.signal()
+        return Self.simpleMessage(id: id, threadID: "thread-\(id)", subject: id, category: category)
+      },
+      readLabels: { _ in GmailInboxLabels(isUnread: false) })
+
+    let ingestor = GmailInboxIngestor(client: client, progress: { value in
+      writeCounts.withLock { $0.append(value.messagesWritten) }
+    }, writeClock: {
+      if firstWrite.withLock({ value in defer { value = false }; return value }) {
+        Task { await writeCalled.signal() }
+      }
+      return clockTicks.withLock { value in value += 1; return Double(value) }
+    })
+    let ingestTask = Task { try await ingestor.ingest(into: database) }
+    await writeCalled.wait()
+    await otherReads.release()
+    await allReads.wait()
+    releaseDatabaseWriter.signal()
+    _ = try await heldWriter.value
+    let report = try await ingestTask.value
+
+    #expect(report.progress.fullReads == 6)
+    #expect(report.progress.writeBreakdown?.commits == 2)
+    #expect(report.progress.messagesWritten == 6)
+    #expect(writeCounts.withLock { $0 } == [0, 1, 6])
+    let breakdown = try #require(report.progress.writeBreakdown)
+    #expect(breakdown.writeWaitSeconds == 2)
+    #expect(breakdown.writeWorkSeconds == 2)
+    #expect(breakdown.writeReturnSeconds == 2)
+  }
+
+  @Test("A message write failure is isolated to its savepoint and holds the cursor")
+  func deltaBatchIsolatesWriteFailure() async throws {
+    try await seedCursor()
+    try await database.write { db in
+      try db.execute(sql: """
+        CREATE TRIGGER fail_bad_content_piece BEFORE INSERT ON "contentPieces"
+        WHEN NEW.title = 'Bad'
+        BEGIN SELECT RAISE(ABORT, 'test-only message failure'); END
+        """)
+    }
+    let changes = GmailInboxChangeSet(accountID: "jon@example.com", historyID: "isolation-h2", pageCount: 1,
+      changes: ["good-1", "bad", "good-2"].map { GmailInboxChange(id: $0, category: .primary) })
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse }, inboxChangeSet: { _, _, _ in changes },
+      readMessage: { id, category in
+        Self.simpleMessage(id: id, threadID: "thread-\(id)", subject: id == "bad" ? "Bad" : id,
+          category: category)
+      }, readLabels: { _ in GmailInboxLabels(isUnread: false) })
+
+    let report = try await GmailInboxIngestor(client: client).ingest(into: database)
+
+    #expect(report.progress.messagesWritten == 2)
+    #expect(report.progress.failures == 1)
+    #expect(report.failures.map(\.messageID) == ["bad"])
+    let state = try await database.read { db in
+      (try GmailSyncState.all.fetchAll(db).first?.historyID,
+       try ContentPiece.where { $0.title.in(["good-1", "good-2"]) }.fetchCount(db))
+    }
+    #expect(state.0 == "cursor-old")
+    #expect(state.1 == 2)
+  }
+
   @Test("Expired history cursor resyncs through the delta read loop and preserves Promotions epoch")
   func expiredCursorResyncs() async throws {
     let held = Self.message(id: "resync-held", unread: true)
@@ -210,7 +299,7 @@ struct GmailIngestionTests {
     #expect(report.progress.messagesWritten == 2)
   }
 
-  @Test("Cancelled resync retains writes, leaves the cursor and performs no departure clears")
+  @Test("Cancelled resync drops uncommitted reads, leaves the cursor and performs no departure clears")
   func cancelledResyncRetriesHeldMessages() async throws {
     try await seedCursor([Self.simpleMessage(id: "left-during-gap", threadID: "t-left", subject: "left")])
     let leftPieceID = try await database.read { db in
@@ -227,14 +316,13 @@ struct GmailIngestionTests {
       inboxResync: { _, _ in changes },
       readMessage: { id, category in
         if id != "resync-6" { await gate.pause(); try Task.checkCancellation() }
+        await writeSignal.signal()
         return Self.simpleMessage(id: id, threadID: "t-\(id)", subject: id, category: category)
       },
       readLabels: { _ in GmailInboxLabels(isUnread: false, isInInbox: false) }
     )
     let task = Task {
-      try await GmailInboxIngestor(client: firstClient, progress: { value in
-        if value.messagesWritten > 0 { await writeSignal.signal() }
-      }).ingest(into: database)
+      try await GmailInboxIngestor(client: firstClient).ingest(into: database)
     }
     await writeSignal.wait()
     task.cancel()
@@ -246,7 +334,7 @@ struct GmailIngestionTests {
        try TodayAttention.find(leftPieceID).fetchOne(db))
     }
     #expect(partial.0 == "cursor-old")
-    #expect(partial.1 != nil)
+    #expect(partial.1 == nil)
     #expect(partial.2 == nil)
 
     let labelReads = Mutex<[String]>([])
@@ -265,9 +353,8 @@ struct GmailIngestionTests {
       }
     )
     _ = try await GmailInboxIngestor(client: retryClient).ingest(into: database)
-    #expect(labelReads.withLock { $0 }.contains("resync-6"))
-    #expect(fullReads.withLock { $0.count } == 5)
-    #expect(!fullReads.withLock { $0 }.contains("resync-6"))
+    #expect(labelReads.withLock { $0 } == ["left-during-gap"])
+    #expect(fullReads.withLock { $0.count } == 6)
     let cursor = try await database.read { db in try GmailSyncState.all.fetchAll(db).first }
     #expect(cursor?.historyID == "cursor-new")
   }
@@ -417,7 +504,7 @@ struct GmailIngestionTests {
     #expect(retainedPiece != nil)
   }
 
-  @Test("A cancelled delta keeps completed writes and retries them as labels only")
+  @Test("A cancelled delta drops landed but uncommitted reads and retries them")
   func cancelledDeltaKeepsProgress() async throws {
     _ = try await GmailInboxIngestor(client: GmailInboxClient(currentInbox: {
       GmailInboxSnapshot(accountID: "jon@example.com", historyID: "cancel-h1", messages: [])
@@ -435,6 +522,7 @@ struct GmailIngestionTests {
           await gate.pause()
           try Task.checkCancellation()
         }
+        await wrote.signal()
         return Self.simpleMessage(id: id, threadID: "thread-\(id)", subject: id, category: category)
       },
       readLabels: { _ in GmailInboxLabels(isUnread: false) }
@@ -442,7 +530,6 @@ struct GmailIngestionTests {
     let task = Task {
       try await GmailInboxIngestor(client: firstPass, progress: { value in
         persistedProgress.withLock { $0 = value }
-        if value.messagesWritten > 0 { await wrote.signal() }
       }).ingest(into: database)
     }
 
@@ -453,7 +540,7 @@ struct GmailIngestionTests {
       _ = try await task.value
       Issue.record("Expected the cancelled delta pass to throw")
     } catch is CancellationError {
-      // Expected: only the completed per-message commits survive cancellation.
+      // Expected: reads that had not reached their batch commit are retried next time.
     }
 
     let cursorAfterCancel = try await database.read { db in try GmailSyncState.all.fetchAll(db).first }
@@ -461,8 +548,8 @@ struct GmailIngestionTests {
       try ContentPiece.where { $0.title.eq("new-6") }.fetchOne(db)
     }
     #expect(cursorAfterCancel?.historyID == "cancel-h1")
-    #expect(writtenPiece != nil)
-    #expect(persistedProgress.withLock { $0?.messagesWritten } == 1)
+    #expect(writtenPiece == nil)
+    #expect(persistedProgress.withLock { $0?.messagesWritten } == 0)
 
     let fullReads = Mutex<[String]>([])
     let labelReads = Mutex<[String]>([])
@@ -478,12 +565,115 @@ struct GmailIngestionTests {
       }
     )
     let retried = try await GmailInboxIngestor(client: retryClient).ingest(into: database)
-    #expect(labelReads.withLock { $0 } == ["new-6"])
-    #expect(fullReads.withLock { $0 }.count == 5)
-    #expect(retried.progress.labelsOnlyReads == 1)
-    #expect(retried.progress.fullReads == 5)
+    #expect(labelReads.withLock { $0 }.isEmpty)
+    #expect(fullReads.withLock { $0 }.count == 6)
+    #expect(retried.progress.labelsOnlyReads == 0)
+    #expect(retried.progress.fullReads == 6)
     let cursorAfterRetry = try await database.read { db in try GmailSyncState.all.fetchAll(db).first }
     #expect(cursorAfterRetry?.historyID == "cancel-h2")
+  }
+
+  @Test("A cancelled queued delta commit is not counted as failed and is retried")
+  func cancelledDeltaCommitRetriesRead() async throws {
+    _ = try await GmailInboxIngestor(client: GmailInboxClient(currentInbox: {
+      GmailInboxSnapshot(accountID: "jon@example.com", historyID: "commit-cancel-h1", messages: [])
+    })).ingest(into: database)
+    let writerReady = DeltaWriteSignal()
+    let releaseWriter = DispatchSemaphore(value: 0)
+    let heldWriter = Task {
+      try await database.write { _ in
+        Task { await writerReady.signal() }
+        releaseWriter.wait()
+      }
+    }
+    await writerReady.wait()
+    let writeCalled = DeltaWriteSignal()
+    let readIDs = Mutex<[String]>([])
+    let progress = Mutex<GmailInboxProgress?>(nil)
+    let changes = GmailInboxChangeSet(accountID: "jon@example.com", historyID: "commit-cancel-h2",
+      pageCount: 1, changes: [GmailInboxChange(id: "commit-cancel-message", category: .primary)])
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse }, inboxChangeSet: { _, _, _ in changes },
+      readMessage: { id, category in
+        readIDs.withLock { $0.append(id) }
+        return Self.simpleMessage(id: id, threadID: "thread-\(id)", subject: id, category: category)
+      }, readLabels: { _ in GmailInboxLabels(isUnread: false) })
+    let ingestor = GmailInboxIngestor(client: client, progress: { value in progress.withLock { $0 = value } },
+      writeClock: { Task { await writeCalled.signal() }; return ProcessInfo.processInfo.systemUptime })
+    let task = Task { try await ingestor.ingest(into: database) }
+    await writeCalled.wait()
+    task.cancel()
+    releaseWriter.signal()
+    _ = try await heldWriter.value
+    await #expect(throws: CancellationError.self) { _ = try await task.value }
+
+    let saved = try await database.read { db in try GmailSyncState.all.fetchAll(db).first }
+    #expect(saved?.historyID == "commit-cancel-h1")
+    #expect(progress.withLock { $0?.messagesWritten } == 0)
+    #expect(progress.withLock { $0?.failures } == 0)
+
+    let retryIDs = Mutex<[String]>([])
+    let retry = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse }, inboxChangeSet: { _, _, _ in changes },
+      readMessage: { id, category in
+        retryIDs.withLock { $0.append(id) }
+        return Self.simpleMessage(id: id, threadID: "thread-\(id)", subject: id, category: category)
+      }, readLabels: { _ in GmailInboxLabels(isUnread: false) })
+    let retried = try await GmailInboxIngestor(client: retry).ingest(into: database)
+    #expect(readIDs.withLock { $0 } == ["commit-cancel-message"])
+    #expect(retryIDs.withLock { $0 } == ["commit-cancel-message"])
+    #expect(retried.progress.fullReads == 1)
+    #expect(retried.progress.labelsOnlyReads == 0)
+  }
+
+  @Test("Cancellation after a finished delta commit preserves it and re-reads later messages")
+  func cancelledDeltaAfterFinishedCommit() async throws {
+    _ = try await GmailInboxIngestor(client: GmailInboxClient(currentInbox: {
+      GmailInboxSnapshot(accountID: "jon@example.com", historyID: "finished-h1", messages: [])
+    })).ingest(into: database)
+    let gate = DeltaReadGate()
+    let firstCommitFinished = DeltaWriteSignal()
+    let changes = GmailInboxChangeSet(accountID: "jon@example.com", historyID: "finished-h2", pageCount: 1,
+      changes: (1...12).map { GmailInboxChange(id: "finished-\($0)", category: .primary) })
+    let firstPass = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse }, inboxChangeSet: { _, _, _ in changes },
+      readMessage: { id, category in
+        if let number = Int(id.replacingOccurrences(of: "finished-", with: "")), number <= 6 {
+          await gate.pause()
+          try Task.checkCancellation()
+        }
+        return Self.simpleMessage(id: id, threadID: "thread-\(id)", subject: id, category: category)
+      }, readLabels: { _ in GmailInboxLabels(isUnread: false) })
+    let task = Task {
+      try await GmailInboxIngestor(client: firstPass, progress: { progress in
+        if progress.messagesWritten >= 6 { await firstCommitFinished.signal() }
+      }).ingest(into: database)
+    }
+    await firstCommitFinished.wait()
+    task.cancel()
+    await gate.release()
+    await #expect(throws: CancellationError.self) { _ = try await task.value }
+
+    let partial = try await database.read { db in
+      (try GmailSyncState.all.fetchAll(db).first?.historyID,
+       try ContentPiece.where { $0.title.like("finished-%") }.fetchCount(db))
+    }
+    #expect(partial.0 == "finished-h1")
+    #expect(partial.1 == 6)
+
+    let fullReads = Mutex<[String]>([])
+    let labelReads = Mutex<[String]>([])
+    let retry = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse }, inboxChangeSet: { _, _, _ in changes },
+      readMessage: { id, category in
+        fullReads.withLock { $0.append(id) }
+        return Self.simpleMessage(id: id, threadID: "thread-\(id)", subject: id, category: category)
+      }, readLabels: { id in labelReads.withLock { $0.append(id) }; return GmailInboxLabels(isUnread: false) })
+    let retried = try await GmailInboxIngestor(client: retry).ingest(into: database)
+    #expect(retried.progress.fullReads == 6)
+    #expect(retried.progress.labelsOnlyReads == 6)
+    #expect(fullReads.withLock { Set($0) } == Set((1...6).map { "finished-\($0)" }))
+    #expect(labelReads.withLock { Set($0) } == Set((7...12).map { "finished-\($0)" }))
   }
 
   @Test("A cancelled delta stops queuing reads and leaves them out of the breakdown")
@@ -507,6 +697,7 @@ struct GmailIngestionTests {
           await gate.pause()
           throw URLError(.cancelled)
         }
+        await wrote.signal()
         return Self.simpleMessage(id: id, threadID: "thread-\(id)", subject: id, category: category)
       },
       readLabels: { _ in GmailInboxLabels(isUnread: false) }
@@ -514,7 +705,6 @@ struct GmailIngestionTests {
     let task = Task {
       try await GmailInboxIngestor(client: client, progress: { value in
         persistedProgress.withLock { $0 = value }
-        if value.messagesWritten > 0 { await wrote.signal() }
       }).ingest(into: database)
     }
 
@@ -525,8 +715,8 @@ struct GmailIngestionTests {
 
     let progress = persistedProgress.withLock { $0 }
     #expect(readIDs.withLock { $0.count } <= GmailInboxAPI.maxConcurrentMessageReads + 1)
-    #expect(progress?.fullReads == 1)
-    #expect(progress?.messagesWritten == 1)
+    #expect(progress?.fullReads == 0)
+    #expect(progress?.messagesWritten == 0)
     #expect(progress?.failures == 0)
   }
 
@@ -1211,6 +1401,26 @@ private actor DeltaWriteSignal {
 
   func wait() async {
     if signaled { return }
+    await withCheckedContinuation { waiters.append($0) }
+  }
+}
+
+private actor DeltaReadCountSignal {
+  private let expected: Int
+  private var count = 0
+  private var waiters: [CheckedContinuation<Void, Never>] = []
+
+  init(expected: Int) { self.expected = expected }
+
+  func signal() {
+    count += 1
+    guard count >= expected else { return }
+    waiters.forEach { $0.resume() }
+    waiters.removeAll()
+  }
+
+  func wait() async {
+    if count >= expected { return }
     await withCheckedContinuation { waiters.append($0) }
   }
 }

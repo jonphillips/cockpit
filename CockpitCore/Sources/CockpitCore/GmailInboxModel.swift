@@ -143,6 +143,7 @@ public struct GmailInboxProgress: Codable, Equatable, Sendable {
   public var readingSeconds: Double = 0
   public var writingSeconds: Double = 0
   public var resyncedAfterExpiredCursor: Bool? = nil
+  public var writeBreakdown: MorningPrepWriteBreakdown? = nil
 
   public var mailDetailDescription: String {
     (resyncedAfterExpiredCursor == true ? "History expired · resynced · " : "") +

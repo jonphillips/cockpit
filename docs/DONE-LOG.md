@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-11 — Morning prep stops waiting on the database (`effort/morning-prep-stops-waiting-on-th`)
+
+- **Result:** SQLiteData now commits sync-off pending changes with the originating write. Mail reads six messages at a time and batches landed writes with per-message savepoints, stops after 12 seconds of an unattended budget, and records Mail/Feeds write timing and slow SQL in Settings.
+- **Verification:** Ran against 5070065 (pushed to origin/effort/morning-prep-stops-waiting-on-th). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; swift test --package-path CockpitCore. Failed: none. 492 CockpitCore tests passed; strict SwiftLint and both required iOS build checks passed. SQLiteData 1.13.0 adds metadatabase migrations; a Debug build opened on 1.13.0 cannot be downgraded to 1.12.0 without an assertion.
+- **Owed:** This slice's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-09 — Device passes as a run sheet (`plan/device-pass-run-sheet`)
 
 - **Result:** `device-passes.md` gains a run sheet: the 24 lines as eight sittings (the builds and the mini, Today

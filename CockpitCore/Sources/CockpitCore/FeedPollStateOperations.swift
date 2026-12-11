@@ -7,22 +7,31 @@ public struct FeedRequestTimeout: LocalizedError, Sendable {
 }
 
 extension FeedIngestor {
-  public static func recordTimeout(stream: Stream, in database: any DatabaseWriter) async {
-    await recordTimeout(stream: stream, in: database, onlyIfUnchangedFrom: nil, compare: false)
+  public static func recordTimeout(
+    stream: Stream, in database: any DatabaseWriter,
+    writeClock: @escaping @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime },
+    recordWrite: @escaping @Sendable (MorningPrepWriteMeasurement) -> Void = { _ in }
+  ) async {
+    await recordTimeout(stream: stream, in: database, onlyIfUnchangedFrom: nil, compare: false,
+      writeClock: writeClock, recordWrite: recordWrite)
   }
 
   public static func recordTimeout(
-    stream: Stream, ifUnchangedFrom previousState: StreamPollState?, in database: any DatabaseWriter
+    stream: Stream, ifUnchangedFrom previousState: StreamPollState?, in database: any DatabaseWriter,
+    writeClock: @escaping @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime },
+    recordWrite: @escaping @Sendable (MorningPrepWriteMeasurement) -> Void = { _ in }
   ) async {
-    await recordTimeout(stream: stream, in: database, onlyIfUnchangedFrom: previousState, compare: true)
+    await recordTimeout(stream: stream, in: database, onlyIfUnchangedFrom: previousState, compare: true,
+      writeClock: writeClock, recordWrite: recordWrite)
   }
 
   private static func recordTimeout(
     stream: Stream, in database: any DatabaseWriter,
-    onlyIfUnchangedFrom previousState: StreamPollState?, compare: Bool
+    onlyIfUnchangedFrom previousState: StreamPollState?, compare: Bool,
+    writeClock: @escaping @Sendable () -> Double, recordWrite: @escaping @Sendable (MorningPrepWriteMeasurement) -> Void
   ) async {
     let description = FeedRequestTimeout().localizedDescription
-    try? await database.write { db in
+    try? await measuredDatabaseWrite(to: database, clock: writeClock, record: recordWrite) { db in
       let previous = try StreamPollState.find(stream.id).fetchOne(db)
       if compare, previous != previousState { return }
       try StreamPollState.upsert {

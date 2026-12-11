@@ -21,6 +21,10 @@ extension DependencyValues {
     configuration.prepareDatabase { db in
       db.add(function: SyncEngine.$isSynchronizing)
       try db.attachMetadatabase(containerIdentifier: CockpitCloudSync.configuration.containerIdentifier)
+      db.trace(options: .profile) { event in
+        guard case let .profile(statement, duration) = event else { return }
+        MorningPrepStatementTrace.record(sql: statement.sql, duration: duration)
+      }
     }
     let database: any DatabaseWriter = if context == .live {
       try SQLiteData.defaultDatabase(

@@ -1,5 +1,5 @@
 {
-  "originHash" : "229be8456f727a037529883749a0458900b4888cda2d8a08281329af2c4cd147",
+  "originHash" : "54bfcdf15b10b74135ff0e231390988471bc3158006ba0f7982841d5f56812fc",
   "pins" : [
     {
       "identity" : "app-check",
@@ -96,8 +96,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/pointfreeco/sqlite-data",
       "state" : {
-        "revision" : "164bb5f223738af3d5da7a1b8de14e67e4d9cd5d",
-        "version" : "1.12.0"
+        "revision" : "e72164ceb92a10b62407624c98e5bc2c47d8c0e1",
+        "version" : "1.13.0"
       }
     },
     {

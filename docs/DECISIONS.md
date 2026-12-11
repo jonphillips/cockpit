@@ -1487,7 +1487,7 @@ Cockpit is fresh when Jon comes back during the day, not only in the morning.
 **Amended 2026-12-11 (defect evidence, architect).** In a run with a budget, Mail gets at most 12 of the 20 seconds,
 then Feeds and summaries get the rest. The order is still mail, then feeds, then summaries. Evidence: all 14
 unattended runs from Dec 9 to Dec 11 spent the whole budget in Mail, and Feeds never started. Brief:
-`docs/efforts/morning-prep-writes.md`.
+`docs/efforts/archive/morning-prep-writes.md`.
 
 **Evidence.** Jon asked how specific "start a background process at 7AM … and get Cockpit ready for Jon to just open
 and go" could be. The code has no background refresh at all, although ADR-0001 D1 and §13 said one was registered. Feeds

@@ -12,19 +12,22 @@ public struct GmailInboxIngestor {
   /// testable and callers can surface a model failure without treating it as a Gmail failure.
   public let treatmentProcessor: EmailTreatmentProcessor?
   public let progress: (@Sendable (GmailInboxProgress) async -> Void)?
+  let writeClock: @Sendable () -> Double
 
   public init(
     client: GmailInboxClient,
     identityNamespace: UUID = ContentIdentity.cockpitNamespace,
     now: @escaping @Sendable () -> Date = Date.init,
     treatmentProcessor: EmailTreatmentProcessor? = nil,
-    progress: (@Sendable (GmailInboxProgress) async -> Void)? = nil
+    progress: (@Sendable (GmailInboxProgress) async -> Void)? = nil,
+    writeClock: @escaping @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime }
   ) {
     self.client = client
     self.identityNamespace = identityNamespace
     self.now = now
     self.treatmentProcessor = treatmentProcessor
     self.progress = progress
+    self.writeClock = writeClock
   }
 
   @discardableResult

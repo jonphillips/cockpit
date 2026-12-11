@@ -31,17 +31,24 @@ extension MorningPrep {
     let budget = request.timeBudget ?? (request.trigger.isUnattended ? Self.unattendedBudget : nil)
     let deadline = budget.map { monotonicNow().advanced(by: $0) }
     var run = MorningPrepRun(id: id, trigger: request.trigger, startedAt: started)
+    MorningPrepStatementTrace.begin(id)
     store.save(run, now: started)
 
     let mailStartedAt = now()
     run.mailStartedAt = mailStartedAt
     persist(run)
-    let mail = await executeMail(request, startedAt: mailStartedAt, deadline: deadline) { value in
+    let mailDeadline: ContinuousClock.Instant? = if let deadline {
+      min(deadline, monotonicNow().advanced(by: Self.unattendedMailShare))
+    } else {
+      nil
+    }
+    let mail = await executeMail(request, startedAt: mailStartedAt, deadline: mailDeadline) { value in
       self.recordMailProgress(runID: id, value: value)
     }
     run.mailBreakdown = store.records.first(where: { $0.id == id })?.mailBreakdown
     run.mail = mail.result
     run.mailEndedAt = mail.endedAt
+    run.slowStatements = MorningPrepStatementTrace.current(id)
     persist(run)
 
     if request.trigger.appliesPolicies {
@@ -55,9 +62,13 @@ extension MorningPrep {
     let feedsStartedAt = now()
     run.feedsStartedAt = feedsStartedAt
     persist(run)
-    let feeds = await executeFeeds(request, startedAt: feedsStartedAt, deadline: deadline)
+    let feeds = await executeFeeds(request, startedAt: feedsStartedAt, deadline: deadline) { value in
+      self.recordFeedsProgress(runID: id, value: value)
+    }
+    run.feedsBreakdown = store.records.first(where: { $0.id == id })?.feedsBreakdown
     run.feeds = feeds.result
     run.feedsEndedAt = feeds.endedAt
+    run.slowStatements = MorningPrepStatementTrace.current(id)
     persist(run)
 
     let summariesStartedAt = now()
@@ -68,6 +79,7 @@ extension MorningPrep {
     run.summariesEndedAt = summaries.endedAt
     run.endedAt = now()
     run.state = .finished
+    run.slowStatements = MorningPrepStatementTrace.finish(id)
     persist(run)
     return run
   }
@@ -101,7 +113,8 @@ extension MorningPrep {
   }
 
   private func executeFeeds(
-    _ request: MorningPrepRequest, startedAt: Date, deadline: ContinuousClock.Instant?
+    _ request: MorningPrepRequest, startedAt: Date, deadline: ContinuousClock.Instant?,
+    progress: @escaping @MainActor @Sendable (MorningPrepWriteBreakdown) -> Void
   ) async -> (result: MorningPrepFeedsResult, startedAt: Date, endedAt: Date) {
     let result: MorningPrepFeedsResult
     do {
@@ -112,7 +125,11 @@ extension MorningPrep {
         result = .outOfTime
       } else {
         let values = try await withTimeBudget(until: deadline, now: monotonicNow) {
-          await self.client.pollFeeds(4, .seconds(10))
+          if let pollFeedsWithProgress = self.client.pollFeedsWithProgress {
+            let reporter = MorningPrepWriteProgressReporter(report: progress)
+            return await pollFeedsWithProgress(4, .seconds(10), reporter)
+          }
+          return await self.client.pollFeeds(4, .seconds(10))
         }
         result = .completed(succeeded: values.succeeded, attempted: values.attempted)
       }
@@ -152,6 +169,13 @@ extension MorningPrep {
     records = store.records
   }
 
+  private func recordFeedsProgress(runID: UUID, value: MorningPrepWriteBreakdown) {
+    guard var run = store.records.first(where: { $0.id == runID }) else { return }
+    run.feedsBreakdown = value
+    persist(run)
+    records = store.records
+  }
+
   private func hasFreshSummary(now: Date) -> Bool {
     store.records.contains { run in
       guard run.state == .finished, let endedAt = run.endedAt,
@@ -179,7 +203,14 @@ private func withTimeBudget<T: Sendable>(
       try await Task.sleep(for: duration)
       throw MorningPrepTimeBudgetExpired()
     }
-    guard let result = try await group.next() else { throw MorningPrepTimeBudgetExpired() }
+    let result: T?
+    do {
+      result = try await group.next()
+    } catch {
+      group.cancelAll()
+      throw error
+    }
+    guard let result else { throw MorningPrepTimeBudgetExpired() }
     group.cancelAll()
     return result
   }
