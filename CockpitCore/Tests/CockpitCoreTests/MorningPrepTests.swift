@@ -23,6 +23,9 @@ struct MorningPrepTests {
     for index in 0..<12 {
       MorningPrepStatementTrace.record(sql: "SELECT \(index)", duration: 0.3 + Double(index) / 100)
     }
+    // A run cut short after a stage still has what was captured so far.
+    #expect(MorningPrepStatementTrace.current(runID).count == 10)
+    #expect(MorningPrepStatementTrace.current(UUID()).isEmpty)
     let statements = MorningPrepStatementTrace.finish(runID)
     #expect(statements.count == 10)
     #expect(statements.first?.sql == "SELECT 11")

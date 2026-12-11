@@ -48,6 +48,7 @@ extension MorningPrep {
     run.mailBreakdown = store.records.first(where: { $0.id == id })?.mailBreakdown
     run.mail = mail.result
     run.mailEndedAt = mail.endedAt
+    run.slowStatements = MorningPrepStatementTrace.current(id)
     persist(run)
 
     if request.trigger.appliesPolicies {
@@ -67,6 +68,7 @@ extension MorningPrep {
     run.feedsBreakdown = store.records.first(where: { $0.id == id })?.feedsBreakdown
     run.feeds = feeds.result
     run.feedsEndedAt = feeds.endedAt
+    run.slowStatements = MorningPrepStatementTrace.current(id)
     persist(run)
 
     let summariesStartedAt = now()

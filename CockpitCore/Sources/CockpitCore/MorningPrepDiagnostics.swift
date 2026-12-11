@@ -36,6 +36,11 @@ enum MorningPrepStatementTrace {
     }
   }
 
+  /// The slowest statements so far, so a run the system stops before it finishes still keeps them.
+  static func current(_ runID: UUID) -> [MorningPrepSlowStatement] {
+    state.withLock { value in value.runID == runID ? value.statements : [] }
+  }
+
   static func finish(_ runID: UUID) -> [MorningPrepSlowStatement] {
     state.withLock { value in
       guard value.runID == runID else { return [] }

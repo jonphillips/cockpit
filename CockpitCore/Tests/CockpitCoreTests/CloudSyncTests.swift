@@ -15,16 +15,16 @@ struct CloudSyncTests {
   @Test("With sync stopped, a synced ContentPiece has its pending change when the write returns")
   func pendingChangeIsWrittenInContentPieceTransaction() async throws {
     let pieceID = UUID(-101)
-    try await database.write { db in
+    let countSQL = "SELECT COUNT(*) FROM sqlitedata_icloud_pendingRecordZoneChanges"
+    let (before, inTransaction) = try await database.write { db in
+      let before = try Int.fetchOne(db, sql: countSQL) ?? 0
       try ContentPiece.insert {
         ContentPiece.Draft(id: pieceID, kind: .article, title: "Queued", publisher: "Test", createdAt: .distantPast)
       }.execute(db)
+      // 1.12.0 queued this from a separate Task and write; 1.13.0 records it inside the insert's own transaction.
+      return (before, try Int.fetchOne(db, sql: countSQL) ?? 0)
     }
-
-    let pendingCount = try await database.read { db in
-      try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM sqlitedata_icloud_pendingRecordZoneChanges") ?? 0
-    }
-    #expect(pendingCount > 0)
+    #expect(inTransaction > before)
   }
 
   @Test("D6: engine syncs canonical Personal Knowledge and Reader provenance but sends no non-Library text or Artifacts")
