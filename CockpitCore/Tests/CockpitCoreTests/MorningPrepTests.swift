@@ -6,6 +6,52 @@ import Testing
 @Suite
 @MainActor
 struct MorningPrepTests {
+  @Test("Database write time separates writer wait, closure work, and return time")
+  func writeMeasurement() {
+    let measured = MorningPrepWriteMeasurement.measure(
+      writeCalledAt: 1, closureStartedAt: 4, closureEndedAt: 6, awaitReturnedAt: 7)
+    #expect(measured.waitSeconds == 3)
+    #expect(measured.workSeconds == 2)
+    #expect(measured.returnSeconds == 1)
+  }
+
+  @Test("Slow SQL is captured only during a run, without bound arguments, and capped at ten")
+  func slowStatementCapture() {
+    let runID = UUID()
+    MorningPrepStatementTrace.begin(runID)
+    MorningPrepStatementTrace.record(sql: "SELECT ?", duration: 0.2)
+    for index in 0..<12 {
+      MorningPrepStatementTrace.record(sql: "SELECT \(index)", duration: 0.3 + Double(index) / 100)
+    }
+    let statements = MorningPrepStatementTrace.finish(runID)
+    #expect(statements.count == 10)
+    #expect(statements.first?.sql == "SELECT 11")
+    MorningPrepStatementTrace.record(sql: "SELECT outside", duration: 1)
+    #expect(MorningPrepStatementTrace.finish(runID).isEmpty)
+  }
+
+  @Test("Mail's 12-second share ends Mail while Feeds still has time in the 20-second run")
+  func mailShareLeavesTimeForFeeds() async {
+    let start = ContinuousClock().now
+    let elapsed = Mutex(false)
+    let feedCalls = Mutex(0)
+    let client = MorningPrepClient(
+      lastMailSync: { nil },
+      syncMail: { elapsed.withLock { $0 = true }; throw CancellationError() },
+      lastFeedPoll: { nil },
+      pollFeeds: { _, _ in feedCalls.withLock { $0 += 1 }; return (1, 1) },
+      processOffers: { _ in (0, 0) })
+    let model = MorningPrep(client: client, store: .inMemory(), monotonicNow: {
+      elapsed.withLock { $0 } ? start.advanced(by: .seconds(13)) : start
+    })
+
+    let run = await model.run(.init(trigger: .automation, timeBudget: .seconds(20)))
+
+    #expect(run.mail == .outOfTime)
+    #expect(run.feeds == .completed(succeeded: 1, attempted: 1))
+    #expect(feedCalls.withLock { $0 } == 1)
+  }
+
   @Test("Freshness is checked separately and manual refresh bypasses both checks")
   func independentFreshness() async {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -61,6 +107,30 @@ struct MorningPrepTests {
     let legacyData = try JSONSerialization.data(withJSONObject: object)
     let legacyRun = try JSONDecoder().decode(MorningPrepRun.self, from: legacyData)
     #expect(legacyRun.mailBreakdown == nil)
+  }
+
+  @Test("Feeds write breakdown is retained in its run record")
+  func feedsBreakdownPersistence() async throws {
+    var expected = MorningPrepWriteBreakdown()
+    expected.record(.init(waitSeconds: 1.2, workSeconds: 0.3, returnSeconds: 0.1))
+    expected.record(.init(waitSeconds: 0.4, workSeconds: 0.2, returnSeconds: 0.1))
+    let expectedBreakdown = expected
+    let client = MorningPrepClient(
+      lastMailSync: { nil }, syncMail: { 0 }, lastFeedPoll: { nil },
+      pollFeeds: { _, _ in (2, 2) },
+      pollFeedsWithProgress: { _, _, progress in
+        await progress(expectedBreakdown)
+        return (2, 2)
+      },
+      processOffers: { _ in (0, 0) })
+    let run = await MorningPrep(client: client, store: .inMemory()).run(.init(trigger: .manualPrepare))
+    #expect(run.feedsBreakdown == expectedBreakdown)
+
+    let encoded = try JSONEncoder().encode(run)
+    var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+    object.removeValue(forKey: "feedsBreakdown")
+    let legacyRun = try JSONDecoder().decode(MorningPrepRun.self, from: JSONSerialization.data(withJSONObject: object))
+    #expect(legacyRun.feedsBreakdown == nil)
   }
 
   @Test("A Mail stage stopped at its budget retains the latest breakdown")

@@ -12,6 +12,21 @@ struct CloudSyncTests {
   @Dependency(\.defaultDatabase) var database
   @Dependency(\.defaultSyncEngine) var engine
 
+  @Test("With sync stopped, a synced ContentPiece has its pending change when the write returns")
+  func pendingChangeIsWrittenInContentPieceTransaction() async throws {
+    let pieceID = UUID(-101)
+    try await database.write { db in
+      try ContentPiece.insert {
+        ContentPiece.Draft(id: pieceID, kind: .article, title: "Queued", publisher: "Test", createdAt: .distantPast)
+      }.execute(db)
+    }
+
+    let pendingCount = try await database.read { db in
+      try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM sqlitedata_icloud_pendingRecordZoneChanges") ?? 0
+    }
+    #expect(pendingCount > 0)
+  }
+
   @Test("D6: engine syncs canonical Personal Knowledge and Reader provenance but sends no non-Library text or Artifacts")
   func syncRegistrationAndTextExclusion() async throws {
     let memberID = UUID(-1)

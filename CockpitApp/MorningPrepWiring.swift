@@ -38,6 +38,12 @@ enum MorningPrepWiring {
           maximumConcurrent: maximumConcurrent, totalTimeout: totalTimeout,
           client: activeFeedClient, database: activeDatabase)
       },
+      pollFeedsWithProgress: { maximumConcurrent, totalTimeout, progress in
+        await FeedPollCoordinator.poll(
+          maximumConcurrent: maximumConcurrent, totalTimeout: totalTimeout,
+          client: activeFeedClient, database: activeDatabase,
+          writeProgress: { value in await progress(value) })
+      },
       processOffers: { limit in
         guard let value = try? await emailTreatmentProcessor.processUnextractedPieces(
           limit: limit, in: database

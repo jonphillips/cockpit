@@ -1,5 +1,6 @@
 import Foundation
 import SQLiteData
+import Synchronization
 
 extension GmailInboxIngestor {
   func ingestFullInbox(startedAt: Date, database: any DatabaseWriter) async throws -> GmailInboxIngestReport {
@@ -10,6 +11,8 @@ extension GmailInboxIngestor {
     let namespace = identityNamespace
     let makeUUID = uuid
     var reportProgress = GmailInboxProgress()
+    let writeClock = self.writeClock
+    let writeBreakdown = Mutex(MorningPrepWriteBreakdown())
     reportProgress.changesSeen = snapshot.messages.count + snapshot.failures.count
     reportProgress.fullReads = snapshot.messages.count
     reportProgress.failures = snapshot.failures.count
@@ -20,9 +23,10 @@ extension GmailInboxIngestor {
     for message in snapshot.messages {
       try Task.checkCancellation()
       let artifactID = makeUUID()
-      let writeStarted = ProcessInfo.processInfo.systemUptime
       do {
-        let piece = try await database.write { db in
+        let piece = try await measuredDatabaseWrite(to: database, clock: writeClock, record: { measurement in
+          writeBreakdown.withLock { $0.record(measurement) }
+        }) { db in
           let recorded = try Self.record(
             message: message, artifactID: artifactID, accountID: snapshot.accountID,
             acquiredAt: startedAt, namespace: namespace, in: db)
@@ -37,7 +41,9 @@ extension GmailInboxIngestor {
         failures.append(GmailInboxMessageFailure(messageID: message.id, description: error.localizedDescription))
         reportProgress.failures += 1
       }
-      reportProgress.writingSeconds += ProcessInfo.processInfo.systemUptime - writeStarted
+      let breakdown = writeBreakdown.withLock { $0 }
+      reportProgress.writeBreakdown = breakdown
+      reportProgress.writingSeconds = breakdown.writeWaitSeconds + breakdown.writeWorkSeconds + breakdown.writeReturnSeconds
       await progress?(reportProgress)
     }
     try await reconcileUnlinkedArtifacts(in: database)

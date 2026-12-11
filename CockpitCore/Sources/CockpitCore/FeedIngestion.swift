@@ -40,15 +40,21 @@ public struct FeedIngestor {
   public let client: FeedClient
   public let identityNamespace: UUID
   public let now: @Sendable () -> Date
+  let writeClock: @Sendable () -> Double
+  let recordWrite: @Sendable (MorningPrepWriteMeasurement) -> Void
 
   public init(
     client: FeedClient = .live,
     identityNamespace: UUID = ContentIdentity.cockpitNamespace,
-    now: @escaping @Sendable () -> Date = Date.init
+    now: @escaping @Sendable () -> Date = Date.init,
+    writeClock: @escaping @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime },
+    recordWrite: @escaping @Sendable (MorningPrepWriteMeasurement) -> Void = { _ in }
   ) {
     self.client = client
     self.identityNamespace = identityNamespace
     self.now = now
+    self.writeClock = writeClock
+    self.recordWrite = recordWrite
   }
 
   @discardableResult
@@ -73,7 +79,7 @@ public struct FeedIngestor {
     let transport = discovery.feed.transport
     let entries = discovery.feed.entries
     do {
-      return try await database.write { db in
+      return try await measuredDatabaseWrite(to: database, clock: writeClock, record: recordWrite) { db in
         let pieces = try zip(entries, artifactIDs).map { entry, artifactID in
           try Self.record(
             entry: entry,
@@ -105,7 +111,7 @@ public struct FeedIngestor {
 
   private func markFailed(stream: Stream, error: any Error, in database: any DatabaseWriter) async {
     let description = error.localizedDescription
-    try? await database.write { db in
+    try? await measuredDatabaseWrite(to: database, clock: writeClock, record: recordWrite) { db in
       let previous = try StreamPollState.find(stream.id).fetchOne(db)
       try StreamPollState.upsert {
         StreamPollState.Draft(

@@ -5,6 +5,7 @@ import Observation
 @Observable
 public final class MorningPrep {
   public static let unattendedBudget: Duration = .seconds(20)
+  public static let unattendedMailShare: Duration = .seconds(12)
   public static let mailFreshness: TimeInterval = 5 * 60
   public static let feedsFreshness: TimeInterval = 30 * 60
 

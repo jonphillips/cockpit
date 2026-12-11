@@ -55,17 +55,38 @@ private func runDetails(_ run: MorningPrepRun, records: [MorningPrepRun], isLive
       LabeledContent("Mail", value: stageDescription(mailDescription(run.mail), start: run.mailStartedAt, end: run.mailEndedAt, isLive: isLive))
       if let breakdown = run.mailBreakdown {
         LabeledContent("Mail detail", value: breakdown.mailDetailDescription)
+        if let writes = breakdown.writeBreakdown {
+          LabeledContent("Mail writes", value: writeDescription(writes))
+        }
       }
       if let start = run.policiesStartedAt {
         LabeledContent("Policies", value: stageDescription("Applied", start: start, end: run.policiesEndedAt, isLive: isLive))
       }
       LabeledContent("Feeds", value: stageDescription(feedsDescription(run.feeds), start: run.feedsStartedAt, end: run.feedsEndedAt, isLive: isLive))
+      if let writes = run.feedsBreakdown {
+        LabeledContent("Feeds writes", value: writeDescription(writes))
+      }
+      if let statements = run.slowStatements, !statements.isEmpty {
+        ForEach(statements.indices, id: \.self) { index in
+          let statement = statements[index]
+          VStack(alignment: .leading, spacing: 3) {
+            Text(String(format: "%.2f s · %@", statement.durationSeconds, statement.ranAt.formatted(date: .omitted, time: .shortened)))
+              .font(.caption).foregroundStyle(.secondary)
+            Text(statement.sql).font(.caption2).textSelection(.enabled)
+          }
+        }
+      }
       LabeledContent("Offer summaries", value: stageDescription(summariesDescription(run.summaries), start: run.summariesStartedAt, end: run.summariesEndedAt, isLive: isLive))
       if let stopped = stoppedStageDescription(run, isLive: isLive) {
         Text(stopped).font(.callout).foregroundStyle(.secondary)
       }
     }
   }
+}
+
+private func writeDescription(_ writes: MorningPrepWriteBreakdown) -> String {
+  let slowest = writes.slowestWrite.map { " · slowest wait \(String(format: "%.1f", $0.waitSeconds)) s" } ?? ""
+  return "\(writes.commits) commits · wait \(String(format: "%.1f", writes.writeWaitSeconds)) s · work \(String(format: "%.1f", writes.writeWorkSeconds)) s · return \(String(format: "%.1f", writes.writeReturnSeconds)) s\(slowest)"
 }
 
 private func morningPrepStatusLabel(_ status: MorningPrepRunStatus) -> String {
