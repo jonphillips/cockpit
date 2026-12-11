@@ -1,7 +1,7 @@
 # Effort — Morning prep stops waiting on the database
 
 Status: Ready
-Summary: On the iPad, each database write in a morning-prep run takes 3–20 seconds to come back, though the same write takes 10 ms on the Mac against a copy of the iPad's data. Mail commits what has landed in one write instead of six competing ones. Mail stops at 12 of the 20 seconds so Feeds always gets a turn. Each run records whether a write's time went to waiting or to work. No schema, sync, or sharing change.
+Summary: On the iPad, each database write in a morning-prep run takes 3–20 seconds to come back. The likely cause: SQLiteData 1.12.0, with sync off, turns every synced-row change into its own extra write, and 1.13.0 fixes that. Update SQLiteData. Mail commits what has landed in one write instead of six competing ones. Mail stops at 12 of the 20 seconds so Feeds always gets a turn. Each run records whether a write's time went to waiting or to work. No schema, sync, or sharing change.
 
 A defect, with one amendment: §35's "mail, then feeds" now gives Mail a fixed share (12 s) of an unattended run's
 20 seconds (DECISIONS §35, amended 2026-12-11). Everything else in §35 and §38 stands.
@@ -33,27 +33,45 @@ The summed write time counts up to six writes queued at once, but throughput is 
 committed 91 messages in 332 s, about 3.6 s per commit. The 8:59 run had one write in flight, and it took 21.7 s.
 Feeds is slow the same way: Dec 11 10:48's Feeds took 23.3 s against a 10-second poll cap.
 
-**The same write is fast off the device.** On the Mac, against a copy of the iPad's database (307 MB, 6,611
-ContentPieces), with the app's `Configuration` and the metadatabase attached and the SyncEngine constructed,
-`record` plus `classify` for one new message took 8–12 ms per transaction. Every `@Fetch` request the app keeps live
-(Today, the reading queue, the current Edition, offer review, Finds, the Library list, Following) fetched in 5 ms or
-less.
+**The likely cause: with sync off, every synced-row change becomes a separate write.** Cockpit pins SQLiteData
+1.12.0. CloudKit sync has never been enabled on the iPad (`CockpitCloudKitSyncEnabled` is unset), so the SyncEngine
+is constructed but not running. Its triggers still fire on every insert or update of a synced row (ContentPieces,
+Editions, EditionEntries, memberships, …). In 1.12.0, `didUpdate` and `didDelete` then do this when the engine isn't
+running (`SyncEngine.swift`, marked `// TODO: Perform this work in a trigger instead of a task.`):
 
-**So on the iPad, a `database.write` spends seconds waiting to start or to return, not doing SQL.** The cause isn't
-known. Candidates:
+```swift
+Task { try await userDatabase.write { db in try PendingRecordZoneChange.insert { … }.execute(db) } }
+```
 
-- Something else holds the writer. No other writer is known in the unattended path.
-- Work the commit triggers runs on the writer queue: GRDB transaction observers for the ~18 live `@Fetch`
-  observations, or the SyncEngine's.
-- A starved reader pool, cooperative pool, or main actor delays when the write starts or resumes.
-- iPadOS throttles I/O. But foreground Open runs are slow too.
+That's one unstructured task and one extra write transaction for each synced row changed. Each new message upserts
+a ContentPiece and classification may update it again, so Mail's own writes double or triple. Any bulk update of
+synced rows queues thousands of single-row writes on the same writer that morning prep is waiting for. The visible
+trace: 38,391 pending changes (22 MB) in the iPad's metadatabase, each written by its own transaction, and nothing
+drains them while sync is off.
 
-The architect can't settle this without the device. This dispatch measures it in the run record and takes two
-mitigations that help whatever the cause.
+**SQLiteData 1.13.0 (2026-11-09) fixes this.** `savePendingRecordZoneChanges` inserts the pending change in the same
+transaction, through `unsafeReentrantWrite`. There's no task and no extra write. The architect checked the 1.13.0
+tag's source. Cockpit's `from: "1.8.0"` already allows it; only the two `Package.resolved` files pin 1.12.0.
+
+**Not yet proven on the device.** A Mac benchmark the architect ran turned out to use an empty temporary database
+(`SQLiteData.defaultDatabase` ignores `path` in a test context), and the SyncEngine can't be constructed outside the
+signed app. So it tells us nothing; disregard its numbers. Dispatch 1 updates SQLiteData and records where write
+time goes, so the next two mornings confirm or rule this out. The other mitigations help whatever the cause.
 
 ## Dispatch 1
 
-### 1. Mail commits what has landed, one write at a time
+### 1. Update SQLiteData to 1.13.0
+
+Update `sqlite-data` to 1.13.0 in `CockpitCore/Package.resolved` and the Xcode project's `Package.resolved`, and
+raise the floor in `CockpitCore/Package.swift` to `from: "1.13.0"` so it can't resolve back. Take whatever
+dependency bumps 1.13.0 requires, and nothing else. Read its release notes for behavior changes that touch Cockpit,
+and name any you find in the PR. The existing CloudSync and persistence tests stay green.
+
+Add a test: with the SyncEngine constructed and not running (as Cockpit is today), a write that inserts a ContentPiece
+commits its pending change in the same transaction. That means a pending change row exists as soon as the write
+returns, with no second write. Don't start the engine or touch CloudKit.
+
+### 2. Mail commits what has landed, one write at a time
 
 Today `processDeltaChanges` runs up to six read-and-write tasks, each with its own `database.write`, so up to six
 commits queue on the one writer. Change it so reads stay six at a time, newest first, and writes go through one
@@ -72,7 +90,7 @@ loop:
 Keep the per-message write function (`record` + `classify`, `updateLabels`, `clearDeparted`) as it is. Only the
 batching around it changes.
 
-### 2. Mail gets 12 of the 20 seconds
+### 3. Mail gets 12 of the 20 seconds
 
 For a run with a budget, Mail's deadline is the earlier of the run's deadline and Mail's start plus
 `MorningPrep.unattendedMailShare` (12 s). Feeds and Summaries keep the run's deadline. Mail that runs out of its
@@ -80,7 +98,7 @@ share records `.outOfTime` and keeps its commits, as now. Feeds then starts with
 
 A run without a budget (Open, manual) is unchanged.
 
-### 3. Each run records where a write's time went
+### 4. Each run records where a write's time went
 
 Add to the Mail breakdown (`GmailInboxProgress`), and add a matching optional Feeds breakdown to `MorningPrepRun`
 with the same write fields:
@@ -105,6 +123,7 @@ by earlier builds still decode. The record stays device-local and holds no mail 
 
 ### Tests (in-memory database, injected client and clock, as in `GmailIngestionTests` and `MorningPrepTests`)
 
+- SQLiteData: the same-transaction pending-change test from item 1.
 - One write in flight: with six reads landing while a write is held open, the next commit carries all six, and Mail
   never has two writes in flight.
 - Batch isolation: one message in a batch fails to write; the others commit, the failure holds the cursor.
@@ -129,7 +148,7 @@ screenshot of its Mail and Feeds write lines and any slow statements. That tells
 
 ## Done when
 
-The PR is green per `docs/verification.md`, the three changes and their tests are in, and closeout (ADR-0005 D16)
+The PR is green per `docs/verification.md`, the four changes and their tests are in, and closeout (ADR-0005 D16)
 adds the gate above to `device-passes.md`.
 
 ## Not in this dispatch
@@ -137,7 +156,7 @@ adds the gate above to `device-passes.md`.
 - **Fixing the root cause.** Dispatch 2 is written from what the write lines and slow statements show.
 - **Changing the 20-second budget.** BGAppRefresh and Shortcuts allow about 30 s. The budget stays at 20 until we
   know where the time goes.
-- **Pending CloudKit changes with sync off.** Sync has never been enabled on the iPad. The SyncEngine's triggers
-  still queue a pending change for every synced write, and nothing drains them: 38,377 rows (22 MB) as of today. The
-  Mac benchmark included that table, and it didn't slow a write, so it isn't this defect. It's in
+- **The 38,391 pending changes already queued.** 1.13.0 stops the extra writes, but rows keep accumulating while
+  sync is off, and the existing ones stay. The table's size doesn't slow a single-row insert. What to do with the
+  backlog, and whether to construct the engine at all while sync is off, belongs to the sync rollout. It's in
   `open-questions.md`.

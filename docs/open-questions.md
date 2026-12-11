@@ -8,9 +8,11 @@ moves it into a milestone or effort and sets `docs/NEXT_UP.md`.
 
 - **Pending CloudKit changes pile up while sync is off (found 2026-12-11).** CloudKit sync has never been enabled
   on the iPad (`CockpitCloudKitSyncEnabled` is unset), yet the SyncEngine's triggers queue a pending change for
-  every synced write, and nothing drains them: 38,377 rows, 22 MB in the metadatabase. It didn't slow a write in
-  the Mac benchmark (`efforts/morning-prep-writes.md`). But it grows forever, and turning sync on would start with a
-  38k-change upload. Decide whether to enable sync, clear the backlog, or not construct the engine while sync is off.
+  every synced-row change, and nothing drains them: 38,391 rows, 22 MB in the metadatabase. On SQLiteData 1.12.0 each
+  one also cost its own write transaction, the likely cause of morning prep's slow writes
+  (`efforts/morning-prep-writes.md` updates to 1.13.0). The backlog itself still grows. Turning sync on would start
+  with a ~38k-change upload. Decide at sync rollout whether to clear it, or to not construct the engine while sync is
+  off.
 - **S-c4 — Food-role recipe extraction (on-device).** Next once S-join (Jon's device round trip)
   clears; `docs/milestones/M6-gate5-find-handoff-slice-plan.md`.
 - **After M6.** Every M6 ledger item except S-join/S-c4 has merged. The architect's next plan PR
