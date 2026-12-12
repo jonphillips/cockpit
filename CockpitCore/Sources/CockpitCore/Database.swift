@@ -182,6 +182,17 @@ enum CockpitMigrations {
     registerDailyLinks(in: &migrator)
     registerEmailTreatmentClassifierRevision(in: &migrator)
     registerListedFeeds(in: &migrator)
+    migrator.registerMigration("Index artifacts for screen reads") { db in
+      try #sql(
+        """
+        CREATE INDEX "index_artifacts_for_screen_reads"
+        ON "artifacts" (
+          "transport", "id", "streamID", "providerID", "canonicalURL", "acquiredAt",
+          "providerIsUnread", "contentPieceID", "providerProvenance"
+        )
+        """
+      ).execute(db)
+    }
     return migrator
   }
 }

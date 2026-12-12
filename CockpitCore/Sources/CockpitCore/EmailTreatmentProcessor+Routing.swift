@@ -10,11 +10,11 @@ extension EmailTreatmentProcessor {
     let ids = try await database.read { db in
       let extractedIDs = Set(try EmailTreatmentDetails.all.fetchAll(db)
         .filter { $0.offerSummary != nil }.map(\.contentPieceID))
-      let pieceIDs = Set(try Artifact.where { $0.transport.eq(StreamTransport.gmail) }
-        .fetchAll(db).compactMap(\.contentPieceID))
+      let artifacts = try ArtifactScreenRead.fetchAll(db).filter { $0.transport == .gmail }
+      let pieceIDs = Set(artifacts.compactMap(\.contentPieceID))
       var pendingIDs: [ContentPiece.ID] = []
       for id in pieceIDs where !extractedIDs.contains(id) {
-        if try CurationRouting.resolution(for: id, in: db).locator == canonicalLocator {
+        if try CurationRouting.resolution(for: id, artifacts: artifacts, in: db).locator == canonicalLocator {
           pendingIDs.append(id)
         }
       }
