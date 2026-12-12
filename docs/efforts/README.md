@@ -10,6 +10,9 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 ## Live
 
+- [morning-prep-observations.md](morning-prep-observations.md) — **Ready** · After each write, every open screen re-runs
+  its query before the write returns, and those queries load every email body. Screens read a narrow projection from
+  one covering index instead.
 - [offer-watch.md](offer-watch.md) — **Blocked** (the S-w2 filter trial) · A read-only client on Jon's Mac alerts his iPad and iPhone about
   mail from senders he lists, then adds an on-device filter for other offers and polling of restaurants' own sites,
   each proven silently first.

@@ -6,6 +6,14 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-12 — Plan: Mail's writes stop re-running every screen (`plan/morning-prep-observations`)
+
+- **Result:** Morning prep Dispatch 1's device gate answered its question and failed its bar. The 8:36 background
+  run's one Mail commit waited 0.0 s, worked 0.9 s, and took 18.4 s to return, and Feeds got 0.0 s. Its slow
+  statements were all screen queries reading every `artifacts` column, email bodies included, which SQLiteData's
+  `@Fetch` re-runs on the writer before a write returns. That line leaves `device-passes.md`; Dispatch 2
+  ([brief](efforts/morning-prep-observations.md)) brings its own gate.
+
 ## 2026-12-11 — Morning prep stops waiting on the database (`effort/morning-prep-stops-waiting-on-th`)
 
 - **Result:** SQLiteData now commits sync-off pending changes with the originating write. Mail reads six messages at a time and batches landed writes with per-message savepoints, stops after 12 seconds of an unattended budget, and records Mail/Feeds write timing and slow SQL in Settings.
