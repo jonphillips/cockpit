@@ -80,7 +80,7 @@ extension TodayReadingQueueRequest {
 
 private struct TodayReadingQueueFetchInputs {
   let pieces: [ContentPiece]
-  let artifactsByContentPieceID: [ContentPiece.ID: [Artifact]]
+  let artifactsByContentPieceID: [ContentPiece.ID: [ArtifactScreenRead]]
   let streamByID: [Stream.ID: Stream]
   let routing: CurationRoutingSnapshot
   let clearedIDs: Set<ContentPiece.ID>
@@ -88,11 +88,11 @@ private struct TodayReadingQueueFetchInputs {
   let editionEntryByContentPieceID: [ContentPiece.ID: EditionEntry]
 
   init(db: Database) throws {
-    let artifacts = try Artifact.all.fetchAll(db)
+    let artifacts = try ArtifactScreenRead.fetchAll(db)
     let streams = try Stream.all.fetchAll(db)
     streamByID = Dictionary(uniqueKeysWithValues: streams.map { ($0.id, $0) })
     pieces = try ContentPiece.all.fetchAll(db)
-    routing = try CurationRouting.snapshot(in: db)
+    routing = try CurationRouting.snapshot(in: db, artifacts: artifacts)
     clearedIDs = Set(try TodayAttention.all.fetchAll(db).map(\.contentPieceID))
 
     let activeProviderIDs = Set(

@@ -61,8 +61,15 @@ extension CurationRouting {
   public static func resolution(
     for contentPieceID: ContentPiece.ID, in db: Database
   ) throws -> CurationRoutingResolution {
-    let artifacts = try Artifact.where { $0.contentPieceID.eq(contentPieceID) }
-      .fetchAll(db)
+    try resolution(
+      for: contentPieceID, artifacts: ArtifactScreenRead.fetch(contentPieceID: contentPieceID, in: db),
+      in: db)
+  }
+
+  static func resolution(
+    for contentPieceID: ContentPiece.ID, artifacts: [ArtifactScreenRead], in db: Database
+  ) throws -> CurationRoutingResolution {
+    let artifacts = artifacts.filter { $0.contentPieceID == contentPieceID }
       .sorted { $0.id.uuidString < $1.id.uuidString }
     let streamsByID = Dictionary(
       uniqueKeysWithValues: try Stream.all.fetchAll(db).map { ($0.id, $0) })

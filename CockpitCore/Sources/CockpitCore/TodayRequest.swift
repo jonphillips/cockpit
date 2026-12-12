@@ -46,10 +46,13 @@ public struct TodayRequest: FetchKeyRequest {
   public init() {}
 
   public func fetch(_ db: Database) throws -> Value {
-    let gmailArtifacts = try Artifact.where {
-      $0.transport.eq(StreamTransport.gmail)
-    }.fetchAll(db)
-    let routing = try CurationRouting.snapshot(in: db)
+    let artifacts = try ArtifactScreenRead.fetchAll(db)
+    return try fetch(db, artifacts: artifacts)
+  }
+
+  func fetch(_ db: Database, artifacts: [ArtifactScreenRead]) throws -> Value {
+    let gmailArtifacts = artifacts.filter { $0.transport == .gmail }
+    let routing = try CurationRouting.snapshot(in: db, artifacts: artifacts)
     let clearedContentPieceIDs = Set(try TodayAttention.all.fetchAll(db).map(\.contentPieceID))
     // A message archived or trashed from Cockpit leaves Today at once, without waiting for the next
     // Gmail sync to observe the departure. The disposition barrier already performed the provider

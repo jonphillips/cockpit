@@ -45,6 +45,7 @@ Device work belongs to Jon. Agents do not drive UI, simulator, or device.
 - **message-info:** Open designed newsletters from Substack, Mailchimp, and a retailer → design images remain, and Message Info lists plausible blocked tracker domains; note any missing image. ([brief](efforts/archive/message-info.md))
 - **opinion-order-switch Dispatch 1:** On device, Today: choose By Date → Opinion is newest first; Show more adds rows in that order; other section headers have no order menu. Open Process → Opinion rows use By Date and Next opens the next row in Today order. Relaunch → By Date remains selected. Second device → By Newsletter is selected by default. ([brief](efforts/archive/opinion-order-switch.md))
 - **Mail keeps up · Dispatch 1:** The Xcode build, iPhone or iPad. Leave the Morning prep automation unchanged for three mornings; before opening Cockpit each morning, check Settings › Morning prep → at least one unattended run reached Feeds; if Mail ran out of time, the next run shows fewer new messages; note Mail detail on the slowest run. ([brief](efforts/archive/mail-keeps-up.md))
+- **Mail’s writes stop re-running every screen · Dispatch 2:** Xcode build, iPad. Leave the 6:50 automation unchanged for two mornings → before opening Cockpit, Settings › Morning prep shows Mail writes return under 1 s and Feeds with a nonzero time. If either fails, send the architect a screenshot of that row with its slow statements. ([brief](efforts/archive/morning-prep-observations.md))
 
 ## Run sheet
 
