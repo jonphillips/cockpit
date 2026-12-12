@@ -46,3 +46,40 @@ public struct Artifact: Codable, Equatable, Identifiable, Sendable {
     self.contentPieceID = contentPieceID
   }
 }
+
+/// The fields used by screen and routing reads. Keeping this selection separate prevents a fetch
+/// from materializing `rawSourceText` or `payloadRef` for every artifact.
+@Selection
+struct ArtifactScreenRead: Equatable, Sendable {
+  let id: Artifact.ID
+  let streamID: Stream.ID?
+  let transport: StreamTransport
+  let providerID: String?
+  let canonicalURL: String?
+  let acquiredAt: Date
+  let providerIsUnread: Bool?
+  let contentPieceID: ContentPiece.ID?
+  let providerProvenance: String?
+}
+
+extension ArtifactScreenRead {
+  static func fetchAll(_ db: Database) throws -> [Self] {
+    try Artifact.all.select { artifact in
+      Self.Columns(
+        id: artifact.id, streamID: artifact.streamID, transport: artifact.transport,
+        providerID: artifact.providerID, canonicalURL: artifact.canonicalURL,
+        acquiredAt: artifact.acquiredAt, providerIsUnread: artifact.providerIsUnread,
+        contentPieceID: artifact.contentPieceID, providerProvenance: artifact.providerProvenance)
+    }.fetchAll(db)
+  }
+
+  static func fetch(contentPieceID: ContentPiece.ID, in db: Database) throws -> [Self] {
+    try Artifact.where { $0.contentPieceID.eq(contentPieceID) }.select { artifact in
+      Self.Columns(
+        id: artifact.id, streamID: artifact.streamID, transport: artifact.transport,
+        providerID: artifact.providerID, canonicalURL: artifact.canonicalURL,
+        acquiredAt: artifact.acquiredAt, providerIsUnread: artifact.providerIsUnread,
+        contentPieceID: artifact.contentPieceID, providerProvenance: artifact.providerProvenance)
+    }.fetchAll(db)
+  }
+}

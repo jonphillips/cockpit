@@ -3,7 +3,7 @@
 Status: Ready
 Summary: After each database write, every screen that's open re-runs its query before the write returns. Several of those queries load every email's full body, so one Mail commit did 0.9 s of work and then waited 18.4 s for the screens, and Feeds never started. Those screens read only the columns they use, from one new local index that covers them, so no screen query touches email bodies. One local index; no column, sync, or sharing change.
 
-Dispatch 2 of [morning-prep-writes](archive/morning-prep-writes.md), written from that dispatch's device gate.
+Dispatch 2 of [morning-prep-writes](morning-prep-writes.md), written from that dispatch's device gate.
 DECISIONS §35 and §38 stand unchanged.
 
 ## Evidence (architect, 2026-12-12)

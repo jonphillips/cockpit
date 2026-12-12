@@ -81,10 +81,11 @@ public struct PendingFindListRequest: FetchKeyRequest {
   }
 
   public func fetch(_ db: Database) throws -> Value {
-    let todayOfferIDs = Set(try TodayRequest().fetch(db).rows.compactMap { row in
+    let artifacts = try ArtifactScreenRead.fetchAll(db)
+    let todayOfferIDs = Set(try TodayRequest().fetch(db, artifacts: artifacts).rows.compactMap { row in
       OfferPieces.isOffer(role: row.role, treatment: row.treatment) ? row.id : nil
     })
-    let routing = try CurationRouting.snapshot(in: db)
+    let routing = try CurationRouting.snapshot(in: db, artifacts: artifacts)
     let findSelections = try PendingFind
       .join(ContentPiece.all) { $0.contentPieceID.eq($1.id) }
       .select {
@@ -95,7 +96,14 @@ public struct PendingFindListRequest: FetchKeyRequest {
           publishedAt: $1.publishedAt, createdAt: $1.createdAt, emailTreatment: $1.emailTreatment)
       }
       .fetchAll(db)
-    let streamIDsByContentPieceID = try streamIDs(for: findSelections.map(\.contentPieceID), in: db)
+    let findContentPieceIDs = Set(findSelections.map(\.contentPieceID))
+    var streamIDsByContentPieceID: [ContentPiece.ID: [Stream.ID]] = [:]
+    for artifact in artifacts {
+      guard let contentPieceID = artifact.contentPieceID,
+        findContentPieceIDs.contains(contentPieceID), let streamID = artifact.streamID
+      else { continue }
+      streamIDsByContentPieceID[contentPieceID, default: []].append(streamID)
+    }
     let streamsByID = Dictionary(uniqueKeysWithValues: try Stream.all.fetchAll(db).map { ($0.id, $0) })
     var value = Value()
     value.rows = findSelections.map { selection in
@@ -119,25 +127,5 @@ public struct PendingFindListRequest: FetchKeyRequest {
         return $0.id.uuidString < $1.id.uuidString
       }
     return value
-  }
-}
-
-extension PendingFindListRequest {
-  /// Only the Stream IDs of the listed Finds' artifacts, so this live request never loads message bodies.
-  private func streamIDs(
-    for contentPieceIDs: [ContentPiece.ID], in db: Database
-  ) throws -> [ContentPiece.ID: [Stream.ID]] {
-    guard !contentPieceIDs.isEmpty else { return [:] }
-    let optionalIDs: [ContentPiece.ID?] = Array(Set(contentPieceIDs))
-    let pairs = try Artifact
-      .where { $0.contentPieceID.in(optionalIDs) }
-      .select { ($0.contentPieceID, $0.streamID) }
-      .fetchAll(db)
-    var result: [ContentPiece.ID: [Stream.ID]] = [:]
-    for (contentPieceID, streamID) in pairs {
-      guard let contentPieceID, let streamID else { continue }
-      result[contentPieceID, default: []].append(streamID)
-    }
-    return result
   }
 }

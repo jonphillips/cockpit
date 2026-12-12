@@ -98,7 +98,7 @@ extension CurationRouting {
 }
 
 private func discoveredDisplayLabel(
-  for contentPiece: ContentPiece, artifact: Artifact, stream: Stream?
+  for contentPiece: ContentPiece, artifact: ArtifactScreenRead, stream: Stream?
 ) -> String {
   let directLabels = [contentPiece.publisher, contentPiece.creator, stream?.publisher, stream?.name]
   if let label = directLabels.compactMap({ $0?.trimmedNonEmpty }).first {
@@ -118,7 +118,7 @@ private func discoveredDisplayLabel(
 /// matching seeded or explicit rule. The query is observational: it does not create routing rows.
 func discoveredGmailLocators(
   in db: Database,
-  artifacts: [Artifact],
+  artifacts: [ArtifactScreenRead],
   rules: [String: ContentRoleRoutingRule],
   streamsByID: [Stream.ID: Stream]
 ) throws -> [DiscoveredLocator] {

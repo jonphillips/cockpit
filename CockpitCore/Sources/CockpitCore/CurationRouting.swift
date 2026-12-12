@@ -23,7 +23,7 @@ func normalizedSeededRules() -> [String: ContentRoleRoutingRule] {
 }
 
 func routeCandidates(
-  for artifact: Artifact, stream: Stream?
+  for artifact: ArtifactScreenRead, stream: Stream?
 ) -> [RouteCandidate] {
   var candidates: [RouteCandidate] = []
   // Explicit Stream routing wins over message-level evidence. A publisher-wide Stream locator
@@ -57,6 +57,16 @@ func routeCandidates(
       inboxCategory: artifact.transport == .gmail ? .primary : nil, isFollowedStream: false))
   }
   return candidates
+}
+
+func routeCandidates(for artifact: Artifact, stream: Stream?) -> [RouteCandidate] {
+  routeCandidates(
+    for: ArtifactScreenRead(
+      id: artifact.id, streamID: artifact.streamID, transport: artifact.transport,
+      providerID: artifact.providerID, canonicalURL: artifact.canonicalURL,
+      acquiredAt: artifact.acquiredAt, providerIsUnread: artifact.providerIsUnread,
+      contentPieceID: artifact.contentPieceID, providerProvenance: artifact.providerProvenance),
+    stream: stream)
 }
 
 func defaultsPromotionsToOffers(for candidates: [RouteCandidate]) -> Bool {
@@ -176,10 +186,17 @@ public enum CurationRouting {
   }
 
   public static func snapshot(in db: Database) throws -> CurationRoutingSnapshot {
-    // One ordered Artifact read supplies both Gmail curation membership and role-routing evidence.
+    let artifacts = try ArtifactScreenRead.fetchAll(db)
+    return try snapshot(in: db, artifacts: artifacts)
+  }
+
+  static func snapshot(
+    in db: Database, artifacts: [ArtifactScreenRead]
+  ) throws -> CurationRoutingSnapshot {
+    // One ordered narrow Artifact read supplies both Gmail curation membership and role-routing evidence.
     // ContentPiece identity can converge across several Artifacts, so role resolution happens once
     // per ContentPiece below rather than once per Artifact.
-    let artifacts = try Artifact.all.fetchAll(db).sorted {
+    let artifacts = artifacts.sorted {
       $0.id.uuidString < $1.id.uuidString
     }
     let gmailArtifacts = artifacts.filter { $0.transport == .gmail }
