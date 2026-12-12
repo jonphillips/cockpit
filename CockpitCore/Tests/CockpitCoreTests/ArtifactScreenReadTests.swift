@@ -1,12 +1,14 @@
 @testable import CockpitCore
 import Foundation
 import GRDB
+import DependenciesTestSupport
 import SQLiteData
 import Synchronization
 import Testing
 
+@Suite(.dependencies { $0.uuid = .incrementing })
 struct ArtifactScreenReadTests {
-  @Test("Live screen fetches do not select message bodies during a Mail write return")
+  @Test("Live screen fetches do not select message bodies during a Gmail ingest write return")
   func observedFetchesAvoidBodiesDuringCommitReturn() async throws {
     let path = FileManager.default.temporaryDirectory
       .appendingPathComponent("cockpit-screen-read-\(UUID().uuidString).sqlite").path
@@ -15,30 +17,38 @@ struct ArtifactScreenReadTests {
       try? FileManager.default.removeItem(atPath: path + "-wal")
       try? FileManager.default.removeItem(atPath: path + "-shm")
     }
+    let inWriteReturn = Mutex(false)
     let statements = Mutex<[String]>([])
     var configuration = Configuration()
     configuration.prepareDatabase { db in
       db.trace(options: .statement) { event in
         guard case let .statement(statement) = event else { return }
+        guard inWriteReturn.withLock({ $0 }) else { return }
         statements.withLock { $0.append(statement.sql) }
       }
     }
     let database = try DatabasePool(path: path, configuration: configuration)
     try CockpitMigrations.makeMigrator().migrate(database)
-    let pieceID = UUID()
-    let artifactID = UUID()
+    let original = Self.message(id: "existing", subject: "Original subject", unread: false)
+    let initialTime = Date(timeIntervalSince1970: 1_000)
+    let initialReport = try await GmailInboxIngestor(
+      client: GmailInboxClient(currentInbox: {
+        GmailInboxSnapshot(accountID: "jon@example.com", historyID: "h1", messages: [original])
+      }), now: { initialTime }
+    ).ingest(into: database)
+    let existingPieceID = try #require(initialReport.contentPieces.first?.id)
+    let maybeArtifactID = try await database.read { db in
+      try Artifact.where { $0.contentPieceID.eq(existingPieceID) }.fetchOne(db)?.id
+    }
+    let existingArtifactID = try #require(maybeArtifactID)
+    let streamID = UUID()
     try await database.write { db in
-      try ContentPiece.insert {
-        ContentPiece.Draft(ContentPiece(
-          id: pieceID, kind: .email, title: "A message", publisher: "Publisher",
-          emailTreatment: .newsletter, createdAt: .now))
+      try Stream.insert {
+        Stream.Draft(Stream(
+          id: streamID, name: "Mail", publisher: "Publisher", transport: .gmail,
+          locator: "letters.example.com"))
       }.execute(db)
-      try Artifact.insert {
-        Artifact.Draft(Artifact(
-          id: artifactID, transport: .gmail, providerID: "gmail:message",
-          acquiredAt: .now, rawSourceText: String(repeating: "body", count: 12_500),
-          providerIsUnread: false, contentPieceID: pieceID))
-      }.execute(db)
+      try Artifact.find(existingArtifactID).update { $0.streamID = #bind(streamID) }.execute(db)
     }
 
     let today = Fetch(wrappedValue: TodayRequest.Value(), TodayRequest(), database: database)
@@ -48,19 +58,66 @@ struct ArtifactScreenReadTests {
       wrappedValue: PendingFindListRequest.Value(), PendingFindListRequest(), database: database)
     let list = Fetch(
       wrappedValue: ContentPieceListRequest.Value(), ContentPieceListRequest(), database: database)
+    let streamHandling = Fetch(
+      wrappedValue: StreamHandlingRequest.Value(), StreamHandlingRequest(streamID: streamID), database: database)
     try await today.load()
     try await readingQueue.load()
     try await finds.load()
     try await list.load()
+    try await streamHandling.load()
     statements.withLock { $0.removeAll() }
 
-    try await database.write { db in
-      try Artifact.find(artifactID).update { $0.providerIsUnread = #bind(true) }.execute(db)
+    let added = Self.message(id: "new", subject: "New subject", unread: true)
+    let clockCalls = Mutex(0)
+    let clock: @Sendable () -> Double = {
+      let call = clockCalls.withLock { value -> Int in
+        value += 1
+        return value
+      }
+      if call == 3 { inWriteReturn.withLock { $0 = true } }
+      if call == 4 { inWriteReturn.withLock { $0 = false } }
+      return Double(call)
     }
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { _, _, _ in
+        GmailInboxChangeSet(
+          accountID: "jon@example.com", historyID: "h2", pageCount: 1,
+          changes: [GmailInboxChange(id: "existing", category: .primary),
+            GmailInboxChange(id: "new", category: .primary)])
+      },
+      readMessage: { _, _ in added },
+      readLabels: { id in GmailInboxLabels(isUnread: id == "existing") })
+    let report = try await GmailInboxIngestor(
+      client: client, now: { Date(timeIntervalSince1970: 2_000) }, writeClock: clock
+    ).ingest(into: database)
 
     let commitStatements = statements.withLock { $0 }
+    #expect(report.contentPieces.count == 1)
+    #expect(commitStatements.contains {
+      $0.localizedCaseInsensitiveContains("SELECT") && $0.localizedCaseInsensitiveContains("artifacts")
+    })
     #expect(!commitStatements.contains { $0.localizedCaseInsensitiveContains("rawSourceText") })
-    withExtendedLifetime((today, readingQueue, finds, list)) {}
+    let artifacts = try await database.read { db in
+      try ArtifactScreenRead.fetchAll(db)
+    }
+    #expect(artifacts.count == 2)
+    #expect(artifacts.first { $0.id == existingArtifactID }?.providerIsUnread == true)
+    #expect(artifacts.contains {
+      $0.providerID == GmailInboxIngestor.stableProviderID(accountID: "jon@example.com", messageID: "new")
+    })
+    withExtendedLifetime((today, readingQueue, finds, list, streamHandling)) {}
+  }
+
+  private static func message(id: String, subject: String, unread: Bool) -> GmailInboxMessage {
+    GmailInboxMessage(
+      id: id, threadID: "thread-\(id)", headers: [
+        GmailInboxHeader(name: "From", value: "Publisher <letters@example.com>"),
+        GmailInboxHeader(name: "Subject", value: subject),
+        GmailInboxHeader(name: "List-ID", value: "Letters <letters.example.com>"),
+        GmailInboxHeader(name: "Precedence", value: "bulk"),
+      ], bodyHTML: "<p>\(subject) \(String(repeating: "body ", count: 12_500))</p>",
+      labelIDs: unread ? ["INBOX", "UNREAD"] : ["INBOX"])
   }
 
   @Test("Screen artifact index is appended after the prior schema and covers the projection")
@@ -70,15 +127,20 @@ struct ArtifactScreenReadTests {
     try migrator.migrate(database, upTo: "M6 S-l1 listed piece states")
     let pieceID = UUID()
     let artifactID = UUID()
+    let streamID = UUID()
     try database.write { db in
+      try #sql("""
+        INSERT INTO "streams" ("id", "name", "publisher", "transport", "locator")
+        VALUES (\(bind: streamID), 'Mail', 'Publisher', 'gmail', 'publisher@example.com')
+        """).execute(db)
       try #sql("""
         INSERT INTO "contentPieces" ("id", "kind", "title", "publisher", "createdAt")
         VALUES (\(bind: pieceID), 'email', 'A message', 'Publisher', '2026-12-12 12:00:00')
         """).execute(db)
       try #sql("""
         INSERT INTO "artifacts"
-          ("id", "transport", "providerID", "canonicalURL", "acquiredAt", "rawSourceText", "contentPieceID")
-        VALUES (\(bind: artifactID), 'gmail', 'provider', NULL, '2026-12-12 12:00:00', 'large body', \(bind: pieceID))
+          ("id", "streamID", "transport", "providerID", "canonicalURL", "acquiredAt", "rawSourceText", "contentPieceID")
+        VALUES (\(bind: artifactID), \(bind: streamID), 'gmail', 'provider', NULL, '2026-12-12 12:00:00', 'large body', \(bind: pieceID))
         """).execute(db)
     }
     try migrator.migrate(database)
@@ -98,10 +160,19 @@ struct ArtifactScreenReadTests {
       }
       _ = try ArtifactScreenRead.fetchAll(db)
       _ = try RecentTrashRequest().fetch(db)
+      _ = try StreamHandlingRequest(streamID: streamID).fetch(db)
       db.trace(options: [], nil)
       let artifactReads = traced.withLock { $0 }.filter { $0.contains("\"artifacts\"") }
-      #expect(artifactReads.count == 2)
-      for sql in artifactReads {
+      #expect(artifactReads.count == 3)
+      let streamHandlingSQL = artifactReads.first { $0.contains("streamID") && $0.contains("WHERE") }
+      #expect(streamHandlingSQL != nil, "\(artifactReads)")
+      guard let streamHandlingSQL else { return }
+      let streamDetails = try Row.fetchAll(db, sql: "EXPLAIN QUERY PLAN \(streamHandlingSQL)")
+        .map { $0["detail"] as String }
+      #expect(
+        streamDetails.contains { $0.contains("USING COVERING INDEX index_artifacts_on_streamID_contentPieceID") },
+        "\(streamHandlingSQL)\n\(streamDetails)")
+      for sql in artifactReads where sql != streamHandlingSQL {
         let details = try Row.fetchAll(db, sql: "EXPLAIN QUERY PLAN \(sql)").map { $0["detail"] as String }
         #expect(
           details.contains { $0.contains("artifacts USING COVERING INDEX index_artifacts_for_screen_reads") },
@@ -112,6 +183,11 @@ struct ArtifactScreenReadTests {
         WHERE type = 'index' AND name = 'index_artifacts_for_screen_reads'
         """, as: String.self).fetchOne(db)
       #expect(indexSQL?.contains("providerProvenance") == true)
+      let streamIndex = try #sql("""
+        SELECT sql FROM sqlite_master
+        WHERE type = 'index' AND name = 'index_artifacts_on_streamID_contentPieceID'
+        """, as: String.self).fetchOne(db)
+      #expect(streamIndex?.contains("\"streamID\", \"contentPieceID\"") == true)
     }
   }
 }

@@ -192,6 +192,12 @@ enum CockpitMigrations {
         )
         """
       ).execute(db)
+      try #sql(
+        """
+        CREATE INDEX "index_artifacts_on_streamID_contentPieceID"
+        ON "artifacts" ("streamID", "contentPieceID")
+        """
+      ).execute(db)
     }
     return migrator
   }
