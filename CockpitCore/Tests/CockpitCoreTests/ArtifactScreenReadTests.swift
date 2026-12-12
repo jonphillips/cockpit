@@ -90,18 +90,23 @@ struct ArtifactScreenReadTests {
       #expect(rows[0].providerID == "provider")
       #expect(rows[0].contentPieceID == pieceID)
 
-      let statement = try db.makeStatement(sql: """
-        EXPLAIN QUERY PLAN
-        SELECT "id", "streamID", "transport", "providerID", "canonicalURL", "acquiredAt",
-               "providerIsUnread", "contentPieceID", "providerProvenance"
-        FROM "artifacts" WHERE "transport" = 'gmail'
-        """)
-      let cursor = try Row.fetchCursor(statement)
-      var details: [String] = []
-      while let row = try cursor.next() {
-        details.append(row["detail"] as String)
+      // Plan the SQL the app actually runs, not a hand-written copy of it.
+      let traced = Mutex<[String]>([])
+      db.trace(options: .statement) { event in
+        guard case let .statement(statement) = event else { return }
+        traced.withLock { $0.append(statement.expandedSQL) }
       }
-      #expect(details.contains { $0.contains("USING COVERING INDEX index_artifacts_for_screen_reads") })
+      _ = try ArtifactScreenRead.fetchAll(db)
+      _ = try RecentTrashRequest().fetch(db)
+      db.trace(options: [], nil)
+      let artifactReads = traced.withLock { $0 }.filter { $0.contains("\"artifacts\"") }
+      #expect(artifactReads.count == 2)
+      for sql in artifactReads {
+        let details = try Row.fetchAll(db, sql: "EXPLAIN QUERY PLAN \(sql)").map { $0["detail"] as String }
+        #expect(
+          details.contains { $0.contains("artifacts USING COVERING INDEX index_artifacts_for_screen_reads") },
+          "\(sql)\n\(details)")
+      }
       let indexSQL = try #sql("""
         SELECT sql FROM sqlite_master
         WHERE type = 'index' AND name = 'index_artifacts_for_screen_reads'

@@ -339,6 +339,53 @@ struct EmailTreatmentProcessorTests {
     #expect(saved.1 == nil)
   }
 
+  @Test("Moving a locator resolves each Gmail piece with all of its artifacts, not only Gmail ones")
+  func locatorMoveResolvesWithEveryTransport() async throws {
+    let pieceID = UUID(8_401)
+    let feedStreamID = UUID(8_402)
+    try await database.write { db in
+      try Stream.insert {
+        Stream.Draft(Stream(
+          id: feedStreamID, name: "Feed Me web", publisher: "Feed Me", transport: .rss,
+          locator: "feed.example.com", followState: .active))
+      }.execute(db)
+      try ContentPiece.insert {
+        ContentPiece.Draft(
+          id: pieceID, kind: .email, title: "Feed Me allocation", publisher: "Feed Me",
+          emailTreatment: .newsletter, createdAt: .distantPast)
+      }.execute(db)
+      let provenance = GmailArtifactProvenance(
+        accountID: "jon@example.com", messageID: "feed-me-both", threadID: "thread",
+        rfcMessageID: nil, listUnsubscribe: nil, listID: nil, precedence: nil,
+        senderAddress: "Feed Me <digest@example.com>", sendingDomain: "example.com",
+        dkimDomain: nil, toRecipientCount: 1, ccRecipientCount: 0)
+      let provenanceJSON = String(data: try JSONEncoder().encode(provenance), encoding: .utf8)
+      try Artifact.insert {
+        Artifact.Draft(Artifact(
+          id: UUID(8_403), transport: .gmail, acquiredAt: .distantPast,
+          rawSourceText: "A 2023 Pinot Noir allocation. https://example.com/pinot",
+          providerProvenance: provenanceJSON, contentPieceID: pieceID))
+      }.execute(db)
+      // The same piece also arrived through a followed feed, whose Stream locator outranks the sender.
+      try Artifact.insert {
+        Artifact.Draft(Artifact(
+          id: UUID(8_404), streamID: feedStreamID, transport: .rss,
+          canonicalURL: "https://example.com/pinot", acquiredAt: .distantPast,
+          contentPieceID: pieceID))
+      }.execute(db)
+      try StreamOperations.saveRoutingRule(
+        ContentRoleRoutingRule(locator: "feed.example.com", role: .offers), in: db)
+    }
+
+    let processor = EmailTreatmentProcessor(modelClient: StubModelClient { _ in
+      ModelResponse(text: #"{"summary":"A 2023 Pinot Noir allocation is available.","find":{"kind":"wine","name":"2023 Pinot Noir","descriptor":"An offered bottle of Pinot Noir.","rationale":"The message describes a specific wine offer.","sourceURL":"https://example.com/pinot"}}"#)
+    })
+    let details = try await processor.processUnextractedPieces(for: "feed.example.com", in: database)
+
+    #expect(details.map(\.contentPieceID) == [pieceID])
+    #expect(details.first?.offerSummary == "A 2023 Pinot Noir allocation is available.")
+  }
+
   private func seed(_ id: UUID, treatment: EmailTreatment, text: String) async throws {
     try await database.write { db in
       try ContentPiece.insert {
