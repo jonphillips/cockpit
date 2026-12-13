@@ -6,6 +6,22 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-12 — Plan: Device passes pruned by the triage (`plan/device-pass-triage`)
+
+- **Result:** `device-passes.md` goes from 25 owed gates to 8, plus 2 held, applying the Cockpit section of
+  jon-platform's `docs/reviews/2026-12-12-device-pass-triage.md`. The run sheet is rewritten as six sittings at 0912f3f.
+- **Lapsed (feel; daily use covers them, and Jon reports what looks wrong):** M6 S-l2/S-l3 (its Stream editor
+  crash re-check stays as its own gate), Control conventions, row-dates, today-process-navigation,
+  opinion-by-newsletter, quick-look-advance, both message-info lines, opinion-order-switch, finds-tab.
+- **Folded:** morning-prep S-p1 and S-p2, daytime-refresh, refresh-finishes, Mail keeps up D1, and Mail's writes D2
+  into one Ten mornings gate, which keeps D2's bar (Mail writes return under 1 s, Feeds nonzero) and needs a
+  build at 0912f3f or later. offer-watch S-w1b and shared-icloud-folder's iPhone edit fold into offer-watch.
+  offer-find-resolution keeps only its Undo of kept Finds, and iphone S-i1 keeps only sign-in and the cold-launch alert.
+- **Files, checked by the architect on the mini:** shared-icloud-folder's layout and mirror passed on 2026-12-09
+  (run sheet note). The alert half of offer-watch-record-first passed: the ledger has 1,686 rows and no message twice,
+  including a watched-sender alert sent once on 2026-12-10, after the Dec 6 reinstall. Heartbeats aren't logged, so
+  the heartbeat half moves under Held as a restart check for the architect.
+
 ## 2026-12-12 — Mail’s writes stop re-running every screen · Dispatch 2 (`effort/mail-s-writes-stop-re-running-ev`)
 
 - **Result:** Screen and routing fetches use a narrow artifacts projection; one local covering index and regression coverage keep message bodies out of screen reads.
