@@ -1,5 +1,5 @@
 {
-  "originHash" : "54bfcdf15b10b74135ff0e231390988471bc3158006ba0f7982841d5f56812fc",
+  "originHash" : "fe4f4d7549771089b2d64a31723a10b6f90816d3d7a8a120f9930f43d40573e4",
   "pins" : [
     {
       "identity" : "app-check",
@@ -92,15 +92,6 @@
       }
     },
     {
-      "identity" : "sqlite-data",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pointfreeco/sqlite-data",
-      "state" : {
-        "revision" : "e72164ceb92a10b62407624c98e5bc2c47d8c0e1",
-        "version" : "1.13.0"
-      }
-    },
-    {
       "identity" : "swift-clocks",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/pointfreeco/swift-clocks",
@@ -143,6 +134,24 @@
       "state" : {
         "revision" : "b476cc5761057d8d857de063fe7ac8daecf5c06b",
         "version" : "1.17.1"
+      }
+    },
+    {
+      "identity" : "swift-docc-plugin",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-docc-plugin",
+      "state" : {
+        "revision" : "647c708be89f834fa6a6d4945442793a77ddf5b6",
+        "version" : "1.5.0"
+      }
+    },
+    {
+      "identity" : "swift-docc-symbolkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftlang/swift-docc-symbolkit",
+      "state" : {
+        "revision" : "b45d1f2ed151d057b54504d653e0da5552844e34",
+        "version" : "1.0.0"
       }
     },
     {

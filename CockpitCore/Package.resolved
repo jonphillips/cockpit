@@ -1,5 +1,5 @@
 {
-  "originHash" : "fbd6850b5b00fb31c815a7e59f73b34da5619fc13e059d7d45c0a776efe2b5a8",
+  "originHash" : "1588f5dfd28942bad1d5a070419f7052b1a84d43404e899c9fb3c0f34a5a7856",
   "pins" : [
     {
       "identity" : "combine-schedulers",
@@ -17,15 +17,6 @@
       "state" : {
         "revision" : "b83108d10f42680d78f23fe4d4d80fc88dab3212",
         "version" : "7.11.1"
-      }
-    },
-    {
-      "identity" : "sqlite-data",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pointfreeco/sqlite-data",
-      "state" : {
-        "revision" : "e72164ceb92a10b62407624c98e5bc2c47d8c0e1",
-        "version" : "1.13.0"
       }
     },
     {
