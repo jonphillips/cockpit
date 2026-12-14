@@ -90,9 +90,20 @@ struct ArtifactScreenReadTests {
     let report = try await GmailInboxIngestor(
       client: client, now: { Date(timeIntervalSince1970: 2_000) }, writeClock: clock
     ).ingest(into: database)
+    let addedPieceID = try #require(report.contentPieces.first?.id)
+    let deadline = ContinuousClock.now + .seconds(2)
+    while ContinuousClock.now < deadline {
+      if today.wrappedValue.rows.contains(where: { $0.id == addedPieceID }),
+        readingQueue.wrappedValue.rows.contains(where: { $0.id == addedPieceID }),
+        list.wrappedValue.rows.contains(where: { $0.id == addedPieceID }) { break }
+      await Task.yield()
+    }
 
     let commitStatements = statements.withLock { $0 }
     #expect(report.contentPieces.count == 1)
+    #expect(today.wrappedValue.rows.contains { $0.id == addedPieceID })
+    #expect(readingQueue.wrappedValue.rows.contains { $0.id == addedPieceID })
+    #expect(list.wrappedValue.rows.contains { $0.id == addedPieceID })
     #expect(!commitStatements.contains {
       $0.localizedCaseInsensitiveContains("SELECT") && $0.localizedCaseInsensitiveContains("artifacts")
     })

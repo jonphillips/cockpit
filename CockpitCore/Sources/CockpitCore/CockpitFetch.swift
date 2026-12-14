@@ -50,6 +50,7 @@ private struct CockpitFetchKey<Value: Sendable>: SharedReaderKey {
     let isDefaultDatabase: Bool
   #endif
   @Dependency(\.self) var dependencies
+  private let scheduler = CockpitImmediateScheduler()
 
   var id: AnyHashable { AnyHashable(CockpitFetchKeyID(database: ObjectIdentifier(database), request: AnyHashable(request))) }
 
@@ -79,9 +80,11 @@ private struct CockpitFetchKey<Value: Sendable>: SharedReaderKey {
         let value = result.flatMap { db in
           Result { try dependencies.yield { try request.fetch(db) } }
         }
-        switch value {
-        case let .success(value): continuation.resume(returning: value)
-        case let .failure(error): continuation.resume(throwing: error)
+        scheduler.schedule {
+          switch value {
+          case let .success(value): continuation.resume(returning: value)
+          case let .failure(error): continuation.resume(throwing: error)
+          }
         }
       }
     }
@@ -101,7 +104,7 @@ private struct CockpitFetchKey<Value: Sendable>: SharedReaderKey {
     case .initialValue: dropFirst = false
     case .userInitiated: dropFirst = true
     }
-    let cancellable = observation.publisher(in: database)
+    let cancellable = observation.publisher(in: database, scheduling: scheduler)
       .dropFirst(dropFirst ? 1 : 0)
       .sink { completion in
         if case let .failure(error) = completion { subscriber.yield(throwing: error) }
@@ -113,6 +116,11 @@ private struct CockpitFetchKey<Value: Sendable>: SharedReaderKey {
       }
     return SharedSubscription { cancellable.cancel() }
   }
+}
+
+private struct CockpitImmediateScheduler: ValueObservationScheduler {
+  func immediateInitialValue() -> Bool { true }
+  func schedule(_ action: @escaping @Sendable () -> Void) { action() }
 }
 
 private struct CockpitFetchKeyID: Hashable {

@@ -6,6 +6,25 @@ import Synchronization
 import Testing
 
 struct CockpitFetchTests {
+  @Test("A fetch initializes from the database before load is called")
+  func seededValueIsImmediate() throws {
+    let database = try DatabaseQueue()
+    try CockpitMigrations.makeMigrator().migrate(database)
+    let pieceID = UUID()
+    try database.write { db in
+      try ContentPiece.insert {
+        ContentPiece.Draft(ContentPiece(
+          id: pieceID, kind: .article, title: "Already here", publisher: "Publisher",
+          createdAt: Date(timeIntervalSince1970: 1_800_000_000)))
+      }.execute(db)
+    }
+
+    let fetch = CockpitFetch(
+      wrappedValue: ContentPieceListRequest.Value(), ContentPieceListRequest(), database: database)
+
+    #expect(fetch.wrappedValue.rows.map(\.id) == [pieceID])
+  }
+
   @Test("Every fetch request declares the tables selected by its query")
   func declaredTablesCoverSelectedRegions() throws {
     let path = FileManager.default.temporaryDirectory
@@ -56,22 +75,39 @@ struct CockpitFetchTests {
       try LibraryMembership.insert {
         LibraryMembership.Draft(LibraryMembership(contentPieceID: pieceID, addedAt: now, admittedBy: "explicit"))
       }.execute(db)
+      try TodayAttention.insert {
+        TodayAttention.Draft(contentPieceID: pieceID, clearedAt: now)
+      }.execute(db)
+      try GmailDispositionLogEntry.insert {
+        GmailDispositionLogEntry.Draft(GmailDispositionLogEntry(
+          id: UUID(), providerID: "gmail:test-message", operation: .archive, appliedAt: now))
+      }.execute(db)
+      let teachingID = UUID()
+      try PersonalKnowledgeTeaching.insert {
+        PersonalKnowledgeTeaching.Draft(PersonalKnowledgeTeaching(
+          id: teachingID, contentPieceID: pieceID, reason: "A directly taught reason", createdAt: now))
+      }.execute(db)
+      try PersonalKnowledgeClaim.insert {
+        PersonalKnowledgeClaim.Draft(PersonalKnowledgeClaim(
+          id: UUID(), kind: .interest, claim: "Likes this topic", provenance: .readerTeaching,
+          teachingID: teachingID, createdAt: now))
+      }.execute(db)
     }
 
     let requests: [(String, any CockpitFetchKeyRequest)] = [
       ("ContentPieceListRequest", ContentPieceListRequest()),
-      ("ContentPieceReaderRequest", ContentPieceReaderRequest(contentPieceID: UUID())),
+      ("ContentPieceReaderRequest", ContentPieceReaderRequest(contentPieceID: pieceID)),
       ("CurrentEditionRequest", CurrentEditionRequest()),
       ("FollowingRequest", FollowingRequest()),
       ("MatchedPersonalKnowledgeClaimRequest", MatchedPersonalKnowledgeClaimRequest(claimID: nil)),
       ("OfferReviewRequest", OfferReviewRequest(heroLimit: 4)),
-      ("PendingFindForContentPieceRequest", PendingFindForContentPieceRequest(contentPieceID: UUID())),
+      ("PendingFindForContentPieceRequest", PendingFindForContentPieceRequest(contentPieceID: pieceID)),
       ("PendingFindListRequest", PendingFindListRequest()),
       ("PersonalKnowledgeHypothesisRequest", PersonalKnowledgeHypothesisRequest()),
       ("PersonalKnowledgeRequest", PersonalKnowledgeRequest()),
-      ("ReaderTeachingClaimRequest", ReaderTeachingClaimRequest(contentPieceID: UUID())),
+      ("ReaderTeachingClaimRequest", ReaderTeachingClaimRequest(contentPieceID: pieceID)),
       ("RecentTrashRequest", RecentTrashRequest()),
-      ("StreamHandlingRequest", StreamHandlingRequest(streamID: UUID())),
+      ("StreamHandlingRequest", StreamHandlingRequest(streamID: streamID)),
       ("TodayReadingQueueRequest", TodayReadingQueueRequest()),
       ("TodayRequest", TodayRequest()),
       ("TransactionalCorrectionRequest", TransactionalCorrectionRequest()),
