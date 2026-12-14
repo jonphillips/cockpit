@@ -4,7 +4,7 @@ import SQLiteData
 /// The ordered reading queue for Today. The queue is a projection rather than persisted state:
 /// content role determines its section boundary while ContentPiece, Stream, Artifact, and Edition
 /// remain authoritative.
-public struct TodayReadingQueueRequest: FetchKeyRequest {
+public struct TodayReadingQueueRequest: CockpitFetchKeyRequest {
   public init() {}
 }
 

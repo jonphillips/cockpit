@@ -15,6 +15,18 @@ import Testing
   }
 )
 struct GmailIngestionTests {
+  @Test("Mail write batches cap commits at ten messages")
+  func mailWriteBatchesAreCapped() {
+    let writes = (0..<25).map { index in
+      GmailDeltaReadResult(
+        message: nil, labels: nil, artifactID: nil,
+        change: GmailInboxChange(id: "message-\(index)", category: .primary), departed: false,
+        failure: nil, isFullRead: false, readingSeconds: 0)
+    }
+    let batches = GmailInboxIngestor.writeBatches(writes)
+    #expect(batches.map(\.count) == [10, 10, 5])
+    #expect(batches.flatMap { $0 }.count == writes.count)
+  }
   @Dependency(\.defaultDatabase) private var database
   private func seedCursor(_ messages: [GmailInboxMessage] = []) async throws {
     let cursorTestDate = Date(timeIntervalSince1970: 1_700_000_000)
@@ -611,6 +623,8 @@ struct GmailIngestionTests {
     #expect(saved?.historyID == "commit-cancel-h1")
     #expect(progress.withLock { $0?.messagesWritten } == 0)
     #expect(progress.withLock { $0?.failures } == 0)
+    #expect(progress.withLock { $0?.writeBreakdown?.rolledBack } == 1)
+    #expect(progress.withLock { $0?.writeBreakdown?.rolledBackMessages } == 1)
 
     let retryIDs = Mutex<[String]>([])
     let retry = GmailInboxClient(

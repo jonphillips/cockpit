@@ -152,7 +152,7 @@ public final class EditionModel {
   @ObservationIgnored @Dependency(\.defaultDatabase) private var database
   @ObservationIgnored @Dependency(\.date.now) private var now
   @ObservationIgnored @Dependency(\.modelClient) private var modelClient
-  @ObservationIgnored @Fetch(CurrentEditionRequest()) public var current = .init()
+  @ObservationIgnored @CockpitFetch(CurrentEditionRequest()) public var current = .init()
 
   /// Surfaced while composition runs so the shell can show a composing state without blocking on
   /// it — composition can take minutes on device (DECISIONS §23).

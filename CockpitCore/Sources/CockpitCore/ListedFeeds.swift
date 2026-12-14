@@ -32,7 +32,7 @@ public enum ListedFeeds {
   }
 }
 
-public struct ListedFeedsRequest: FetchKeyRequest {
+public struct ListedFeedsRequest: CockpitFetchKeyRequest {
   @Selection
   public struct Source: Equatable, Identifiable, Sendable {
     public let id: Stream.ID
@@ -149,7 +149,7 @@ public final class ListedFeedsModel {
   /// Feeds' detail is the story list; showing its filter sidebar alone would leave the screen empty.
   public var preferredCompactColumn: CompactNavigationColumn = .detail
 
-  @ObservationIgnored @Fetch public var content = ListedFeedsRequest.Value()
+  @ObservationIgnored @CockpitFetch public var content = ListedFeedsRequest.Value()
   @ObservationIgnored private var lastDismissedIDs: Set<ContentPiece.ID> = []
   @ObservationIgnored private let database: any DatabaseWriter
   @ObservationIgnored private let now: () -> Date
@@ -158,7 +158,7 @@ public final class ListedFeedsModel {
     @Dependency(\.defaultDatabase) var defaultDatabase
     self.database = database ?? defaultDatabase
     self.now = now
-    _content = Fetch(wrappedValue: .init(), ListedFeedsRequest(now: now()), database: self.database)
+    _content = CockpitFetch(wrappedValue: .init(), ListedFeedsRequest(now: now()), database: self.database)
   }
 
   public var sources: [ListedFeedsRequest.Source] { content.sources }

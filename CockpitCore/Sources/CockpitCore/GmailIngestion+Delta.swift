@@ -8,6 +8,12 @@ struct GmailDeltaBatch: Sendable {
 }
 
 extension GmailInboxIngestor {
+  static func writeBatches(_ writes: [GmailDeltaReadResult]) -> [[GmailDeltaReadResult]] {
+    stride(from: 0, to: writes.count, by: maxMessagesPerCommit).map { start in
+      Array(writes[start..<min(start + maxMessagesPerCommit, writes.count)])
+    }
+  }
+
   func ingestDelta(
     _ cursor: GmailSyncState, startedAt: Date, database: any DatabaseWriter
   ) async throws -> GmailInboxIngestReport {
@@ -130,11 +136,13 @@ extension GmailInboxIngestor {
       guard !Task.isCancelled else { break }
       let readable = landed.filter { !$0.wasCancelled }
       let writes = readable.filter { $0.message != nil || $0.labels != nil || $0.departed }
-      let committed = await commitDeltaWrites(writes, accountID: accountID, acquiredAt: acquiredAt,
-        namespace: namespace, database: database, progress: reportProgress)
-      pieces.append(contentsOf: committed.pieces)
-      failures.append(contentsOf: committed.failures)
-      reportProgress = committed.progress
+      for batch in Self.writeBatches(writes) {
+        let committed = await commitDeltaWrites(batch, accountID: accountID,
+          acquiredAt: acquiredAt, namespace: namespace, database: database, progress: reportProgress)
+        pieces.append(contentsOf: committed.pieces)
+        failures.append(contentsOf: committed.failures)
+        reportProgress = committed.progress
+      }
       for result in readable {
         if let failure = result.failure { failures.append(failure) }
         if result.isFullRead { reportProgress.fullReads += 1 } else { reportProgress.labelsOnlyReads += 1 }

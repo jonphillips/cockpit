@@ -2,7 +2,7 @@ import Foundation
 import SQLiteData
 
 /// The unresolved Find proposal attached to one Reader ContentPiece.
-public struct PendingFindForContentPieceRequest: FetchKeyRequest {
+public struct PendingFindForContentPieceRequest: CockpitFetchKeyRequest {
   public struct Value: Equatable, Sendable {
     public var find: PendingFind?
     public var recipeFind: PendingFind?

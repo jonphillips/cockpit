@@ -4,7 +4,7 @@ import SQLiteData
 /// The current claim judgment named for this materialised Edition entry. A superseded or retired
 /// claim deliberately stops offering correction: the Reader still preserves its historical
 /// rationale, while correction belongs to the current understanding that replaced it.
-public struct MatchedPersonalKnowledgeClaimRequest: FetchKeyRequest {
+public struct MatchedPersonalKnowledgeClaimRequest: CockpitFetchKeyRequest {
   public struct Value: Equatable, Sendable {
     public var claim: PersonalKnowledgeRequest.Row?
     public init() {}

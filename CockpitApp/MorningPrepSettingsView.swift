@@ -86,7 +86,13 @@ private func runDetails(_ run: MorningPrepRun, records: [MorningPrepRun], isLive
 
 private func writeDescription(_ writes: MorningPrepWriteBreakdown) -> String {
   let slowest = writes.slowestWrite.map { " · slowest wait \(String(format: "%.1f", $0.waitSeconds)) s" } ?? ""
-  return "\(writes.commits) commits · wait \(String(format: "%.1f", writes.writeWaitSeconds)) s · work \(String(format: "%.1f", writes.writeWorkSeconds)) s · return \(String(format: "%.1f", writes.writeReturnSeconds)) s\(slowest)"
+  let rolledBack: String
+  if let count = writes.rolledBack, count > 0 {
+    rolledBack = " · rolled back \(count) (\(writes.rolledBackMessages ?? 0) messages, \(String(format: "%.1f", writes.rolledBackSeconds ?? 0)) s)"
+  } else {
+    rolledBack = ""
+  }
+  return "\(writes.commits) commits · wait \(String(format: "%.1f", writes.writeWaitSeconds)) s · work \(String(format: "%.1f", writes.writeWorkSeconds)) s · return \(String(format: "%.1f", writes.writeReturnSeconds)) s\(slowest)\(rolledBack)"
 }
 
 private func morningPrepStatusLabel(_ status: MorningPrepRunStatus) -> String {

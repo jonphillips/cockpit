@@ -14,7 +14,7 @@ public final class ContentPieceListModel {
 
   @ObservationIgnored @Dependency(\.defaultDatabase) private var database
   @ObservationIgnored @Dependency(\.date.now) private var now
-  @ObservationIgnored @Fetch(ContentPieceListRequest()) public var content = .init()
+  @ObservationIgnored @CockpitFetch(ContentPieceListRequest()) public var content = .init()
   public var destination = Destination.all
   /// Later and Library are browse destinations; their list is the useful compact-width column.
   public var preferredCompactColumn: CompactNavigationColumn = .sidebar

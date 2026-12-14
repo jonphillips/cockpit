@@ -10,8 +10,8 @@ public final class FollowingModel {
   @ObservationIgnored @Dependency(\.feedClient) private var feedClient
   @ObservationIgnored @Dependency(\.uuid) private var uuid
   @ObservationIgnored private let morningPrep: MorningPrep?
-  @ObservationIgnored @Fetch(FollowingRequest()) public var following = .init()
-  @ObservationIgnored @Fetch(TransactionalCorrectionRequest())
+  @ObservationIgnored @CockpitFetch(FollowingRequest()) public var following = .init()
+  @ObservationIgnored @CockpitFetch(TransactionalCorrectionRequest())
   public var transactionalCorrections = TransactionalCorrectionRequest.Value()
 
   public var addURL = ""

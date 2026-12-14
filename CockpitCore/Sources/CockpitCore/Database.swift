@@ -199,6 +199,9 @@ enum CockpitMigrations {
         """
       ).execute(db)
     }
+    migrator.registerMigration("Index artifacts by provider ID") { db in
+      try #sql("CREATE INDEX \"index_artifacts_on_providerID\" ON \"artifacts\" (\"providerID\")").execute(db)
+    }
     return migrator
   }
 }

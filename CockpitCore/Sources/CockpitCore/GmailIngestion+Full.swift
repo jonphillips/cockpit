@@ -13,19 +13,16 @@ extension GmailInboxIngestor {
     var reportProgress = GmailInboxProgress()
     let writeClock = self.writeClock
     let writeBreakdown = Mutex(MorningPrepWriteBreakdown())
-    reportProgress.changesSeen = snapshot.messages.count + snapshot.failures.count
-    reportProgress.fullReads = snapshot.messages.count
-    reportProgress.failures = snapshot.failures.count
-    reportProgress.readingSeconds = ProcessInfo.processInfo.systemUptime - readStarted
-    await progress?(reportProgress)
+    reportProgress = await publishReadProgress(snapshot, startedAt: readStarted, progress: reportProgress)
 
     // Each message gets its own durable write so a write failure can't discard its neighbours.
     for message in snapshot.messages {
       try Task.checkCancellation()
       let artifactID = makeUUID()
+      let measurement = Mutex<MorningPrepWriteMeasurement?>(nil)
       do {
-        let piece = try await measuredDatabaseWrite(to: database, clock: writeClock, record: { measurement in
-          writeBreakdown.withLock { $0.record(measurement) }
+        let piece = try await measuredDatabaseWrite(to: database, clock: writeClock, record: { measured in
+          measurement.withLock { $0 = measured }
         }) { db in
           let recorded = try Self.record(
             message: message, artifactID: artifactID, accountID: snapshot.accountID,
@@ -33,18 +30,19 @@ extension GmailInboxIngestor {
           let classified = try EmailTreatmentOperations.classify(emailContentPieceIDs: [recorded.id], in: db)
           return classified.first(where: { $0.id == recorded.id }) ?? recorded
         }
+        if let measured = measurement.withLock({ $0 }) { writeBreakdown.withLock { $0.record(measured) } }
         pieces.append(piece)
         reportProgress.messagesWritten += 1
       } catch is CancellationError {
+        if let measured = measurement.withLock({ $0 }) { writeBreakdown.withLock { $0.recordRollback(measured, messages: 1) } }
+        reportProgress = await publishWriteProgress(writeBreakdown.withLock { $0 }, progress: reportProgress)
         throw CancellationError()
       } catch {
+        if let measured = measurement.withLock({ $0 }) { writeBreakdown.withLock { $0.recordRollback(measured, messages: 1) } }
         failures.append(GmailInboxMessageFailure(messageID: message.id, description: error.localizedDescription))
         reportProgress.failures += 1
       }
-      let breakdown = writeBreakdown.withLock { $0 }
-      reportProgress.writeBreakdown = breakdown
-      reportProgress.writingSeconds = breakdown.writeWaitSeconds + breakdown.writeWorkSeconds + breakdown.writeReturnSeconds
-      await progress?(reportProgress)
+      reportProgress = await publishWriteProgress(writeBreakdown.withLock { $0 }, progress: reportProgress)
     }
     try await reconcileUnlinkedArtifacts(in: database)
     if let treatmentProcessor {
@@ -61,9 +59,31 @@ extension GmailInboxIngestor {
     try await Self.advanceCursorIfClean(
       snapshot: snapshot, failures: failures, at: startedAt,
       readStateRefreshCompletedAt: refreshedAt, promotionsSince: startedAt, database: database)
-    let reportSnapshot = GmailInboxSnapshot(
-      accountID: snapshot.accountID, historyID: snapshot.historyID, pageCount: snapshot.pageCount,
-      messages: snapshot.messages, failures: failures)
-    return GmailInboxIngestReport(snapshot: reportSnapshot, contentPieces: pieces, progress: reportProgress)
+    return GmailInboxIngestReport(
+      snapshot: GmailInboxSnapshot(accountID: snapshot.accountID, historyID: snapshot.historyID,
+        pageCount: snapshot.pageCount, messages: snapshot.messages, failures: failures),
+      contentPieces: pieces, progress: reportProgress)
+  }
+
+  private func publishWriteProgress(
+    _ breakdown: MorningPrepWriteBreakdown, progress: GmailInboxProgress
+  ) async -> GmailInboxProgress {
+    var progress = progress
+    progress.writeBreakdown = breakdown
+    progress.writingSeconds = breakdown.writeWaitSeconds + breakdown.writeWorkSeconds + breakdown.writeReturnSeconds
+    await self.progress?(progress)
+    return progress
+  }
+
+  private func publishReadProgress(
+    _ snapshot: GmailInboxSnapshot, startedAt: Double, progress: GmailInboxProgress
+  ) async -> GmailInboxProgress {
+    var progress = progress
+    progress.changesSeen = snapshot.messages.count + snapshot.failures.count
+    progress.fullReads = snapshot.messages.count
+    progress.failures = snapshot.failures.count
+    progress.readingSeconds = ProcessInfo.processInfo.systemUptime - startedAt
+    await self.progress?(progress)
+    return progress
   }
 }

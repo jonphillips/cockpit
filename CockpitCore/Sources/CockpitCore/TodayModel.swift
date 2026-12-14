@@ -53,8 +53,8 @@ public final class TodayModel {
   @ObservationIgnored @Dependency(\.modelClient) private var modelClient
   @ObservationIgnored private var listedFeedsModel: ListedFeedsModel?
   public let dispositionQueue: GmailDispositionQueue
-  @ObservationIgnored @Fetch(TodayRequest()) public var content = .init()
-  @ObservationIgnored @Fetch(OfferReviewRequest(heroLimit: 4)) public var offers = OfferReviewRequest.Value()
+  @ObservationIgnored @CockpitFetch(TodayRequest()) public var content = .init()
+  @ObservationIgnored @CockpitFetch(OfferReviewRequest(heroLimit: 4)) public var offers = OfferReviewRequest.Value()
   public var recentTrashes = RecentTrashRequest.Value()
   public var selectedContentPieceID: ContentPiece.ID?
   public var errorMessage: String?

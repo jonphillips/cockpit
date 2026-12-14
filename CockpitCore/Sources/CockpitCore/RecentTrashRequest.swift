@@ -3,7 +3,7 @@ import SQLiteData
 
 /// The deliberately small, consultable trace for Gmail Trash operations. It is a projection of the
 /// existing disposition log, not a second history table.
-public struct RecentTrashRequest: FetchKeyRequest {
+public struct RecentTrashRequest: CockpitFetchKeyRequest {
   /// The trace is a recent-glance, not the whole history — bound it so the query and the list stay
   /// small as the disposition log grows. Undo of anything older still works from its own row.
   static let limit = 100

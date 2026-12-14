@@ -15,6 +15,12 @@ public struct EmailSenderTreatmentOverride: Codable, Equatable, Identifiable, Se
   }
 }
 
+@Selection
+struct GmailTreatmentArtifactLookup: Equatable, Sendable {
+  let streamID: Stream.ID?
+  let providerProvenance: String?
+}
+
 /// Deterministic classifier for S5's treatment hierarchy. It only routes mail: it does not score,
 /// suppress, archive, or otherwise mutate the Gmail provider.
 public enum EmailTreatmentOperations {
@@ -35,6 +41,7 @@ public enum EmailTreatmentOperations {
         let artifact = try (Artifact
           .where { $0.contentPieceID.eq(id) && $0.transport.eq(StreamTransport.gmail) }
           .order { $0.acquiredAt.desc() }
+          .select { GmailTreatmentArtifactLookup.Columns(streamID: $0.streamID, providerProvenance: $0.providerProvenance) }
           .fetchOne(db))
       else { return nil }
 

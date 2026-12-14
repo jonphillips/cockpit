@@ -20,10 +20,10 @@ public final class ContentPieceReaderModel {
   @ObservationIgnored @Dependency(\.gmailReadStateClient) var readStateClient
   @ObservationIgnored @Dependency(\.findReferralHandoffClient) var findReferralClient
   @ObservationIgnored @Dependency(\.uuid) var uuid
-  @ObservationIgnored @Fetch public var content = ContentPieceReaderRequest.Value()
-  @ObservationIgnored @Fetch public var pendingFindContent = PendingFindForContentPieceRequest.Value()
-  @ObservationIgnored @Fetch public var readerTeaching = ReaderTeachingClaimRequest.Value()
-  @ObservationIgnored @Fetch public var matchedPersonalKnowledge = MatchedPersonalKnowledgeClaimRequest.Value()
+  @ObservationIgnored @CockpitFetch public var content = ContentPieceReaderRequest.Value()
+  @ObservationIgnored @CockpitFetch public var pendingFindContent = PendingFindForContentPieceRequest.Value()
+  @ObservationIgnored @CockpitFetch public var readerTeaching = ReaderTeachingClaimRequest.Value()
+  @ObservationIgnored @CockpitFetch public var matchedPersonalKnowledge = MatchedPersonalKnowledgeClaimRequest.Value()
   public let contentPieceID: ContentPiece.ID
   public internal(set) var messageInfo: MessageInfo?
   public internal(set) var routingResolution: CurationRoutingResolution?
@@ -46,13 +46,13 @@ public final class ContentPieceReaderModel {
   ) {
     self.contentPieceID = contentPieceID
     self.dispositionQueue = dispositionQueue
-    _content = Fetch(wrappedValue: .init(), ContentPieceReaderRequest(contentPieceID: contentPieceID))
-    _pendingFindContent = Fetch(
+    _content = CockpitFetch(wrappedValue: .init(), ContentPieceReaderRequest(contentPieceID: contentPieceID))
+    _pendingFindContent = CockpitFetch(
       wrappedValue: .init(), PendingFindForContentPieceRequest(contentPieceID: contentPieceID))
-    _readerTeaching = Fetch(
+    _readerTeaching = CockpitFetch(
       wrappedValue: .init(), ReaderTeachingClaimRequest(contentPieceID: contentPieceID)
     )
-    _matchedPersonalKnowledge = Fetch(
+    _matchedPersonalKnowledge = CockpitFetch(
       wrappedValue: .init(),
       MatchedPersonalKnowledgeClaimRequest(claimID: matchedPersonalKnowledgeClaimID)
     )

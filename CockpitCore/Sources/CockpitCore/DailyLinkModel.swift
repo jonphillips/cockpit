@@ -9,7 +9,7 @@ public final class DailyLinkModel {
   @ObservationIgnored @Dependency(\.defaultDatabase) private var database
   @ObservationIgnored @Dependency(\.uuid) private var uuid
   @ObservationIgnored @Dependency(\.date.now) private var now
-  @ObservationIgnored @Fetch(DailyLinkRequest()) public var content = DailyLinkRequest.Value()
+  @ObservationIgnored @CockpitFetch(DailyLinkRequest()) public var content = DailyLinkRequest.Value()
   public var errorMessage: String?
 
   public init() {}

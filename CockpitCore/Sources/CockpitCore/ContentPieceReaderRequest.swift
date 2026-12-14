@@ -3,7 +3,7 @@ import SQLiteData
 
 /// The ContentPiece-shaped projection used by the single Reader outside an Edition. Edition adds
 /// rationale and resolution state as an optional context layer; the substance lives here.
-public struct ContentPieceReaderRequest: FetchKeyRequest {
+public struct ContentPieceReaderRequest: CockpitFetchKeyRequest {
   @Selection
   struct BaseRow: Equatable, Identifiable, Sendable {
     let id: ContentPiece.ID

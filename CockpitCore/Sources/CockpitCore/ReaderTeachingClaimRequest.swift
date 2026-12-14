@@ -3,7 +3,7 @@ import SQLiteData
 
 /// The current understanding explicitly taught from the ContentPiece in the Reader. This is a
 /// narrow contextual route into S2 correction, not a general Personal Knowledge browse surface.
-public struct ReaderTeachingClaimRequest: FetchKeyRequest {
+public struct ReaderTeachingClaimRequest: CockpitFetchKeyRequest {
   public struct Value: Equatable, Sendable {
     public var claim: PersonalKnowledgeRequest.Row?
     public init() {}

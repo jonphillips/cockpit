@@ -21,6 +21,11 @@ public struct TodayAttention: Equatable, Identifiable, Sendable {
   }
 }
 
+@Selection
+struct DepartedGmailArtifactLookup: Equatable, Sendable {
+  let contentPieceID: ContentPiece.ID?
+}
+
 /// Deterministic, Cockpit-local Today resolution. The API intentionally has no provider client:
 /// provider mutation begins only after Gate 3 and an explicit authorized disposition policy.
 public enum TodayAttentionOperations {
@@ -62,9 +67,10 @@ public enum TodayAttentionOperations {
     let cockpitDisposedProviderIDs = Set(
       try GmailDispositionLogEntry.where { $0.reversedAt.is(nil) }.fetchAll(db).map(\.providerID))
     for providerID in Set(providerIDs) where !cockpitDisposedProviderIDs.contains(providerID) {
-      guard let artifact = try Artifact.where({
+      guard let artifact = try (Artifact.where({
         $0.transport.eq(StreamTransport.gmail) && $0.providerID.eq(providerID)
-      }).fetchOne(db), let contentPieceID = artifact.contentPieceID else { continue }
+      }).select { DepartedGmailArtifactLookup.Columns(contentPieceID: $0.contentPieceID) }
+        .fetchOne(db)), let contentPieceID = artifact.contentPieceID else { continue }
       try TodayAttention.insert {
         TodayAttention.Draft(contentPieceID: contentPieceID, clearedAt: date)
       } onConflictDoUpdate: { _ in }.execute(db)
