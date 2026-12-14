@@ -27,16 +27,23 @@ public struct MorningPrepWriteBreakdown: Codable, Equatable, Sendable {
   public var writeWorkSeconds: Double
   public var writeReturnSeconds: Double
   public var slowestWrite: MorningPrepWriteMeasurement?
+  public var rolledBack: Int?
+  public var rolledBackMessages: Int?
+  public var rolledBackSeconds: Double?
 
   public init(
     commits: Int = 0, writeWaitSeconds: Double = 0, writeWorkSeconds: Double = 0,
-    writeReturnSeconds: Double = 0, slowestWrite: MorningPrepWriteMeasurement? = nil
+    writeReturnSeconds: Double = 0, slowestWrite: MorningPrepWriteMeasurement? = nil,
+    rolledBack: Int? = nil, rolledBackMessages: Int? = nil, rolledBackSeconds: Double? = nil
   ) {
     self.commits = commits
     self.writeWaitSeconds = writeWaitSeconds
     self.writeWorkSeconds = writeWorkSeconds
     self.writeReturnSeconds = writeReturnSeconds
     self.slowestWrite = slowestWrite
+    self.rolledBack = rolledBack
+    self.rolledBackMessages = rolledBackMessages
+    self.rolledBackSeconds = rolledBackSeconds
   }
 
   public mutating func record(_ measurement: MorningPrepWriteMeasurement) {
@@ -45,5 +52,11 @@ public struct MorningPrepWriteBreakdown: Codable, Equatable, Sendable {
     writeWorkSeconds += measurement.workSeconds
     writeReturnSeconds += measurement.returnSeconds
     if measurement.totalSeconds > (slowestWrite?.totalSeconds ?? 0) { slowestWrite = measurement }
+  }
+
+  public mutating func recordRollback(_ measurement: MorningPrepWriteMeasurement, messages: Int) {
+    rolledBack = (rolledBack ?? 0) + 1
+    rolledBackMessages = (rolledBackMessages ?? 0) + messages
+    rolledBackSeconds = (rolledBackSeconds ?? 0) + measurement.totalSeconds
   }
 }

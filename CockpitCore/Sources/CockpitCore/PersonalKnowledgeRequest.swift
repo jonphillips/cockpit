@@ -1,7 +1,7 @@
 import Foundation
 import SQLiteData
 
-public struct PersonalKnowledgeRequest: FetchKeyRequest {
+public struct PersonalKnowledgeRequest: CockpitFetchKeyRequest {
   @Selection
   public struct Row: Equatable, Identifiable, Sendable {
     public let id: PersonalKnowledgeClaim.ID

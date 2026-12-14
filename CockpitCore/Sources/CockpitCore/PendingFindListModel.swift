@@ -11,7 +11,7 @@ public final class PendingFindListModel {
   @ObservationIgnored @Dependency(\.findReferralHandoffClient) private var findReferralClient
   @ObservationIgnored @Dependency(\.date.now) private var now
   @ObservationIgnored @Dependency(\.uuid) private var uuid
-  @ObservationIgnored @Fetch(PendingFindListRequest()) public var content = .init()
+  @ObservationIgnored @CockpitFetch(PendingFindListRequest()) public var content = .init()
   public private(set) var showDismissed = false
   public var selectedFindID: PendingFind.ID?
   public internal(set) var undoBatch: [PendingFind.ID]?

@@ -1,7 +1,7 @@
 import Foundation
 import SQLiteData
 
-public struct ContentPieceListRequest: FetchKeyRequest {
+public struct ContentPieceListRequest: CockpitFetchKeyRequest {
   @Selection
   public struct Row: Equatable, Identifiable, Sendable {
     public let id: ContentPiece.ID

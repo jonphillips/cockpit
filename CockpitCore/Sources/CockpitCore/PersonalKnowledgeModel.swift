@@ -37,8 +37,8 @@ public final class PersonalKnowledgeModel {
   @ObservationIgnored @Dependency(\.apiKeyStore) private var apiKeyStore
   @ObservationIgnored @Dependency(\.frontierPreferenceStore) private var preferenceStore
   @ObservationIgnored @Dependency(\.uuid) private var uuid
-  @ObservationIgnored @Fetch(PersonalKnowledgeRequest()) public var knowledge = .init()
-  @ObservationIgnored @Fetch(PersonalKnowledgeHypothesisRequest()) public var hypothesisCandidates = .init()
+  @ObservationIgnored @CockpitFetch(PersonalKnowledgeRequest()) public var knowledge = .init()
+  @ObservationIgnored @CockpitFetch(PersonalKnowledgeHypothesisRequest()) public var hypothesisCandidates = .init()
 
   public var directTeaching = PersonalKnowledgeDraft()
   public var correctionDraft = PersonalKnowledgeDraft()

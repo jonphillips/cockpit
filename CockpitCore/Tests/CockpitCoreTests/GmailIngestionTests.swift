@@ -15,6 +15,97 @@ import Testing
   }
 )
 struct GmailIngestionTests {
+  @Test("Mail write batches cap commits at ten messages")
+  func mailWriteBatchesAreCapped() {
+    let writes = (0..<25).map { index in
+      GmailDeltaReadResult(
+        message: nil, labels: nil, artifactID: nil,
+        change: GmailInboxChange(id: "message-\(index)", category: .primary), departed: false,
+        failure: nil, isFullRead: false, readingSeconds: 0)
+    }
+    let batches = GmailInboxIngestor.writeBatches(writes)
+    #expect(batches.map(\.count) == [10, 10, 5])
+    #expect(batches.flatMap { $0 }.count == writes.count)
+  }
+
+  @Test("Delta batches of 10, 10, and 5 keep the first 20 when the last write is cancelled")
+  func cancelledThirdMailWriteBatchKeepsFirstTwenty() async throws {
+    try await seedCursor()
+    let readGate = DeltaReadGate()
+    let allReadsStarted = DeltaReadCountSignal(expected: 25)
+    let allReadsReturned = DeltaReadCountSignal(expected: 25)
+    let writerReady = DeltaWriteSignal()
+    let releaseWriter = DispatchSemaphore(value: 0)
+    let secondCommitReturned = DeltaWriteSignal()
+    let thirdCommitCalled = DeltaWriteSignal()
+    let resumeAfterSecond = DispatchSemaphore(value: 0)
+    let writeClockCalls = Mutex(0)
+    let changes = GmailInboxChangeSet(
+      accountID: "jon@example.com", historyID: "batch-cancel-h2", pageCount: 1,
+      changes: (1...25).map { GmailInboxChange(id: "batch-\($0)", category: .primary) })
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse }, inboxChangeSet: { _, _, _ in changes },
+      readMessage: { id, category in
+        await allReadsStarted.signal()
+        await readGate.pause()
+        await allReadsReturned.signal()
+        return Self.simpleMessage(id: id, threadID: "thread-\(id)", subject: id, category: category)
+      }, readLabels: { _ in GmailInboxLabels(isUnread: false) })
+    let task = Task {
+      let ingestor = GmailInboxIngestor(
+        client: client,
+        writeClock: {
+          let call = writeClockCalls.withLock { value -> Int in
+            value += 1
+            return value
+          }
+          if call == 8 {
+            Task { await secondCommitReturned.signal() }
+            resumeAfterSecond.wait()
+          } else if call == 9 {
+            Task { await thirdCommitCalled.signal() }
+          }
+          return Double(call)
+        }
+      )
+      var initialProgress = GmailInboxProgress()
+      initialProgress.changesSeen = changes.changes.count
+      return await ingestor.processDeltaChanges(
+        changes, held: [:], initialProgress: initialProgress,
+        acquiredAt: Date(timeIntervalSince1970: 1_700_000_100), database: database,
+        readLimit: 25, waitForReadPumpBeforeProcessing: true)
+    }
+
+    await allReadsStarted.wait()
+    await readGate.release()
+    await allReadsReturned.wait()
+    await secondCommitReturned.wait()
+    let heldWriter = Task {
+      try await database.write { _ in
+        Task { await writerReady.signal() }
+        releaseWriter.wait()
+      }
+    }
+    await writerReady.wait()
+    resumeAfterSecond.signal()
+    await thirdCommitCalled.wait()
+    task.cancel()
+    releaseWriter.signal()
+    _ = try await heldWriter.value
+    let batch = await task.value
+
+    let saved = try await database.read { db in
+      (try GmailSyncState.all.fetchAll(db).first?.historyID,
+       try ContentPiece.where { $0.title.like("batch-%") }.fetchCount(db))
+    }
+    #expect(writeClockCalls.withLock { $0 } == 10)
+    #expect(saved.0 == "cursor-old")
+    #expect(saved.1 == 20)
+    #expect(batch.progress.messagesWritten == 20)
+    #expect(batch.progress.writeBreakdown?.commits == 2)
+    #expect(batch.progress.writeBreakdown?.rolledBack == 1)
+    #expect(batch.progress.writeBreakdown?.rolledBackMessages == 5)
+  }
   @Dependency(\.defaultDatabase) private var database
   private func seedCursor(_ messages: [GmailInboxMessage] = []) async throws {
     let cursorTestDate = Date(timeIntervalSince1970: 1_700_000_000)
@@ -611,6 +702,8 @@ struct GmailIngestionTests {
     #expect(saved?.historyID == "commit-cancel-h1")
     #expect(progress.withLock { $0?.messagesWritten } == 0)
     #expect(progress.withLock { $0?.failures } == 0)
+    #expect(progress.withLock { $0?.writeBreakdown?.rolledBack } == 1)
+    #expect(progress.withLock { $0?.writeBreakdown?.rolledBackMessages } == 1)
 
     let retryIDs = Mutex<[String]>([])
     let retry = GmailInboxClient(

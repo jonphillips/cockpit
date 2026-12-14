@@ -19,15 +19,7 @@ struct ArtifactScreenReadTests {
     }
     let inWriteReturn = Mutex(false)
     let statements = Mutex<[String]>([])
-    var configuration = Configuration()
-    configuration.prepareDatabase { db in
-      db.trace(options: .statement) { event in
-        guard case let .statement(statement) = event else { return }
-        guard inWriteReturn.withLock({ $0 }) else { return }
-        statements.withLock { $0.append(statement.sql) }
-      }
-    }
-    let database = try DatabasePool(path: path, configuration: configuration)
+    let database = try DatabasePool(path: path)
     try CockpitMigrations.makeMigrator().migrate(database)
     let original = Self.message(id: "existing", subject: "Original subject", unread: false)
     let initialTime = Date(timeIntervalSince1970: 1_000)
@@ -51,20 +43,27 @@ struct ArtifactScreenReadTests {
       try Artifact.find(existingArtifactID).update { $0.streamID = #bind(streamID) }.execute(db)
     }
 
-    let today = Fetch(wrappedValue: TodayRequest.Value(), TodayRequest(), database: database)
-    let readingQueue = Fetch(
+    let today = CockpitFetch(wrappedValue: TodayRequest.Value(), TodayRequest(), database: database)
+    let readingQueue = CockpitFetch(
       wrappedValue: TodayReadingQueueRequest.Value(), TodayReadingQueueRequest(), database: database)
-    let finds = Fetch(
+    let finds = CockpitFetch(
       wrappedValue: PendingFindListRequest.Value(), PendingFindListRequest(), database: database)
-    let list = Fetch(
+    let list = CockpitFetch(
       wrappedValue: ContentPieceListRequest.Value(), ContentPieceListRequest(), database: database)
-    let streamHandling = Fetch(
+    let streamHandling = CockpitFetch(
       wrappedValue: StreamHandlingRequest.Value(), StreamHandlingRequest(streamID: streamID), database: database)
     try await today.load()
     try await readingQueue.load()
     try await finds.load()
     try await list.load()
     try await streamHandling.load()
+    try await database.write { db in
+      db.trace(options: .statement) { event in
+        guard case let .statement(statement) = event else { return }
+        guard inWriteReturn.withLock({ $0 }) else { return }
+        statements.withLock { $0.append(statement.sql) }
+      }
+    }
     statements.withLock { $0.removeAll() }
 
     let added = Self.message(id: "new", subject: "New subject", unread: true)
@@ -91,11 +90,25 @@ struct ArtifactScreenReadTests {
     let report = try await GmailInboxIngestor(
       client: client, now: { Date(timeIntervalSince1970: 2_000) }, writeClock: clock
     ).ingest(into: database)
+    let addedPieceID = try #require(report.contentPieces.first?.id)
+    let deadline = ContinuousClock.now + .seconds(2)
+    while ContinuousClock.now < deadline {
+      if today.wrappedValue.rows.contains(where: { $0.id == addedPieceID }),
+        readingQueue.wrappedValue.rows.contains(where: { $0.id == addedPieceID }),
+        list.wrappedValue.rows.contains(where: { $0.id == addedPieceID }) { break }
+      await Task.yield()
+    }
 
     let commitStatements = statements.withLock { $0 }
     #expect(report.contentPieces.count == 1)
-    #expect(commitStatements.contains {
+    #expect(today.wrappedValue.rows.contains { $0.id == addedPieceID })
+    #expect(readingQueue.wrappedValue.rows.contains { $0.id == addedPieceID })
+    #expect(list.wrappedValue.rows.contains { $0.id == addedPieceID })
+    #expect(!commitStatements.contains {
       $0.localizedCaseInsensitiveContains("SELECT") && $0.localizedCaseInsensitiveContains("artifacts")
+    })
+    #expect(!commitStatements.contains {
+      $0.localizedCaseInsensitiveContains("SELECT") && $0.localizedCaseInsensitiveContains("contentPieces")
     })
     #expect(!commitStatements.contains { $0.localizedCaseInsensitiveContains("rawSourceText") })
     let artifacts = try await database.read { db in
@@ -151,7 +164,18 @@ struct ArtifactScreenReadTests {
       #expect(rows[0].id == artifactID)
       #expect(rows[0].providerID == "provider")
       #expect(rows[0].contentPieceID == pieceID)
+    }
+    try database.write { db in
+      for index in 0..<100 {
+        try #sql("""
+          INSERT INTO "artifacts" ("id", "transport", "providerID", "acquiredAt")
+          VALUES (\(bind: UUID()), 'gmail', \(bind: "other-\(index)"), '2026-12-12 12:00:00')
+          """).execute(db)
+      }
+      try #sql("ANALYZE").execute(db)
+    }
 
+    try database.read { db in
       // Plan the SQL the app actually runs, not a hand-written copy of it.
       let traced = Mutex<[String]>([])
       db.trace(options: .statement) { event in
@@ -174,9 +198,11 @@ struct ArtifactScreenReadTests {
         "\(streamHandlingSQL)\n\(streamDetails)")
       for sql in artifactReads where sql != streamHandlingSQL {
         let details = try Row.fetchAll(db, sql: "EXPLAIN QUERY PLAN \(sql)").map { $0["detail"] as String }
-        #expect(
-          details.contains { $0.contains("artifacts USING COVERING INDEX index_artifacts_for_screen_reads") },
-          "\(sql)\n\(details)")
+        if sql.contains("JOIN \"artifacts\"") {
+          #expect(details.contains { $0.contains("artifacts USING INDEX index_artifacts_on_providerID") }, "\(sql)\n\(details)")
+        } else {
+          #expect(details.contains { $0.contains("artifacts USING COVERING INDEX index_artifacts_for_screen_reads") }, "\(sql)\n\(details)")
+        }
       }
       let indexSQL = try #sql("""
         SELECT sql FROM sqlite_master
@@ -188,6 +214,29 @@ struct ArtifactScreenReadTests {
         WHERE type = 'index' AND name = 'index_artifacts_on_streamID_contentPieceID'
         """, as: String.self).fetchOne(db)
       #expect(streamIndex?.contains("\"streamID\", \"contentPieceID\"") == true)
+
+      let providerPlan = try Row.fetchAll(
+        db, sql: "EXPLAIN QUERY PLAN SELECT \"id\", \"streamID\" FROM \"artifacts\" WHERE \"providerID\" = 'provider'")
+        .map { $0["detail"] as String }
+      #expect(providerPlan.contains { $0.contains("SEARCH artifacts USING INDEX index_artifacts_on_providerID") }, "\(providerPlan)")
+      #expect(!providerPlan.contains { $0.contains("SCAN artifacts") }, "\(providerPlan)")
+
+      let departedPlan = try Row.fetchAll(
+        db, sql: "EXPLAIN QUERY PLAN SELECT \"contentPieceID\" FROM \"artifacts\" WHERE \"transport\" = 'gmail' AND \"providerID\" = 'provider'")
+        .map { $0["detail"] as String }
+      #expect(departedPlan.contains { $0.contains("SEARCH artifacts USING INDEX index_artifacts_on_providerID") }, "\(departedPlan)")
+      #expect(!departedPlan.contains { $0.contains("SCAN artifacts") }, "\(departedPlan)")
+
+      let classifyPlan = try Row.fetchAll(
+        db, sql: "EXPLAIN QUERY PLAN SELECT \"streamID\", \"providerProvenance\" FROM \"artifacts\" WHERE \"contentPieceID\" = '\(pieceID.uuidString)' AND \"transport\" = 'gmail' ORDER BY \"acquiredAt\" DESC LIMIT 1")
+        .map { $0["detail"] as String }
+      #expect(classifyPlan.contains { $0.contains("SEARCH artifacts USING INDEX index_artifacts_on_contentPieceID") }, "\(classifyPlan)")
+      #expect(!classifyPlan.contains { $0.contains("SCAN artifacts") }, "\(classifyPlan)")
+
+      let unresolvedPlan = try Row.fetchAll(
+        db, sql: "EXPLAIN QUERY PLAN SELECT \"id\", \"contentPieceID\", \"providerProvenance\" FROM \"artifacts\" WHERE \"transport\" = 'gmail' AND \"streamID\" IS NULL")
+        .map { $0["detail"] as String }
+      #expect(unresolvedPlan.contains { $0.contains("USING COVERING INDEX index_artifacts_for_screen_reads") }, "\(unresolvedPlan)")
     }
   }
 }

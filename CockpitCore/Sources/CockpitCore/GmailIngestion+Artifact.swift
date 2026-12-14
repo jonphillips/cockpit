@@ -1,6 +1,12 @@
 import Foundation
 import SQLiteData
 
+@Selection
+struct GmailArtifactStreamLookup: Equatable, Sendable {
+  let id: Artifact.ID
+  let streamID: Stream.ID?
+}
+
 extension GmailInboxIngestor {
   static func recordArtifact(
     message: GmailInboxMessage, artifactID: UUID, providerID: String, accountID: String,
@@ -10,7 +16,9 @@ extension GmailInboxIngestor {
     let provenanceJSON = String(data: try JSONEncoder().encode(provenance), encoding: .utf8)
     let matchedStreamID = try GmailStreamResolver.streamID(
       for: provenance, sender: message.sender, in: db)
-    if let artifact = try Artifact.where({ $0.providerID.eq(providerID) }).fetchOne(db) {
+    if let artifact = try (Artifact.where { $0.providerID.eq(providerID) }
+      .select { GmailArtifactStreamLookup.Columns(id: $0.id, streamID: $0.streamID) }
+      .fetchOne(db)) {
       // Provider IDs are account-scoped, so re-reads update the same Artifact even when a new
       // deterministic lookup now finds its Stream.
       try Artifact.find(artifact.id).update { row in

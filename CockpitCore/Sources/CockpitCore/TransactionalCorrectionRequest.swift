@@ -1,7 +1,7 @@
 import SQLiteData
 
 /// The explicit sender corrections that keep mail in the Transactional treatment.
-public struct TransactionalCorrectionRequest: FetchKeyRequest {
+public struct TransactionalCorrectionRequest: CockpitFetchKeyRequest {
   public struct Value: Equatable, Sendable {
     public var senders: [String] = []
     public init() {}

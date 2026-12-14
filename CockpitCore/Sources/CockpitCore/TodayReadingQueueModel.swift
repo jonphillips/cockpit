@@ -47,7 +47,7 @@ public final class TodayReadingQueueModel {
   @ObservationIgnored @Dependency(\.gmailDispositionClient) var dispositionClient
   @ObservationIgnored @Shared(.opinionRowOrder) public var opinionRowOrder = ContentRole.RowOrder.byNewsletter
   public let dispositionQueue: GmailDispositionQueue
-  @ObservationIgnored @Fetch(TodayReadingQueueRequest()) public var content = .init()
+  @ObservationIgnored @CockpitFetch(TodayReadingQueueRequest()) public var content = .init()
   @ObservationIgnored var presentedProcessContentPieceIDs: Set<ContentPiece.ID> = []
   var doneByID: [ContentPiece.ID: ContentRole] = [:]
   var doneTrackingDay: Date?

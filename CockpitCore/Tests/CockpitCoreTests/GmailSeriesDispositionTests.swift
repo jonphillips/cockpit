@@ -530,7 +530,7 @@ struct GmailSeriesDispositionTests {
     try await withDependencies {
       $0.gmailDispositionClient = log.client
     } operation: {
-      let model = TodayReadingQueueModel()
+      let model = TodayReadingQueueModel(dispositionQueue: GmailDispositionQueue())
       try await model.$content.load()
       model.resetDoneTrackingIfNeeded(at: Date(timeIntervalSince1970: 10_000))
 

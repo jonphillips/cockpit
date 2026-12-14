@@ -4,7 +4,7 @@ import SQLiteData
 /// The reachable-first projection for one Stream. It follows Stream membership through Artifacts,
 /// regardless of transport or current Gmail source disposition. A Stream is the durable route back
 /// to its ContentPieces; it is not a second Edition or Today attention state.
-public struct StreamHandlingRequest: FetchKeyRequest {
+public struct StreamHandlingRequest: CockpitFetchKeyRequest {
   @Selection
   public struct Row: Equatable, Identifiable, Sendable {
     public let id: ContentPiece.ID

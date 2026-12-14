@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-14 — Mail finds its rows by index, and screens refresh from a reader (`effort/mail-finds-its-rows-by-index-and`)
+
+- **Result:** Added indexed, projected Mail artifact lookups; ten-message commits; recorded rollback diagnostics; and constant-region reader observations for all CockpitCore fetch requests.
+- **Verification:** Ran against 4faf269 (pushed to origin/effort/mail-finds-its-rows-by-index-and). Passed: xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation build-for-testing; swift test --package-path CockpitCore; swiftlint lint --strict --no-cache; swift test --package-path CockpitCore --filter declaredTablesCoverSelectedRegions. Failed: none. 502 CockpitCore tests, strict lint, iOS build, and test-target build passed; device timing remains for Jon.
+- **Owed:** This slice's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-12 — Plan: Device passes pruned by the triage (`plan/device-pass-triage`)
 
 - **Result:** `device-passes.md` goes from 25 owed gates to 8, plus 2 held, applying the Cockpit section of

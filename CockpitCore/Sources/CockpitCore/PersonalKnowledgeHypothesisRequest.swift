@@ -4,7 +4,7 @@ import SQLiteData
 /// A transient question derived solely from recurring deliberate actions. It has no table and no
 /// synced state: dismissing it leaves no durable trace, while confirmation is the only operation
 /// that can write Personal Knowledge.
-public struct PersonalKnowledgeHypothesisRequest: FetchKeyRequest {
+public struct PersonalKnowledgeHypothesisRequest: CockpitFetchKeyRequest {
   public struct Candidate: Equatable, Identifiable, Sendable {
     public let subject: String
     /// The number of *distinct content pieces* on this subject that received an explicit action.

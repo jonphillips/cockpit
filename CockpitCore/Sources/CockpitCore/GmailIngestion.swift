@@ -3,6 +3,9 @@ import Foundation
 import SQLiteData
 
 public struct GmailInboxIngestor {
+  /// Ten messages is the maximum slice that stays well below Mail's 12-second share: the observed
+  /// full-table lookup cost was about 0.27 seconds per message (10 × 0.27 = 2.7 seconds).
+  static let maxMessagesPerCommit = 10
   @Dependency(\.uuid) var uuid
 
   public let client: GmailInboxClient

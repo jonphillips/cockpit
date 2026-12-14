@@ -183,7 +183,7 @@ public enum DailyLinkOperations {
   }
 }
 
-public struct DailyLinkRequest: FetchKeyRequest {
+public struct DailyLinkRequest: CockpitFetchKeyRequest {
   public struct Value: Equatable, Sendable {
     public var links: [DailyLink] = []
     public init() {}

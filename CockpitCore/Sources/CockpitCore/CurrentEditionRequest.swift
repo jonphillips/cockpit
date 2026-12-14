@@ -4,7 +4,7 @@ import SQLiteData
 /// The latest materialised Edition and its entries, read entirely from stored state — no judgment
 /// re-run, no re-derivation (ADR-0001 D5; done-criterion 4). A closed Edition renders from exactly
 /// these rows.
-public struct CurrentEditionRequest: FetchKeyRequest {
+public struct CurrentEditionRequest: CockpitFetchKeyRequest {
   @Selection
   public struct Row: Equatable, Identifiable, Sendable {
     public let id: EditionEntry.ID

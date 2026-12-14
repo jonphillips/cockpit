@@ -4,7 +4,7 @@ import Observation
 import SQLiteData
 
 /// The enabled policies, for a settings surface to reflect and toggle.
-public struct GmailDispositionPolicyRequest: FetchKeyRequest {
+public struct GmailDispositionPolicyRequest: CockpitFetchKeyRequest {
   public struct Value: Equatable, Sendable {
     public var enabledKinds: Set<GmailDispositionPolicyKind> = []
     public init() {}
@@ -27,7 +27,7 @@ public struct GmailDispositionPolicyRequest: FetchKeyRequest {
 public final class GmailDispositionPolicyModel {
   @ObservationIgnored @Dependency(\.defaultDatabase) private var database
   @ObservationIgnored @Dependency(\.date.now) private var now
-  @ObservationIgnored @Fetch(GmailDispositionPolicyRequest()) public var policies = .init()
+  @ObservationIgnored @CockpitFetch(GmailDispositionPolicyRequest()) public var policies = .init()
   public var errorMessage: String?
 
   public init() {}

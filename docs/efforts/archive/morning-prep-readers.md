@@ -3,8 +3,8 @@
 Status: Ready
 Summary: This morning, every unattended run read the night's 40 new emails and then lost them. Each new message scans the whole `artifacts` table to find its row, so one commit of 40 needs about 11 s. Mail's 12 s ran out mid-commit, and the whole batch rolled back. Mail finds its rows through a new index and commits at most 10 messages at a time. Screens re-fetch on a reader after a write instead of on the writer, so a write returns as soon as it commits. One local index on a table that isn't synced; no column, sync, or sharing change.
 
-Dispatch 3 of [morning-prep-writes](archive/morning-prep-writes.md), written from the Ten mornings gate's first
-report. [Dispatch 2](archive/morning-prep-observations.md) named this step under "Not in this dispatch" if commits
+Dispatch 3 of [morning-prep-writes](morning-prep-writes.md), written from the Ten mornings gate's first
+report. [Dispatch 2](morning-prep-observations.md) named this step under "Not in this dispatch" if commits
 still took over 1 s to return. DECISIONS §35 and §38 stand unchanged.
 
 ## Evidence (architect, 2026-12-14)

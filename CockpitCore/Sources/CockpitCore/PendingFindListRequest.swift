@@ -1,7 +1,7 @@
 import Foundation
 import SQLiteData
 
-public struct PendingFindListRequest: FetchKeyRequest {
+public struct PendingFindListRequest: CockpitFetchKeyRequest {
   @Selection
   struct SelectedFind: Equatable, Identifiable, Sendable {
     let id: PendingFind.ID

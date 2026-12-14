@@ -6,10 +6,10 @@ import SQLiteData
 @MainActor
 @Observable
 public final class StreamHandlingModel {
-  @ObservationIgnored @Fetch public var content = StreamHandlingRequest.Value()
+  @ObservationIgnored @CockpitFetch public var content = StreamHandlingRequest.Value()
 
   public init(streamID: Stream.ID) {
-    _content = Fetch(wrappedValue: .init(), StreamHandlingRequest(streamID: streamID))
+    _content = CockpitFetch(wrappedValue: .init(), StreamHandlingRequest(streamID: streamID))
   }
 
   public var stream: Stream? { content.stream }

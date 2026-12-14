@@ -15,6 +15,19 @@ struct MorningPrepTests {
     #expect(measured.returnSeconds == 1)
   }
 
+  @Test("A failed write is recorded separately and older write records still decode")
+  func writeRollbackBreakdown() throws {
+    var breakdown = MorningPrepWriteBreakdown()
+    breakdown.recordRollback(.init(waitSeconds: 0.2, workSeconds: 1.1, returnSeconds: 0.4), messages: 10)
+    #expect(breakdown.rolledBack == 1)
+    #expect(breakdown.rolledBackMessages == 10)
+    #expect(abs((breakdown.rolledBackSeconds ?? 0) - 1.7) < 0.0001)
+    let priorJSON = #"{"commits":1,"writeWaitSeconds":0.1,"writeWorkSeconds":0.2,"writeReturnSeconds":0.3,"slowestWrite":null}"#
+    let decoded = try JSONDecoder().decode(MorningPrepWriteBreakdown.self, from: Data(priorJSON.utf8))
+    #expect(decoded.rolledBack == nil)
+    #expect(decoded.rolledBackMessages == nil)
+  }
+
   @Test("Slow SQL is captured only during a run, without bound arguments, and capped at ten")
   func slowStatementCapture() {
     let runID = UUID()

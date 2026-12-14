@@ -58,14 +58,26 @@ extension GmailInboxIngestor {
       updated.progress.writingSeconds += measurement.totalSeconds
       return updated
     } catch {
-      // A cancelled write was never committed; its reads remain eligible for the next run.
-      if error is CancellationError || Task.isCancelled {
-        return .init(pieces: [], failures: [], progress: progress)
-      }
-      var updatedProgress = progress
-      let failures = writes.map { GmailInboxMessageFailure(messageID: $0.change.id, description: error.localizedDescription) }
-      updatedProgress.failures += failures.count
-      return .init(pieces: [], failures: failures, progress: updatedProgress)
+      return failedDeltaWriteReport(error, writes: writes, measurement: measurement.withLock { $0 }, progress: progress)
     }
+  }
+
+  private func failedDeltaWriteReport(
+    _ error: any Error, writes: [GmailDeltaReadResult], measurement: MorningPrepWriteMeasurement?,
+    progress: GmailInboxProgress
+  ) -> GmailDeltaWriteReport {
+    var updated = progress
+    if let measurement {
+      var breakdown = updated.writeBreakdown ?? MorningPrepWriteBreakdown()
+      breakdown.recordRollback(measurement, messages: writes.count)
+      updated.writeBreakdown = breakdown
+      updated.writingSeconds += measurement.totalSeconds
+    }
+    guard error is CancellationError || Task.isCancelled else {
+      let failures = writes.map { GmailInboxMessageFailure(messageID: $0.change.id, description: error.localizedDescription) }
+      updated.failures += failures.count
+      return .init(pieces: [], failures: failures, progress: updated)
+    }
+    return .init(pieces: [], failures: [], progress: updated)
   }
 }

@@ -5,6 +5,12 @@ import SQLiteData
 /// locator and retained sender/List-ID evidence; it is not a sender-reputation heuristic or an
 /// email-delivered-Stream detector. Ambiguous evidence deliberately leaves an Artifact unlinked.
 enum GmailStreamResolver {
+  @Selection
+  struct UnresolvedArtifactLookup: Equatable, Sendable {
+    let id: Artifact.ID
+    let contentPieceID: ContentPiece.ID?
+    let providerProvenance: String?
+  }
   static func streamID(
     for provenance: GmailArtifactProvenance, sender: String?, in db: Database
   ) throws -> Stream.ID? {
@@ -37,7 +43,8 @@ enum GmailStreamResolver {
     let streams = try Stream.where { $0.transport.eq(StreamTransport.gmail) }.fetchAll(db)
     let artifacts = try Artifact.where {
       $0.transport.eq(StreamTransport.gmail) && $0.streamID.is(nil)
-    }.fetchAll(db)
+    }.select { UnresolvedArtifactLookup.Columns(id: $0.id, contentPieceID: $0.contentPieceID, providerProvenance: $0.providerProvenance) }
+      .fetchAll(db)
     var linked: [ContentPiece.ID] = []
     for artifact in artifacts {
       guard let provenance = decode(artifact.providerProvenance),

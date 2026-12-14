@@ -3,7 +3,7 @@ import SQLiteData
 
 /// Today-membership projection for offer review. Provider mutations and Cockpit attention remain
 /// separate: the request reuses Today's projection, then enriches those rows for the review cards.
-public struct OfferReviewRequest: FetchKeyRequest {
+public struct OfferReviewRequest: CockpitFetchKeyRequest {
   public struct Row: Equatable, Identifiable, Sendable {
     public let id: ContentPiece.ID
     public let role: ContentRole

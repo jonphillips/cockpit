@@ -1,7 +1,7 @@
 import Foundation
 import SQLiteData
 
-public struct FollowingRequest: FetchKeyRequest {
+public struct FollowingRequest: CockpitFetchKeyRequest {
   @Selection
   public struct Row: Equatable, Identifiable, Sendable {
     public let id: Stream.ID

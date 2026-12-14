@@ -5,7 +5,7 @@ import SQLiteData
 /// has not been explicitly cleared in Cockpit; there is no Gmail client on this path. Content role
 /// is resolved from the same locator routing used by Stream membership, so transport remains an
 /// acquisition detail rather than a surface section.
-public struct TodayRequest: FetchKeyRequest {
+public struct TodayRequest: CockpitFetchKeyRequest {
   @Selection
   public struct Row: Equatable, Identifiable, Sendable {
     public let id: ContentPiece.ID
