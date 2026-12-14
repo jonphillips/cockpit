@@ -19,8 +19,7 @@ packages:
   LLMClientKit:
     path: ../jon-platform/packages/LLMClientKit
   SQLiteData:
-    url: https://github.com/pointfreeco/sqlite-data
-    from: 1.8.0
+    path: ../jon-platform/Vendor/sqlite-data
   Dependencies:
     url: https://github.com/pointfreeco/swift-dependencies
     from: 1.0.0
