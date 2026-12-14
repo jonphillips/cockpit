@@ -111,7 +111,9 @@ extension GmailInboxIngestor {
 
   func processDeltaChanges(
     _ changes: GmailInboxChangeSet, held: [String: UUID], initialProgress: GmailInboxProgress,
-    acquiredAt: Date, database: any DatabaseWriter
+    acquiredAt: Date, database: any DatabaseWriter,
+    readLimit: Int = GmailInboxAPI.maxConcurrentMessageReads,
+    waitForReadPumpBeforeProcessing: Bool = false
   ) async -> GmailDeltaBatch {
     var reportProgress = initialProgress
     var pieces: [ContentPiece] = []
@@ -124,24 +126,20 @@ extension GmailInboxIngestor {
     }
     let namespace = identityNamespace
     let accountID = changes.accountID
-    let readLimit = GmailInboxAPI.maxConcurrentMessageReads
     let onProgress = progress
     let readClient = client
     let buffer = GmailDeltaReadBuffer()
-    var pendingWrites: [GmailDeltaReadResult] = []
     async let readPump: Void = Self.readDeltaContinuously(
       requests: requests, limit: readLimit, accountID: accountID, acquiredAt: acquiredAt,
       namespace: namespace, client: readClient, buffer: buffer)
+    if waitForReadPumpBeforeProcessing { _ = await readPump }
     while !Task.isCancelled, let landed = await buffer.nextBatch() {
       // Completed reads not committed before cancellation are deliberately retried next run.
       guard !Task.isCancelled else { break }
       let readable = landed.filter { !$0.wasCancelled }
       let writes = readable.filter { $0.message != nil || $0.labels != nil || $0.departed }
-      pendingWrites.append(contentsOf: writes)
-      while pendingWrites.count >= Self.maxMessagesPerCommit {
+      for batch in Self.writeBatches(writes) {
         guard !Task.isCancelled else { break }
-        let batch = Array(pendingWrites.prefix(Self.maxMessagesPerCommit))
-        pendingWrites.removeFirst(batch.count)
         let committed = await commitDeltaWrites(batch, accountID: accountID,
           acquiredAt: acquiredAt, namespace: namespace, database: database, progress: reportProgress)
         pieces.append(contentsOf: committed.pieces)
@@ -157,16 +155,6 @@ extension GmailInboxIngestor {
       await onProgress?(reportProgress)
     }
     _ = await readPump
-    if !Task.isCancelled {
-      for batch in Self.writeBatches(pendingWrites) {
-        guard !Task.isCancelled else { break }
-        let committed = await commitDeltaWrites(batch, accountID: accountID,
-          acquiredAt: acquiredAt, namespace: namespace, database: database, progress: reportProgress)
-        pieces.append(contentsOf: committed.pieces)
-        failures.append(contentsOf: committed.failures)
-        reportProgress = committed.progress
-      }
-    }
     return GmailDeltaBatch(pieces: pieces, failures: failures, progress: reportProgress)
   }
 

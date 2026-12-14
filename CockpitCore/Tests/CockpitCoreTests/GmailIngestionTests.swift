@@ -31,10 +31,14 @@ struct GmailIngestionTests {
   @Test("Delta batches of 10, 10, and 5 keep the first 20 when the last write is cancelled")
   func cancelledThirdMailWriteBatchKeepsFirstTwenty() async throws {
     try await seedCursor()
+    let readGate = DeltaReadGate()
+    let allReadsStarted = DeltaReadCountSignal(expected: 25)
+    let allReadsReturned = DeltaReadCountSignal(expected: 25)
+    let writerReady = DeltaWriteSignal()
+    let releaseWriter = DispatchSemaphore(value: 0)
     let secondCommitReturned = DeltaWriteSignal()
     let thirdCommitCalled = DeltaWriteSignal()
     let resumeAfterSecond = DispatchSemaphore(value: 0)
-    let resumeThirdCommit = DispatchSemaphore(value: 0)
     let writeClockCalls = Mutex(0)
     let changes = GmailInboxChangeSet(
       accountID: "jon@example.com", historyID: "batch-cancel-h2", pageCount: 1,
@@ -42,7 +46,10 @@ struct GmailIngestionTests {
     let client = GmailInboxClient(
       currentInbox: { throw GmailInboxError.noResponse }, inboxChangeSet: { _, _, _ in changes },
       readMessage: { id, category in
-        Self.simpleMessage(id: id, threadID: "thread-\(id)", subject: id, category: category)
+        await allReadsStarted.signal()
+        await readGate.pause()
+        await allReadsReturned.signal()
+        return Self.simpleMessage(id: id, threadID: "thread-\(id)", subject: id, category: category)
       }, readLabels: { _ in GmailInboxLabels(isUnread: false) })
     let task = Task {
       let ingestor = GmailInboxIngestor(
@@ -57,7 +64,6 @@ struct GmailIngestionTests {
             resumeAfterSecond.wait()
           } else if call == 9 {
             Task { await thirdCommitCalled.signal() }
-            resumeThirdCommit.wait()
           }
           return Double(call)
         }
@@ -66,14 +72,26 @@ struct GmailIngestionTests {
       initialProgress.changesSeen = changes.changes.count
       return await ingestor.processDeltaChanges(
         changes, held: [:], initialProgress: initialProgress,
-        acquiredAt: Date(timeIntervalSince1970: 1_700_000_100), database: database)
+        acquiredAt: Date(timeIntervalSince1970: 1_700_000_100), database: database,
+        readLimit: 25, waitForReadPumpBeforeProcessing: true)
     }
 
+    await allReadsStarted.wait()
+    await readGate.release()
+    await allReadsReturned.wait()
     await secondCommitReturned.wait()
+    let heldWriter = Task {
+      try await database.write { _ in
+        Task { await writerReady.signal() }
+        releaseWriter.wait()
+      }
+    }
+    await writerReady.wait()
     resumeAfterSecond.signal()
     await thirdCommitCalled.wait()
     task.cancel()
-    resumeThirdCommit.signal()
+    releaseWriter.signal()
+    _ = try await heldWriter.value
     let batch = await task.value
 
     let saved = try await database.read { db in
