@@ -1,5 +1,6 @@
-# Next Up — nothing dispatched
+# Next Up — Mail finds its rows by index, and screens refresh from a reader · Dispatch 3
 
-Nothing dispatched.
-
+**Briefs:** docs/efforts/morning-prep-readers.md
+**Done when:** per the brief. One local index on `artifacts ("providerID")`, and Mail's write-path artifact reads select only the columns they use. Mail commits at most 10 messages per write. A write that rolls back is recorded and shown. All 18 `@Fetch` observations move to a Cockpit-local key that observes declared tables, so GRDB re-fetches on a reader after a commit. Tests prove the query plans, the migration, the commit cap under cancellation, the rollback record, that each request's declared tables cover what it reads, and that no screen query runs on the writer during a commit's return. Green per `docs/verification.md`. Closeout (ADR-0005 D16) folds the device gate into the Ten mornings line and leaves `NEXT_UP.md` empty.
 **Owed:** see [device-passes.md](device-passes.md)
+**Notes:** Defect from the Ten mornings gate, 2026-12-14. The night's 40 emails were read by three runs and committed by none: each message's artifact lookup scans the whole table (about 0.27 s each), so the 40-message commit outran Mail's 12 s and rolled back unrecorded. Commits still take 1.6–10.6 s to return because SQLiteData's `@Fetch` re-fetches on the writer. No column, sync, or sharing change.
