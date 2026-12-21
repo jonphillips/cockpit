@@ -6,6 +6,11 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-21 — Verify in tiers (`effort/verify-in-tiers`)
+
+- **Result:** Added compile-and-lint and diff-selected verification scripts, with full nightly coverage and fixture tests.
+- **Verification:** Ran against 9fc9f41 (pushed to origin/effort/verify-in-tiers). Passed: swift test --package-path CockpitCore; scripts/check-drift.sh; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache. Failed: none. Both Bash fixture runs passed; full verification passed with 504 CockpitCore tests. CockpitTests were compiled, not run, per AGENTS.md. No device gate.
+
 ## 2026-12-14 — Mail finds its rows by index, and screens refresh from a reader (`effort/mail-finds-its-rows-by-index-and`)
 
 - **Result:** Added indexed, projected Mail artifact lookups; ten-message commits; recorded rollback diagnostics; and constant-region reader observations for all CockpitCore fetch requests.
