@@ -10,6 +10,8 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 ## Live
 
+- [verify-in-tiers.md](verify-in-tiers.md) — **Ready** · A new `check-drift.sh` and `scripts/verify`, so the review reads the
+  run record and jon-platform's nightly run covers Cockpit.
 - [offer-watch.md](offer-watch.md) — **Blocked** (the S-w2 filter trial) · A read-only client on Jon's Mac alerts his iPad and iPhone about
   mail from senders he lists, then adds an on-device filter for other offers and polling of restaurants' own sites,
   each proven silently first.
