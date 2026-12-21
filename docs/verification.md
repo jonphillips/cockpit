@@ -11,7 +11,8 @@ so the app test target can't rot unseen (jon-platform `docs/ios/drift-control.md
 It isn't a simulator test run.
 
 `scripts/check-drift.sh` runs `xcodegen generate` before building, keeping the generated project
-in sync with `project.yml` and the file list.
+in sync with `project.yml` and the file list. Before any other `xcodebuild` run, generate it yourself
+when either changed.
 
 **No UI, simulator, or device testing** (AGENTS.md): name device-only risks in the PR as
 unverified and stop. A milestone's standing rules can add slice-specific checks.
