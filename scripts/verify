@@ -17,8 +17,11 @@ if [[ "$full" == 1 ]]; then
   commands+=('swift test --package-path CockpitCore')
 else
   base="${base:-$(git merge-base HEAD origin/main)}"
-  changed="$( { git -c core.quotepath=false diff --no-renames --name-only "$base"; git -c core.quotepath=false ls-files --others --exclude-standard; } | LC_ALL=C sort -u)"
-  if printf '%s\n' "$changed" | grep -q '^CockpitCore/'; then
+  changed="$(mktemp)"
+  trap 'rm -f "$changed"' EXIT
+  git diff --no-renames --name-only -z "$base" -- CockpitCore/ > "$changed"
+  git ls-files --others --exclude-standard -z -- CockpitCore/ >> "$changed"
+  if [[ -s "$changed" ]]; then
     commands+=('swift test --package-path CockpitCore')
   fi
 fi
