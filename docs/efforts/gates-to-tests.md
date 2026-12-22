@@ -69,4 +69,4 @@ judgment.
 
 ## Dispatch ledger
 
-- [ ] Dispatch 1 — every line above
+- [x] Dispatch 1 — every line above

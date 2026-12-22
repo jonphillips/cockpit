@@ -222,6 +222,108 @@ struct FindReferralResolutionTests {
     #expect(pieceExists)
   }
 
+  @Test("A declined return marks the Find Declined by Yes Chef")
+  func declinedReturnMarksTheFindDeclined() async throws {
+    let (pieceID, findID, referralID) = try await seedReferral(seed: 94_701)
+    try await seedReadableText(for: pieceID)
+    let model = PendingFindListModel()
+
+    try await drainReturn(referralID, outcome: .declined(reason: .noRecipeFound), into: model)
+
+    let row = try #require(model.resolvedRows.first { $0.id == findID })
+    #expect(row.state == .declined)
+    let reader = try await loadedReader(for: pieceID)
+    #expect(reader.yesChefReaderActionTitle == "Declined by Yes Chef")
+  }
+
+  @Test("A cancelled return restores Confirmed and offers Send to Yes Chef")
+  func cancelledReturnOffersSendAgain() async throws {
+    let (pieceID, findID, referralID) = try await seedReferral(seed: 94_711)
+    try await seedReadableText(for: pieceID)
+    let model = PendingFindListModel()
+
+    try await drainReturn(referralID, outcome: .declined(reason: .dismissed), into: model)
+
+    let row = try #require(model.savedRows.first { $0.id == findID })
+    #expect(row.state == .confirmed)
+    #expect(RecipeCandidateKind.matches(row.kind))
+    let reader = try await loadedReader(for: pieceID)
+    #expect(reader.yesChefReaderActionTitle == "Send to Yes Chef")
+    #expect(reader.canSendToYesChefFromReader)
+  }
+
+  @Test("Trashing the source email of an added Find leaves its state and source")
+  func trashingSourceLeavesAddedFind() async throws {
+    let (pieceID, findID, referralID) = try await seedReferral(seed: 94_721)
+    try await database.write { db in
+      try Artifact.insert {
+        Artifact.Draft(Artifact(
+          id: pieceID.seededArtifactID, transport: .gmail,
+          providerID: "gmail:jon@example.com:message:added-find",
+          acquiredAt: Date(timeIntervalSince1970: 101), contentPieceID: pieceID))
+      }.execute(db)
+    }
+    let model = PendingFindListModel()
+    try await drainReturn(referralID, outcome: .admitted(recipeRef: "added"), into: model)
+    let before = try #require(model.resolvedRows.first { $0.id == findID })
+    #expect(before.state == .handedOff)
+
+    let trashed = Mutex<[String]>([])
+    let queue = GmailDispositionQueue()
+    try await withDependencies {
+      $0.gmailDispositionClient = GmailDispositionClient(
+        archive: { _ in }, trash: { id in trashed.withLock { $0.append(id) } },
+        reAddInbox: { _ in }, untrash: { _ in })
+    } operation: {
+      let batchID = try #require(queue.submit(.trash, contentPieceIDs: [pieceID]))
+      await queue.waitForSettlement(batchID)
+    }
+    await model.load()
+
+    #expect(trashed.withLock { $0 } == ["added-find"])
+    #expect(model.resolvedRows.first { $0.id == findID } == before)
+    let (pieceExists, artifactExists) = try await database.read { db in
+      (
+        try ContentPiece.find(pieceID).fetchOne(db) != nil,
+        try Artifact.where { $0.contentPieceID.eq(pieceID) }.fetchOne(db) != nil
+      )
+    }
+    #expect(pieceExists)
+    #expect(artifactExists)
+  }
+
+  private func drainReturn(
+    _ referralID: UUID, outcome: FindReferralOutcome, into model: PendingFindListModel
+  ) async throws {
+    let client = FindReferralHandoffClient(
+      writeReferral: { _ in }, deleteReferral: { _ in true }, openReferral: { _ in true },
+      listVerdicts: { .init(verdicts: [.init(referralID: referralID, outcomes: [outcome])]) },
+      deleteVerdict: { _ in true }
+    )
+    await withDependencies {
+      $0.findReferralHandoffClient = client
+    } operation: {
+      let draining = PendingFindListModel()
+      await draining.refreshHandoffState()
+    }
+    await model.load()
+  }
+
+  private func seedReadableText(for pieceID: ContentPiece.ID) async throws {
+    try await database.write { db in
+      try LocalNormalizedText.insert {
+        LocalNormalizedText.Draft(contentPieceID: pieceID, normalizedText: "A readable recipe issue")
+      }.execute(db)
+    }
+  }
+
+  private func loadedReader(for pieceID: ContentPiece.ID) async throws -> ContentPieceReaderModel {
+    let reader = ContentPieceReaderModel(contentPieceID: pieceID)
+    try await reader.$content.load()
+    try await reader.$pendingFindContent.load()
+    return reader
+  }
+
   private func seedReferral(seed: Int) async throws -> (ContentPiece.ID, PendingFind.ID, UUID) {
     let pieceID = UUID(seed)
     let findID = UUID(seed + 1)

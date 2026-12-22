@@ -247,6 +247,31 @@ struct GmailDispositionTests {
     }
   }
 
+  @MainActor
+  @Test("A failed single Trash from Today returns the row and raises Today's alert")
+  func todayTrashFailureReturnsRow() async throws {
+    let pieceID = try await seedGmailMessage(id: "message-today-offline")
+    let queue = GmailDispositionQueue()
+    try await withDependencies {
+      $0.gmailDispositionClient = GmailDispositionClient(
+        archive: { _ in throw URLError(.notConnectedToInternet) },
+        trash: { _ in throw URLError(.notConnectedToInternet) },
+        reAddInbox: { _ in }, untrash: { _ in })
+    } operation: {
+      let model = TodayModel(dispositionQueue: queue)
+      try await model.$content.load()
+      let row = try #require(model.sections.flatMap(\.rows).first { $0.id == pieceID })
+
+      model.trash(row)
+      #expect(!model.sections.flatMap(\.rows).contains { $0.id == pieceID })
+      let batchID = try #require(queue.batches.first?.id)
+      await queue.waitForSettlement(batchID)
+
+      #expect(model.sections.flatMap(\.rows).contains { $0.id == pieceID })
+      #expect(model.dispositionQueue.alert?.title == "Couldn't trash 1 of 1 emails")
+    }
+  }
+
   // MARK: - Helpers
 
   @discardableResult
