@@ -241,10 +241,14 @@ struct OfferReviewTests {
     try await seed(first, messageID: "offline-a", role: .offers, treatment: .offer, receivedAt: 2)
     try await seed(second, messageID: "offline-b", role: .offers, treatment: .offer, receivedAt: 1)
     let queue = GmailDispositionQueue()
+    let attempted = Mutex<[String]>([])
     try await withDependencies {
       $0.gmailDispositionClient = GmailDispositionClient(
-        archive: { _ in throw URLError(.notConnectedToInternet) },
-        trash: { _ in throw URLError(.notConnectedToInternet) },
+        archive: { _ in },
+        trash: { id in
+          attempted.withLock { $0.append(id) }
+          throw URLError(.notConnectedToInternet)
+        },
         reAddInbox: { _ in }, untrash: { _ in })
     } operation: {
       let model = OfferReviewModel(role: .offers, dispositionQueue: queue)
@@ -255,6 +259,7 @@ struct OfferReviewTests {
       #expect(model.rows.map(\.id) == [first, second])
       #expect(model.dispositionQueue.alert?.title == "Couldn't trash 2 of 2 emails")
     }
+    #expect(attempted.withLock { $0.sorted() } == ["offline-a", "offline-b"])
   }
 
   @Test("Keep, Trash all, Undo leaves the kept Find Saved and the others needing a decision")
@@ -277,9 +282,13 @@ struct OfferReviewTests {
       await review.keep(keptFind)
       let batchID = try #require(review.trashAll())
       await queue.waitForSettlement(batchID)
-      await queue.undo(batchID)
 
       let finds = PendingFindListModel()
+      await finds.load()
+      #expect(finds.savedRows.map(\.id) == [keptFind])
+      #expect(finds.needsDecisionRows.isEmpty)
+
+      await queue.undo(batchID)
       await finds.load()
       #expect(finds.savedRows.map(\.id) == [keptFind])
       #expect(finds.needsDecisionRows.map(\.id) == [otherFind, lastFind])

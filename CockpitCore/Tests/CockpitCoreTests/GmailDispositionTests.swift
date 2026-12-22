@@ -252,10 +252,14 @@ struct GmailDispositionTests {
   func todayTrashFailureReturnsRow() async throws {
     let pieceID = try await seedGmailMessage(id: "message-today-offline")
     let queue = GmailDispositionQueue()
+    let attempted = Mutex<[String]>([])
     try await withDependencies {
       $0.gmailDispositionClient = GmailDispositionClient(
-        archive: { _ in throw URLError(.notConnectedToInternet) },
-        trash: { _ in throw URLError(.notConnectedToInternet) },
+        archive: { _ in },
+        trash: { id in
+          attempted.withLock { $0.append(id) }
+          throw URLError(.notConnectedToInternet)
+        },
         reAddInbox: { _ in }, untrash: { _ in })
     } operation: {
       let model = TodayModel(dispositionQueue: queue)
@@ -270,6 +274,7 @@ struct GmailDispositionTests {
       #expect(model.sections.flatMap(\.rows).contains { $0.id == pieceID })
       #expect(model.dispositionQueue.alert?.title == "Couldn't trash 1 of 1 emails")
     }
+    #expect(attempted.withLock { $0 } == ["message-today-offline"])
   }
 
   // MARK: - Helpers
