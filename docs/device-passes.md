@@ -11,12 +11,8 @@ gates stay, feel gates lapse into daily use, and files are the architect's (jon-
 
 ## Gates
 
-- **M6 S-join device gate.** Complete the Cockpit ↔ Yes Chef real-email round trip and the interrupted-receiver
-  case, and decide the split-view race (run sheet 2.1, 2.4, 2.6); ratify the boundary. See [`M6-gate5-find-handoff-slice-plan.md`](milestones/M6-gate5-find-handoff-slice-plan.md)
-  §6. S-c4 follows this gate. Yes Chef's held *Cockpit Find handoff* is this same gate.
-- **Background disposition (PR #122).** On a day with 10+ real offers, Trash all clears every row at once and the
-  progress and Undo bar settles to Dismiss; with Cockpit open for over an hour, Trash a message → no sign-in prompt
-  or error. Brief: [`archive/M6-background-disposition.md`](milestones/archive/M6-background-disposition.md).
+- **M6 S-join device gate.** (risk) iPad, with Yes Chef from TestFlight. Send a real multi-recipe email to Yes Chef and save one recipe → its Find reads "Added to Yes Chef". Send another and kill Yes Chef before it picks it up → the Finds row offers Open Yes Chef Again and Return to Confirmed. Then decide the split-view race and ratify the boundary (run sheet 2.1, 2.4, 2.6). S-c4 follows this gate. Yes Chef's held *Cockpit Find handoff* is this same gate. ([slice plan](milestones/M6-gate5-find-handoff-slice-plan.md))
+- **Background disposition (PR #122).** (risk) Xcode build, iPad. On a day with 10+ real offers, Trash all → every row clears at once and the progress and Undo bar settles to Dismiss. With Cockpit open for over an hour, Trash a message → no sign-in prompt or error (run sheet 3.1, 3.5). ([brief](milestones/archive/M6-background-disposition.md))
 - **iphone S-i1:** Xcode build, iPhone. Sign in to Gmail → Settings › Offer alerts shows a device token. Swipe Cockpit away, then receive a paired alert and tap it → Cockpit cold-launches and opens the message. ([brief](efforts/archive/iphone.md))
 - **Ten mornings:** Xcode build with #180 or later, iPad. Leave the 6:50 automation as it is for ten mornings, and each morning, before doing anything else in Cockpit, open Settings › Morning prep → an unattended run reads Ready (the bar is 8 of 10), the 6:50 Automation row reads Mail Synced with no "rolled back" on its writes lines, every write return is under 1 s, Feeds shows a nonzero time, and the Automation row finished or reads Joined with no Shortcuts "unknown error". One night, swipe Cockpit away before bed → the automation still runs. On two days → daytime runs labelled Updated appear. If any check fails, send the architect a screenshot of that row with its slow statements. (Folds morning-prep S-p1/S-p2, daytime-refresh, refresh-finishes, Mail keeps up D1, Mail's writes D2, and Mail's rows D3; [brief](efforts/archive/morning-prep-readers.md).)
 - **offer-watch:** Xcode build on the iPad and iPhone; the architect is on the mini. The architect runs `offerwatch test` for each pairing → a test alert lands on each device. From the iPhone's Files, add an address you can send from to `jon-platform/Offer Watch/watched.txt`. Turn on a Focus, swipe Cockpit away on both devices, and email your Gmail from that address → within about two minutes a Time Sensitive alert arrives on both, through the Focus. Tap it on each → Cockpit cold-launches and opens the email. Remove the address line → no "Offer Watch needs attention" alert. (Folds S-w1b and shared-icloud-folder's iPhone edit; production APNs is under Held. [brief](efforts/offer-watch.md))
@@ -60,8 +56,6 @@ Cockpit, if Yes Chef hadn't picked it up → the Finds row says "Yes Chef hasn't
 **Open Yes Chef Again** and **Return to Confirmed**. Try **Open Yes Chef Again** → it completes. If Yes Chef wins
 every time (it handles the link at launch), say so: the strand detection has a core test. If a "Waiting for Yes Chef"
 warning lingers after it resolves, note whether it reads sensibly. *(S-join)*
-
-**2.5** Trash the email from 2.1 in Cockpit → the recipe is still in Yes Chef. *(S-join)*
 
 **2.6** A decision, not a check. With both apps on screen in Split View, Cockpit's **Return to Confirmed** can race
 Yes Chef's pickup, so both apps own the referral. Yes Chef's fix is to claim the file by renaming it before staging.
