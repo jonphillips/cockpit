@@ -66,6 +66,35 @@ struct GmailDispositionQueueTests {
     }
   }
 
+  @Test("Undo mid-batch restores applied messages and never touches unstarted ones")
+  func undoLeavesUnstartedUntouched() async throws {
+    let ids = try await seed(8, prefix: "undo-applied")
+    let applied: Set = ["undo-applied-0", "undo-applied-1"]
+    let unstarted: Set = ["undo-applied-6", "undo-applied-7"]
+    let gate = DispositionGate(passing: applied)
+    let queue = GmailDispositionQueue()
+    try await withDependencies {
+      $0.gmailDispositionClient = gate.client
+    } operation: {
+      let batchID = try #require(queue.submit(.trash, contentPieceIDs: ids, origin: .offerReview(.offers)))
+      // Two have applied, four are in flight and the last two have not started.
+      await gate.waitForStarted(6)
+      #expect(Set(queue.batches.first?.appliedContentPieceIDs ?? []) == Set(ids.prefix(2)))
+      let undoTask = Task { await queue.undo(batchID) }
+      while queue.batches.first?.phase != .undoing { await Task.yield() }
+      await gate.open()
+      await undoTask.value
+      let snapshot = await gate.snapshot()
+      #expect(unstarted.isDisjoint(with: snapshot.started))
+      #expect(unstarted.isDisjoint(with: snapshot.untrashed))
+      #expect(applied.isSubset(of: snapshot.untrashed))
+      #expect(Set(snapshot.untrashed) == Set(snapshot.trashed))
+      #expect(queue.hiddenContentPieceIDs.isEmpty)
+    }
+    let stillDisposed = try await activeDispositionIDs(for: ids)
+    #expect(stillDisposed.isEmpty)
+  }
+
   @Test("Partial failure returns failed rows while applied messages remain hidden by the log")
   func partialFailure() async throws {
     let ids = try await seed(3, prefix: "partial-queue")
@@ -243,7 +272,7 @@ private actor UndoRetryClient {
   }
 }
 
-private actor DispositionGate {
+actor DispositionGate {
   struct Snapshot: Sendable {
     let started: [String]
     let trashed: [String]
@@ -259,6 +288,9 @@ private actor DispositionGate {
   private var maximumInFlight = 0
   private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
   private var startWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
+
+  private let passing: Set<String>
+  init(passing: Set<String> = []) { self.passing = passing }
 
   nonisolated var client: GmailDispositionClient {
     GmailDispositionClient(
@@ -291,7 +323,7 @@ private actor DispositionGate {
     let ready = startWaiters.filter { started.count >= $0.0 }
     startWaiters.removeAll { started.count >= $0.0 }
     ready.forEach { $0.1.resume() }
-    if !opened { await withCheckedContinuation { releaseWaiters.append($0) } }
+    if !opened && !passing.contains(id) { await withCheckedContinuation { releaseWaiters.append($0) } }
     inFlight -= 1
     trashed.append(id)
   }

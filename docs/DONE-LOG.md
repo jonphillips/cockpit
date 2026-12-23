@@ -6,6 +6,11 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-22 — Owed device passes become tests where no device is needed (`effort/gates-to-tests`)
+
+- **Result:** Claims that need no device are now core tests, and the gates shrink to match; no app code changed. M6 S-join (run sheet 2.2, 2.3, 2.5) is covered by FindReferralResolutionTests.swift lines 225, 239 and 255; step 2.5 goes whole, because Cockpit's trash path never touches Yes Chef's recipe. Background disposition (3.1, 3.3, 3.4) is covered by GmailDispositionQueueTests.swift:69, OfferReviewTests.swift lines 207 and 238, and GmailDispositionTests.swift:251. offer-find-resolution (3.1 Keep, 3.2) is covered by OfferReviewTests.swift:265 and its line is gone. The Stream editor crash line stays: its cause was a view binding, which needs a UI test.
+- **Verification:** Ran against e8946f4 (NOT pushed: no upstream branch). Passed: swift test --package-path CockpitCore; scripts/check-drift.sh; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache. Failed: none. 512 CockpitCore tests passed. CockpitTests were compiled, not run. View bindings for row labels, batch buttons and alerts are not asserted.
+
 ## 2026-12-21 — Verify in tiers (`effort/verify-in-tiers`)
 
 - **Result:** Added compile-and-lint and diff-selected verification scripts, with full nightly coverage and fixture tests.

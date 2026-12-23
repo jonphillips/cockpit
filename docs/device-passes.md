@@ -11,16 +11,8 @@ gates stay, feel gates lapse into daily use, and files are the architect's (jon-
 
 ## Gates
 
-- **M6 S-join device gate.** Complete the Cockpit ↔ Yes Chef real-email round trip, decline and
-  dismiss paths, interrupted-receiver case, custody check, and split-view race review; ratify the
-  boundary. See [`M6-gate5-find-handoff-slice-plan.md`](milestones/M6-gate5-find-handoff-slice-plan.md)
-  §6. S-c4 follows this gate. Yes Chef's held *Cockpit Find handoff* is this same gate.
-- **Background disposition (PR #122).** Trash all on 10+ real offers clears immediately and the
-  progress/Undo bar settles correctly; Undo mid-batch restores applied messages and leaves unstarted
-  messages untouched, and leaving review carries Undo to Today; forced Gmail failure shows the alert
-  over Today and Offer Review and returns failed rows; token reuse works across token expiry. Brief:
-  [`archive/M6-background-disposition.md`](milestones/archive/M6-background-disposition.md).
-- **offer-find-resolution:** Xcode build, iPad, a day with 10 or more offers. In an offer group, Keep one card's Find, then Trash all, then Undo → the kept Find is under Saved, and the group's other Finds are back under Needs a decision. ([brief](efforts/archive/offer-find-resolution.md))
+- **M6 S-join device gate.** (risk) iPad, with Yes Chef from TestFlight. Send a real multi-recipe email to Yes Chef and save one recipe → its Find reads "Added to Yes Chef". Send another and kill Yes Chef before it picks it up → the Finds row offers Open Yes Chef Again and Return to Confirmed. Then decide the split-view race and ratify the boundary (run sheet 2.1, 2.4, 2.6). S-c4 follows this gate. Yes Chef's held *Cockpit Find handoff* is this same gate. ([slice plan](milestones/M6-gate5-find-handoff-slice-plan.md))
+- **Background disposition (PR #122).** (risk) Xcode build, iPad. On a day with 10+ real offers, Trash all → every row clears at once and the progress and Undo bar settles to Dismiss. With Cockpit open for over an hour, Trash a message → no sign-in prompt or error (run sheet 3.1, 3.5). ([brief](milestones/archive/M6-background-disposition.md))
 - **iphone S-i1:** Xcode build, iPhone. Sign in to Gmail → Settings › Offer alerts shows a device token. Swipe Cockpit away, then receive a paired alert and tap it → Cockpit cold-launches and opens the message. ([brief](efforts/archive/iphone.md))
 - **Ten mornings:** Xcode build with #180 or later, iPad. Leave the 6:50 automation as it is for ten mornings, and each morning, before doing anything else in Cockpit, open Settings › Morning prep → an unattended run reads Ready (the bar is 8 of 10), the 6:50 Automation row reads Mail Synced with no "rolled back" on its writes lines, every write return is under 1 s, Feeds shows a nonzero time, and the Automation row finished or reads Joined with no Shortcuts "unknown error". One night, swipe Cockpit away before bed → the automation still runs. On two days → daytime runs labelled Updated appear. If any check fails, send the architect a screenshot of that row with its slow statements. (Folds morning-prep S-p1/S-p2, daytime-refresh, refresh-finishes, Mail keeps up D1, Mail's writes D2, and Mail's rows D3; [brief](efforts/archive/morning-prep-readers.md).)
 - **offer-watch:** Xcode build on the iPad and iPhone; the architect is on the mini. The architect runs `offerwatch test` for each pairing → a test alert lands on each device. From the iPhone's Files, add an address you can send from to `jon-platform/Offer Watch/watched.txt`. Turn on a Focus, swipe Cockpit away on both devices, and email your Gmail from that address → within about two minutes a Time Sensitive alert arrives on both, through the Focus. Tap it on each → Cockpit cold-launches and opens the email. Remove the address line → no "Offer Watch needs attention" alert. (Folds S-w1b and shared-icloud-folder's iPhone edit; production APNs is under Held. [brief](efforts/offer-watch.md))
@@ -59,20 +51,11 @@ automation is set up (Shortcuts lists "Prepare Cockpit" at 6:50 with Ask Before 
 opens on its review. Pick one recipe and save it, then switch back to Cockpit → Finds shows that Find as "Added to
 Yes Chef", with no error and no second hop. *(S-join)*
 
-**2.2** Open an email with no recipe in it → **Send to Yes Chef** → Yes Chef finds none. Switch back → the Find reads
-"Declined by Yes Chef". *(S-join)*
-
-**2.3** Send another recipe email, and in Yes Chef cancel the review without saving. Switch back → the Find is
-Confirmed again, and **Send to Yes Chef** is offered. *(S-join)*
-
 **2.4** Send one more, and the moment Yes Chef appears, swipe up and flick it away in the app switcher. Back in
 Cockpit, if Yes Chef hadn't picked it up → the Finds row says "Yes Chef hasn't picked up this referral yet." with
 **Open Yes Chef Again** and **Return to Confirmed**. Try **Open Yes Chef Again** → it completes. If Yes Chef wins
 every time (it handles the link at launch), say so: the strand detection has a core test. If a "Waiting for Yes Chef"
 warning lingers after it resolves, note whether it reads sensibly. *(S-join)*
-
-**2.5** Trash the email from 2.1 in Cockpit → the Find still reads "Added to Yes Chef" with its source, and the recipe
-is still in Yes Chef. *(S-join)*
 
 **2.6** A decision, not a check. With both apps on screen in Split View, Cockpit's **Return to Confirmed** can race
 Yes Chef's pickup, so both apps own the referral. Yes Chef's fix is to claim the file by renaming it before staging.
@@ -80,19 +63,8 @@ Tell the architect "take the fix" (a Yes Chef dispatch) or "accept the window". 
 
 ### 3 · The iPad: offers (about 15 minutes, a day with 10 or more offers; after sitting 2)
 
-**3.1** In an offer group with 10 or more offers: **Keep** one card's Find, then **Trash all N** → every row clears
-at once and the progress bar with **Undo** shows. Tap **Undo** while it's still running → the trashed ones come back,
-and none that hadn't started were touched. *(Background disposition, offer-find-resolution)*
-
-**3.2** Finds → the kept Find is under Saved, and the others from that group are back under Needs a decision.
-*(offer-find-resolution)*
-
-**3.3** Back in that group, **Trash all** again and leave review straight away → Today shows the batch row with
-**Undo**, and it settles to **Dismiss**. *(Background disposition)*
-
-**3.4** Turn on Airplane Mode. Trash one email from a Today row's context menu → an alert shows over Today and the
-row comes back. In a small offer group, **Trash all** → an alert shows over offer review and the rows come back. Turn
-Airplane Mode off. *(Background disposition)*
+**3.1** In an offer group with 10 or more offers: **Trash all N** → every row clears at once, and the progress bar
+with **Undo** shows and settles to **Dismiss**. *(Background disposition)*
 
 **3.5** Once, with Cockpit open for over an hour: **Trash** a message → it goes with no sign-in prompt or error.
 *(Background disposition)*

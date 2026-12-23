@@ -204,6 +204,97 @@ struct OfferReviewTests {
     #expect(calls.calls.filter { $0.hasPrefix("trash:") }.count == 3)
   }
 
+  @Test("Leaving review mid-batch carries the batch with Undo to Today, then settles to Dismiss")
+  func leavingReviewCarriesBatchToToday() async throws {
+    let first = UUID(30_401), second = UUID(30_402)
+    try await seed(first, messageID: "leave-a", role: .offers, treatment: .offer, receivedAt: 2)
+    try await seed(second, messageID: "leave-b", role: .offers, treatment: .offer, receivedAt: 1)
+    let gate = DispositionGate()
+    let queue = GmailDispositionQueue()
+    try await withDependencies { $0.gmailDispositionClient = gate.client } operation: {
+      var review: OfferReviewModel? = OfferReviewModel(role: .offers, dispositionQueue: queue)
+      weak let leftReview = review
+      await review?.reload()
+      let batchID = try #require(review?.trashAll())
+      await gate.waitForStarted(2)
+      review = nil
+      #expect(leftReview == nil)
+
+      // Today draws its batch rows from `offerReviewBatches`: Undo while running, Dismiss once settled.
+      let today = TodayModel(dispositionQueue: queue)
+      try await today.$offers.load()
+      #expect(today.dispositionQueue.offerReviewBatches.map(\.id) == [batchID])
+      #expect(today.dispositionQueue.offerReviewBatches.map(\.phase) == [.running])
+
+      await gate.open()
+      await queue.waitForSettlement(batchID)
+      #expect(today.dispositionQueue.offerReviewBatches.map(\.id) == [batchID])
+      #expect(today.dispositionQueue.offerReviewBatches.map(\.phase) == [.settled])
+      today.dispositionQueue.dismiss(batchID)
+      #expect(today.dispositionQueue.offerReviewBatches.isEmpty)
+    }
+  }
+
+  @Test("A failed Trash all returns the group's rows and raises offer review's alert")
+  func failedTrashAllReturnsRows() async throws {
+    let first = UUID(30_501), second = UUID(30_502)
+    try await seed(first, messageID: "offline-a", role: .offers, treatment: .offer, receivedAt: 2)
+    try await seed(second, messageID: "offline-b", role: .offers, treatment: .offer, receivedAt: 1)
+    let queue = GmailDispositionQueue()
+    let attempted = Mutex<[String]>([])
+    try await withDependencies {
+      $0.gmailDispositionClient = GmailDispositionClient(
+        archive: { _ in },
+        trash: { id in
+          attempted.withLock { $0.append(id) }
+          throw URLError(.notConnectedToInternet)
+        },
+        reAddInbox: { _ in }, untrash: { _ in })
+    } operation: {
+      let model = OfferReviewModel(role: .offers, dispositionQueue: queue)
+      await model.reload()
+      let batchID = try #require(model.trashAll())
+      #expect(model.rows.isEmpty)
+      await queue.waitForSettlement(batchID)
+      #expect(model.rows.map(\.id) == [first, second])
+      #expect(model.dispositionQueue.alert?.title == "Couldn't trash 2 of 2 emails")
+    }
+    #expect(attempted.withLock { $0.sorted() } == ["offline-a", "offline-b"])
+  }
+
+  @Test("Keep, Trash all, Undo leaves the kept Find Saved and the others needing a decision")
+  func undoRestoresFindSections() async throws {
+    let keptFind = UUID(30_611), otherFind = UUID(30_612), lastFind = UUID(30_613)
+    try await seed(
+      UUID(30_601), messageID: "sections-a", role: .offers, treatment: .offer, receivedAt: 3,
+      findID: keptFind)
+    try await seed(
+      UUID(30_602), messageID: "sections-b", role: .offers, treatment: .offer, receivedAt: 2,
+      findID: otherFind)
+    try await seed(
+      UUID(30_603), messageID: "sections-c", role: .offers, treatment: .offer, receivedAt: 1,
+      findID: lastFind)
+    let calls = OfferCallLog()
+    let queue = GmailDispositionQueue()
+    try await withDependencies { $0.gmailDispositionClient = calls.client } operation: {
+      let review = OfferReviewModel(role: .offers, dispositionQueue: queue)
+      await review.reload()
+      await review.keep(keptFind)
+      let batchID = try #require(review.trashAll())
+      await queue.waitForSettlement(batchID)
+
+      let finds = PendingFindListModel()
+      await finds.load()
+      #expect(finds.savedRows.map(\.id) == [keptFind])
+      #expect(finds.needsDecisionRows.isEmpty)
+
+      await queue.undo(batchID)
+      await finds.load()
+      #expect(finds.savedRows.map(\.id) == [keptFind])
+      #expect(finds.needsDecisionRows.map(\.id) == [otherFind, lastFind])
+    }
+  }
+
   @discardableResult
   private func seed(
     _ id: ContentPiece.ID,
