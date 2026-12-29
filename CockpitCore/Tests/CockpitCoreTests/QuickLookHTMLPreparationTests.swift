@@ -29,6 +29,20 @@ struct QuickLookHTMLPreparationTests {
     #expect(await preparation.prepare(next) == nil)
     #expect(calls.withLock { $0 } == [0, 1])
   }
+
+  @Test func readerJoiningAPendingTapStillLoadsWhenTheTapsReadFails() async {
+    struct ReadFailure: Error {}
+    let id = UUID(1)
+    let request = QuickLookHTMLRequest(rawHTML: "<p>Held</p>", adjustmentStep: 1)
+    let loader = QuickLookTapLoader { _ in throw ReadFailure() }
+    var received: [QuickLookHTMLRequest?] = []
+    let tap = loader.start(id: id) { received.append($0) }
+    #expect(!loader.join(id: UUID(2), with: request))
+    #expect(loader.join(id: id, with: request))
+    await tap.value
+    #expect(received == [request])
+    #expect(!loader.join(id: id, with: request))
+  }
 }
 
 private func waitForSignal(_ semaphore: DispatchSemaphore) { semaphore.wait() }

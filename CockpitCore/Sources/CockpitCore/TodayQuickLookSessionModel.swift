@@ -14,7 +14,6 @@ public final class TodayQuickLookSessionModel: Identifiable {
 
   public let id: UUID
   public let role: ContentRole
-  public let openingRowID: ContentPiece.ID
   public private(set) var sectionRowIDs: [ContentPiece.ID]
   public private(set) var currentRow: TodayReadingQueueRequest.Row
 
@@ -29,7 +28,6 @@ public final class TodayQuickLookSessionModel: Identifiable {
   ) {
     self.id = id
     self.role = role
-    openingRowID = row.id
     self.sectionRowIDs = sectionRowIDs
     currentRow = row
   }

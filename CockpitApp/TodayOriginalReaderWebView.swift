@@ -23,7 +23,9 @@ enum QuickLookSignposts {
 @Observable
 @MainActor
 final class TodayOriginalWebViewStore {
-  @ObservationIgnored private let preparation = QuickLookHTMLPreparation()
+  @ObservationIgnored private let preparation = QuickLookHTMLPreparation {
+    TodayOriginalReaderConfiguration.sanitizedHTML($0.rawHTML, adjustmentStep: $0.adjustmentStep)
+  }
   @ObservationIgnored private var generation = UUID()
   @ObservationIgnored private var requested: QuickLookHTMLRequest?
   @ObservationIgnored private var currentID: ContentPiece.ID?
@@ -32,7 +34,9 @@ final class TodayOriginalWebViewStore {
   @ObservationIgnored private var sheetIntervalEnded = false
   @ObservationIgnored private var pageIntervalEnded = false
   @ObservationIgnored private var tapIntervals: (OSSignpostIntervalState, OSSignpostIntervalState)?
-  private(set) var isPageVisible = false
+  /// The email whose page has committed. A Reader shows the web view only for its own email, so a
+  /// store shared across emails never shows the previous one.
+  private(set) var visiblePageID: ContentPiece.ID?
   private static let processPool = WKProcessPool()
   @ObservationIgnored private var contentSizeObservation: NSKeyValueObservation?
   @ObservationIgnored private var loadedHTML: String?
@@ -67,7 +71,7 @@ final class TodayOriginalWebViewStore {
     self.navigationCoordinator = navigationCoordinator
     navigationCoordinator.didCommit = { [weak self] navigation in
       guard let self, self.navigation === navigation else { return }
-      self.isPageVisible = true
+      self.visiblePageID = self.currentID
     }
     navigationCoordinator.didFinish = { [weak self] navigation in
       guard let self, self.navigation === navigation else { return }
@@ -100,14 +104,14 @@ extension TodayOriginalWebViewStore {
       )
     }
     if currentID == id, requested != nil || tapLoader.pendingID == id {
-      if isPageVisible { finishPageInterval() }
+      if visiblePageID == id { finishPageInterval() }
       return
     }
     generation = UUID()
     preparation.invalidate()
     requested = nil
     currentID = id
-    isPageVisible = false
+    visiblePageID = nil
     webView.stopLoading()
     navigation = nil
     tapLoader.start(id: id) { [weak self] request in
@@ -121,17 +125,17 @@ extension TodayOriginalWebViewStore {
   }
 
   private func cancelPageInterval() {
-    guard let intervals = tapIntervals else { return }
-    if !pageIntervalEnded {
-      QuickLookSignposts.signposter.endInterval("Tap to page finished", intervals.1, "cancelled")
-    }
-    tapIntervals = nil
+    guard let intervals = tapIntervals, !pageIntervalEnded else { return }
+    pageIntervalEnded = true
+    QuickLookSignposts.signposter.endInterval("Tap to page finished", intervals.1, "cancelled")
+    if sheetIntervalEnded { tapIntervals = nil }
   }
 
   private func cancelTapIntervals() {
     guard let intervals = tapIntervals else { return }
     if !sheetIntervalEnded { QuickLookSignposts.signposter.endInterval("Tap to sheet appeared", intervals.0) }
     cancelPageInterval()
+    tapIntervals = nil
   }
 
   private func finishPageInterval() {
@@ -149,8 +153,9 @@ extension TodayOriginalWebViewStore {
   }
 
   func load(id: ContentPiece.ID, rawHTML: String, adjustmentStep: Int = 0) {
+    let request = QuickLookHTMLRequest(rawHTML: rawHTML, adjustmentStep: adjustmentStep)
     // The Reader joins the tap's database read and preparation.
-    guard tapLoader.pendingID != id else { return }
+    guard !tapLoader.join(id: id, with: request) else { return }
     if currentID != id {
       currentID = id
       tapLoader.cancel()
@@ -158,12 +163,11 @@ extension TodayOriginalWebViewStore {
       preparation.invalidate()
       navigation = nil
       webView.stopLoading()
-      isPageVisible = false
+      visiblePageID = nil
     }
-    let request = QuickLookHTMLRequest(rawHTML: rawHTML, adjustmentStep: adjustmentStep)
     guard requested != request else { return }
-    let sameMessage = loadedRawHTML == rawHTML && isPageVisible
-    if !sameMessage { isPageVisible = false }
+    let sameMessage = loadedRawHTML == rawHTML && visiblePageID == id
+    if !sameMessage { visiblePageID = nil }
     prepareForLoading(rawHTML: rawHTML)
     requested = request
     generation = UUID()
@@ -182,7 +186,7 @@ extension TodayOriginalWebViewStore {
       supportsDarkAppearance = sanitized.supportsDarkAppearance
       paintsOwnBackground = sanitized.paintsOwnBackground
       blockingReport = sanitized.blockingReport
-      if loadedHTML == sanitized.html, loadedRawHTML == rawHTML, isPageVisible { return }
+      if loadedHTML == sanitized.html, loadedRawHTML == rawHTML, visiblePageID == id { return }
       webView.stopLoading()
       if !sameMessage {
         webView.scrollView.setContentOffset(.zero, animated: false)
@@ -203,7 +207,6 @@ extension TodayOriginalWebViewStore {
     paintsOwnBackground = false
     blockingReport = EmailHTMLBlockingReport()
   }
-
 }
 
 @MainActor

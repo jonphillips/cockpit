@@ -93,8 +93,6 @@ public final class TodayReadingQueueModel {
     rowsCache = RowsCache(input: input, order: order, hidden: hidden, result: result)
     return result
   }
-
-
 }
 
 public extension TodayReadingQueueModel {

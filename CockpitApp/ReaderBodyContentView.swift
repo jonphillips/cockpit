@@ -61,7 +61,7 @@ struct ReaderBodyView: View {
     switch presentation {
     case let .html(rawHTML):
       TodayOriginalWebView(webView: originalWebViewStore.webView)
-        .opacity(originalWebViewStore.isPageVisible ? 1 : 0)
+        .opacity(originalWebViewStore.visiblePageID == contentPieceID ? 1 : 0)
         .frame(maxWidth: .infinity)
         .frame(height: originalWebViewStore.contentHeight)
         .clipShape(.rect(cornerRadius: emailKind.map {

@@ -85,7 +85,6 @@ public final class TodayModel {
     return FeedsDoor.make(from: listedFeedsModel.content)
   }
 
-  /// The orientation sections are content roles, in the same order used by the reading queue.
   public func expand(_ role: ContentRole) {
     expandedRoles.insert(role)
   }
