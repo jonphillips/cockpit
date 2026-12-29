@@ -109,10 +109,8 @@ private struct ProcessQueueDetail: View {
           description: Text("The queue runs in section order."))
       }
     }
-    .onChange(of: model.selectedContentPieceID) { _, id in
-      if let stopped = originalWebViewStore.stoppedPageID, stopped != id {
-        originalWebViewStore.clearPage()
-      } else if id == nil {
+    .onChange(of: model.selectedContentPieceID) { previous, _ in
+      if originalWebViewStore.currentID == previous {
         originalWebViewStore.clearPage()
       }
     }

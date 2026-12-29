@@ -13,7 +13,7 @@ final class TodayOriginalWebViewStore {
   }
   @ObservationIgnored private var generation = UUID()
   @ObservationIgnored private var requested: QuickLookHTMLRequest?
-  @ObservationIgnored private var currentID: ContentPiece.ID?
+  @ObservationIgnored private(set) var currentID: ContentPiece.ID?
   @ObservationIgnored private let tapLoader = QuickLookTapLoader()
   @ObservationIgnored private var navigation: WKNavigation?
   @ObservationIgnored private var sheetIntervalEnded = false
