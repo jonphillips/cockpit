@@ -54,11 +54,29 @@ struct GmailDispositionAPI {
       request.httpBody = body
     }
 
+    var lostAnswerRetried = false
     for attempt in 0...Self.maxRetries {
-      let (data, response) = try await URLSession.shared.data(for: request)
+      let data: Data
+      let response: URLResponse
+      do {
+        (data, response) = try await URLSession.shared.data(for: request)
+        guard response is HTTPURLResponse else { throw GmailDispositionError.noResponse }
+      } catch {
+        guard !lostAnswerRetried, GmailRequestFailure.mayHaveReachedGmail(error),
+          !Task.isCancelled, attempt < Self.maxRetries else { throw error }
+        lostAnswerRetried = true
+        try await Task.sleep(for: .seconds(1))
+        continue
+      }
       guard let http = response as? HTTPURLResponse else { throw GmailDispositionError.noResponse }
       if 200..<300 ~= http.statusCode { return }
       let failure = GmailDispositionError(status: http.statusCode, body: data)
+      if (500...599).contains(http.statusCode) {
+        guard !lostAnswerRetried, attempt < Self.maxRetries else { throw failure }
+        lostAnswerRetried = true
+        try await Task.sleep(for: .seconds(1))
+        continue
+      }
       guard failure.isRetryable, attempt < Self.maxRetries else { throw failure }
       try await Task.sleep(for: Self.retryDelay(response: http, attempt: attempt))
     }

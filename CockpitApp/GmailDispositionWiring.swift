@@ -27,10 +27,12 @@ enum GmailDispositionWiring {
   }
 
   private static func client() async throws -> GmailDispositionClient {
-    .live(accessToken: try await accessToken())
+    do { return .live(accessToken: try await accessToken()) } catch { throw GmailTokenFailure(error) }
   }
 
-  fileprivate static func accessTokenForReply() async throws -> String { try await accessToken() }
+  fileprivate static func accessTokenForReply() async throws -> String {
+    do { return try await accessToken() } catch { throw GmailTokenFailure(error) }
+  }
 
   @MainActor
   static func refreshedAccessToken() async throws -> String {
@@ -75,6 +77,11 @@ enum GmailReplyWiring {
         let client = GmailReplyClient.live(
           accessToken: try await GmailDispositionWiring.accessTokenForReply())
         return try await client.replyHeaders(messageID)
+      },
+      sentMessageIDs: { threadID in
+        let client = GmailReplyClient.live(
+          accessToken: try await GmailDispositionWiring.accessTokenForReply())
+        return try await client.sentMessageIDs(threadID)
       },
       send: { raw, threadID in
         let client = GmailReplyClient.live(

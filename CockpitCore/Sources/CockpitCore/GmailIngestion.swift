@@ -126,11 +126,17 @@ extension GmailInboxIngestor {
     snapshot: GmailInboxSnapshot, failures: [GmailInboxMessageFailure], at date: Date,
     readStateRefreshCompletedAt: Date?,
     promotionsSince: Date,
+    clearExpiredAttempts: Bool = false,
     database: any DatabaseWriter
   ) async throws {
     guard failures.isEmpty, let historyID = snapshot.historyID else { return }
     let accountID = canonicalAccountID(snapshot.accountID)
     try await database.write { db in
+      if clearExpiredAttempts {
+        let cutoff = date.addingTimeInterval(-600)
+        let prefix = "gmail:\(accountID):message:"
+        try #sql("DELETE FROM gmailDispositionAttempts WHERE substr(providerID, 1, length(\(bind: prefix))) = \(bind: prefix) AND attemptedAt < \(bind: cutoff)").execute(db)
+      }
       try GmailSyncState.upsert {
         GmailSyncState.Draft(
           GmailSyncState(

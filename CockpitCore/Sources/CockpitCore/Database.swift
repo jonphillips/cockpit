@@ -172,6 +172,7 @@ enum CockpitMigrations {
     registerTodayAttention(in: &migrator)
     registerGmailSyncState(in: &migrator)
     registerGmailDispositionLog(in: &migrator)
+    registerGmailDispositionAttempts(in: &migrator)
     registerGmailDispositionPolicies(in: &migrator)
     registerGmailSeriesDispositions(in: &migrator)
     registerCurationRouting(in: &migrator)

@@ -7,6 +7,7 @@ import SQLiteData
 @MainActor
 @Observable
 public final class GmailDispositionQueue {
+  private static let uncertainMessage = "Gmail didn't answer, so this may have gone through. Refresh to check."
   public static let maxConcurrentDispositions = 4
   public static let shared = GmailDispositionQueue()
 
@@ -44,6 +45,7 @@ public final class GmailDispositionQueue {
 
   @ObservationIgnored @Dependency(\.defaultDatabase) private var database
   @ObservationIgnored @Dependency(\.gmailDispositionClient) private var client
+  @ObservationIgnored @Dependency(\.backgroundTime) private var backgroundTime
   @ObservationIgnored @Dependency(\.date.now) private var now
   public private(set) var batches: [Batch] = []
   public private(set) var hiddenContentPieceIDs: Set<ContentPiece.ID> = []
@@ -100,7 +102,10 @@ public final class GmailDispositionQueue {
       id: id, disposition: disposition, contentPieceIDs: ids, origin: origin,
       phase: .running, applied: [], appliedContentPieceIDs: [], failures: [], undoAttempted: false))
     hiddenContentPieceIDs.formUnion(ids)
-    tasks[id] = Task { [weak self] in await self?.run(id) }
+    tasks[id] = Task { [weak self] in
+      guard let self else { return }
+      await self.backgroundTime.run("Gmail disposition") { await self.run(id) }
+    }
     return id
   }
 
@@ -115,7 +120,7 @@ public final class GmailDispositionQueue {
       hiddenContentPieceIDs.formUnion(batches[index].appliedContentPieceIDs)
       let task = Task { [weak self] in
         guard let self else { return }
-        await self.restoreApplied(in: batchID)
+        await self.backgroundTime.run("Undo Gmail disposition") { await self.restoreApplied(in: batchID) }
       }
       tasks[batchID] = task
       await task.value
@@ -165,7 +170,7 @@ private extension GmailDispositionQueue {
           }
         case let .failure(error):
           if !(error is CancellationError) {
-            batches[index].failures.append(.init(contentPieceID: pieceID, message: error.localizedDescription))
+            batches[index].failures.append(.init(contentPieceID: pieceID, message: GmailRequestFailure.mayHaveReachedGmail(error) ? Self.uncertainMessage : error.localizedDescription))
           }
         }
         if batches[index].phase == .running && !Task.isCancelled && next < initial.contentPieceIDs.count {
@@ -218,9 +223,12 @@ private extension GmailDispositionQueue {
     if !batch.failures.isEmpty {
       let action = batch.undoAttempted ? "restore" : batch.disposition == .trash ? "trash" : "archive"
       let count = batch.failures.count
+      let uncertain = batch.failures.allSatisfy {
+        $0.message == Self.uncertainMessage
+      }
       alert = Alert(
         title: "Couldn't \(action) \(count) of \(batch.contentPieceIDs.count) emails",
-        message: batch.failures.first?.message ?? "Please try again.")
+        message: uncertain ? Self.uncertainMessage : batch.failures.first?.message ?? "Please try again.")
     }
   }
 

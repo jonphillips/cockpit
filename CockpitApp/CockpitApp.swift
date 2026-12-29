@@ -14,6 +14,7 @@ struct CockpitApp: App {
   init() {
     prepareDependencies {
       try! $0.bootstrapDatabase()
+      $0.backgroundTime = BackgroundTimeWiring.client
       $0.gmailDispositionClient = GmailDispositionWiring.liveClient
       $0.gmailReadStateClient = GmailDispositionWiring.liveReadStateClient
       $0.gmailReplyClient = GmailReplyWiring.liveClient
