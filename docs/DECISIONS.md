@@ -925,6 +925,9 @@ pool with `loadHTMLString` fired the instant the row is tapped, so content is re
 animation completes (the WebContent process spin-up, not the local HTML, is the latency to hide). These
 supersede §5.1's "push" wording for the email reader; the architect updates that note when the slice lands.
 
+*(Amended 2026-12-29, §44: the zoom transition is dropped and the pane opens with no animation. Preload on tap stands,
+and one next email is also loaded ahead, images included.)*
+
 **Tracking mitigation — layered, no server.** Jon accepts loading pixels but asked whether something
 smarter exists. It does, and it needs no server (which the no-server law forbids anyway):
 
@@ -1787,6 +1790,32 @@ Ordering by Stream name, group headers, and collapsing a newsletter's issues (al
 
 **Amends.** §40 ("Still out" no longer covers a sort control for Opinion; its ordering rule holds as By Newsletter).
 Brief: `docs/efforts/archive/opinion-order-switch.md` (Dispatch 1).
+
+## 44. Emails open at once from Today, and the next one is loaded ahead — RESOLVED when its plan PR merges (2026-12-29, Jon)
+
+**Evidence (Jon, 2026-12-29).** Opening an email from Today feels slow: "first a circle appears, then expands into the
+email". Jon can't tell whether that's the animation or work on the main thread, and "if we can't speed it up, the
+fanciness is not worth it." The architect found some of each. The zoom is the system's, with no speed setting we know of.
+The email's HTML was also being cleaned up on the main thread during it, after the sheet appeared, not on the tap as
+§25 asked.
+
+**Decision.**
+
+- **The quick look opens with no animation.** §25's zoom transition is dropped, and nothing replaces it. Closing keeps the
+  system's motion.
+- **Loading starts on the tap, and the HTML is prepared off the main thread.** §25's preload on tap stands.
+- **One email is loaded ahead, remote images included,** in a second, hidden web view: the email §42 would advance to, or
+  Today's first email while the quick look is closed. The finished page is what appears.
+- **Loading ahead isn't opening.** It never marks an email read (§28), records Seen, or counts as a reader leave.
+- **The accepted cost:** fetching the images can tell a sender that an email was opened when Jon never opened it. Known
+  trackers are stripped first (§41), but some will get through. §25 already accepts this for emails he opens.
+- **Jon runs an optimized build.** A `Cockpit Daily` scheme builds with release optimization and sandbox push. The
+  `Cockpit` scheme stays Debug, for debugging.
+
+**Still out.** Loading more than one email ahead. Loading ahead in Process or anywhere but Today.
+
+**Amends.** §25 (the zoom transition; one email's images may load before it's opened) and §42 ("a fresh quick look" no
+longer has an opening zoom to leave out). Brief: `docs/efforts/quick-look-speed.md` (two dispatches).
 
 ---
 

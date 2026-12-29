@@ -159,7 +159,8 @@ Both are superseded by:
 - **Today is a tab and never swaps itself out.** It stays a full-width orientation surface, never a
   `NavigationSplitView` sidebar with a docked Reader. Product Law 1 still governs that.
 - **Tapping a headline opens a quick-look sheet** over Today. It opens large at once, following §25's
-  pane rules (no half-height step, a zoom transition from the row, the web view preloaded on tap).
+  pane rules (no half-height step, the web view loading from the tap), with no opening animation and the next
+  email loaded ahead (DECISIONS §44).
   Closing it leaves Today exactly where it was.
   After an action that takes a mail row out of its section, the sheet stays up and shows the next email in
   that section, closing only when the section is empty (DECISIONS §42).
