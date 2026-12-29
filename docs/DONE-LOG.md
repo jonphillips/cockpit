@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-29 — The reader recovers cleanly · Dispatch 2 (`effort/bugs-that-bite-today`)
+
+- **Result:** Email pages stop after repeated active-process termination, and a fresh opening resets recovery. Text-size changes reload unfinished pages, and quick-look opening and leave decisions now have core tests.
+- **Verification:** Ran against d8861bf (pushed to origin/effort/bugs-that-bite-today). Passed: swift test --package-path CockpitCore; scripts/check-drift.sh; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache. Failed: none. 548 core tests passed. Step 6 was checked by reading the live web-view code. A real web-process crash remains unverified.
+- **Waits:** 15 polls (0 short), 1.1M of 4.9M input
+
 ## 2026-12-29 — Mail and the Edition stop losing things (`effort/bugs-that-bite-today`)
 
 - **Result:** Preserved Editions during recomposition, continued Trash policies past individual failures, and retried uncertain Gmail departures.
