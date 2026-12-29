@@ -61,6 +61,10 @@ Composition latency at real Stream volume exceeding roughly 60 seconds on a warm
 
 ## D2 — One designated ingesting device, plus convergent identity as a safety net.
 
+*Amended 2026-12-29 by DECISIONS §45. The designated device composes the tail, polls Screened feeds and runs the Trash policies.
+Every device reads its own Gmail and Listed feeds. Only Jon switches the designation, in Settings, so the automatic takeover in the
+last paragraph is dropped. Not built yet.*
+
 A `Settings → Integrations` value names the ingesting device. Non-ingesting devices read the synced result and may compose nothing. The iPad is the default.
 
 This is belt and braces with D3: even if two devices ingest concurrently, convergent identity means they produce the same primary keys rather than duplicates. The designation exists to avoid duplicated LLM cost, not to avoid corruption.
@@ -101,6 +105,10 @@ See `docs/IMPLEMENTATION-CONTRACT.md` §6. Text is not a payload and is not gove
 ---
 
 ## D6 — CloudKit posture.
+
+*Amended 2026-12-29 by DECISIONS §45. A ContentPiece syncs only once it's in Later, Library or an Edition, or has a Find or a
+Personal Knowledge teaching, through a separate synced table. Sender corrections and routing rules sync, as DispositionPolicies and
+DailyLinks do. Not built yet: `makeSyncEngine` still lists `ContentPiece` and none of the four settings.*
 
 Cockpit owns its container, schema, and `makeSyncEngine`. Syncable: Streams, InterestAreas,
 ContentPieces, Editions, EditionEntries, memberships, PersonalKnowledgeClaims and their explicit
