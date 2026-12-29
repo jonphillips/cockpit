@@ -47,6 +47,9 @@ private func blockEmailImages(
   var pixels = 0
   var trackerLoads = 0
   for image in (try? document.select("img").array()) ?? [] {
+    if ((try? image.attr("loading")) ?? "").caseInsensitiveCompare("lazy") == .orderedSame {
+      _ = try? image.removeAttr("loading")
+    }
     if EmailImageSignals.isTrackingPixel(image) {
       if let source = try? image.attr("src"),
         let domain = TrackerDomainList.trackerDomain(in: source, domains: knownTrackerDomains) {

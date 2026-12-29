@@ -1,5 +1,6 @@
 import CockpitCore
 import SwiftUI
+import UIKit
 
 struct TodayView: View {
   @Bindable var model: TodayModel
@@ -11,13 +12,14 @@ struct TodayView: View {
   @Binding var feedSelection: FeedsSelection?
   let didChangeQueue: @MainActor () async -> Void
 
-  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-  @State private var quickLookWebViewStore = TodayOriginalWebViewStore()
-  @State private var isConfirmingTailRecompose = false
-  @State private var isShowingRecentTrashes = false
-  @State private var quickLookSession: TodayQuickLookSessionModel?
-  @State private var quickLookSessionForDismiss: TodayQuickLookSessionModel?
-  @State private var offerReviewRole: ContentRole?
+  @Environment(\.horizontalSizeClass) var horizontalSizeClass
+  @Environment(\.scenePhase) var scenePhase
+  @State var quickLookWebViews = TodayQuickLookWebViews()
+  @State var isConfirmingTailRecompose = false
+  @State var isShowingRecentTrashes = false
+  @State var quickLookSession: TodayQuickLookSessionModel?
+  @State var quickLookSessionForDismiss: TodayQuickLookSessionModel?
+  @State var offerReviewRole: ContentRole?
 
   var body: some View {
     NavigationStack {
@@ -48,6 +50,7 @@ struct TodayView: View {
       }
       .toolbar { todayToolbar }
     }
+    .background { spareHost }
     .sheet(isPresented: $isShowingRecentTrashes) {
       RecentTrashSheet(model: model)
     }
@@ -61,7 +64,7 @@ struct TodayView: View {
         todayModel: model,
         model: queueModel,
         tailModel: tailModel,
-        originalWebViewStore: quickLookWebViewStore,
+        webViews: quickLookWebViews,
         didChangeQueue: didChangeQueue,
         didLeaveRow: { contentPieceID in
           applyQuickLookLeave(contentPieceID)
@@ -86,6 +89,20 @@ struct TodayView: View {
     .onChange(of: morningPrep.records) { _, _ in
       Task { await didChangeQueue() }
     }
+    .onChange(of: quickLookSession?.currentRow.id) { _, id in
+      if let id, quickLookWebViews.displayID != id {
+        quickLookWebViews.open(id, isTap: false)
+      }
+    }
+    .onChange(of: preloadState, initial: true) { _, state in
+      quickLookWebViews.updateCandidate(state.id, visiblePageFinished: state.canLoad)
+    }
+    .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+      quickLookWebViews.discardSpare()
+    }
+    .onChange(of: scenePhase) { _, phase in
+      if phase != .active { quickLookWebViews.discardSpare() }
+    }
     .confirmationDialog(
       "Recompose the tail?", isPresented: $isConfirmingTailRecompose, titleVisibility: .visible
     ) {
@@ -103,141 +120,3 @@ struct TodayView: View {
   }
 }
 
-private extension TodayView {
-  @ViewBuilder
-  var bottomBanner: some View {
-    let batches = model.dispositionQueue.offerReviewBatches
-    if !batches.isEmpty || model.errorMessage != nil || queueModel.errorMessage != nil || tailModel.errorMessage != nil
-    {
-      VStack(spacing: 8) {
-        ForEach(batches) { batch in
-          TodayDispositionBatchRow(batch: batch, queue: model.dispositionQueue)
-        }
-        if let error = model.errorMessage ?? queueModel.errorMessage ?? tailModel.errorMessage {
-          HStack {
-            Text(error)
-            Spacer()
-            Button("Dismiss") {
-              model.errorMessage = nil
-              queueModel.errorMessage = nil
-              tailModel.errorMessage = nil
-            }
-          }
-        }
-      }
-      .padding()
-      .background(.regularMaterial)
-    }
-  }
-
-  @ToolbarContentBuilder
-  var todayToolbar: some ToolbarContent {
-    ToolbarItem(placement: .topBarLeading) {
-      if morningPrep.isRunning {
-        ProgressView()
-          .accessibilityLabel("Refreshing Today")
-      } else {
-        Button("Refresh", systemImage: "arrow.clockwise") {
-          Task { await refreshToday() }
-        }
-      }
-    }
-
-    TodayUndoDispositionButton(queueModel: queueModel, didChangeQueue: didChangeQueue)
-
-    ToolbarItem(placement: .topBarTrailing) {
-      Button {
-        if queueModel.selectedContentPieceID == nil {
-          queueModel.selectedContentPieceID = queueModel.rows.first?.id
-        }
-        shellModel.process(from: nil)
-      } label: {
-        Label("Process \(queueModel.rows.count)", systemImage: "list.bullet.rectangle")
-      }
-      .buttonStyle(.borderedProminent)
-    }
-
-    ToolbarItem(placement: .topBarTrailing) {
-      Menu {
-        Button("Recent Trashes", systemImage: "trash.slash") {
-          isShowingRecentTrashes = true
-        }
-        Divider()
-        Button(
-          tailModel.edition == nil ? "Compose Tail" : "Recompose Tail",
-          systemImage: tailModel.edition == nil ? "sparkles" : "arrow.clockwise"
-        ) {
-          if tailModel.edition == nil {
-            Task {
-              await tailModel.composeIfNeeded()
-              await didChangeQueue()
-            }
-          } else {
-            isConfirmingTailRecompose = true
-          }
-        }
-        .disabled(tailModel.isComposing)
-      } label: {
-        Image(systemName: "ellipsis")
-      }
-      .accessibilityLabel("More Today actions")
-    }
-
-    if horizontalSizeClass == .compact && !dailyLinkModel.links.isEmpty {
-      ToolbarItem(placement: .topBarTrailing) {
-        DailyLinksMenu(model: dailyLinkModel)
-      }
-    }
-  }
-
-  private var tailRows: [CurrentEditionRequest.Row] {
-    tailModel.entries.filter {
-      ($0.entryState == .admitted || $0.entryState == .seen)
-        && readingQueueContentPieceIDs.contains($0.contentPieceID)
-    }
-  }
-
-  private var readingQueueContentPieceIDs: Set<ContentPiece.ID> {
-    Set(queueModel.rows.map(\.id))
-  }
-
-  private func refreshToday() async {
-    let run = await morningPrep.run(.init(trigger: .manual))
-    switch run.mail {
-    case let .failed(message): model.errorMessage = message
-    case .notAuthorized: model.errorMessage = "Reconnect Gmail to refresh your messages."
-    case .outOfTime: model.errorMessage = "Gmail refresh ran out of time. Try again."
-    default: model.errorMessage = nil
-    }
-    await didChangeQueue()
-  }
-
-  private func openQuickLook(_ contentPieceID: ContentPiece.ID) {
-    guard let row = queueModel.rows.first(where: { $0.id == contentPieceID }) else { return }
-    let section = model.sections.first(where: { $0.rows.contains(where: { $0.id == contentPieceID }) })
-    let session = TodayQuickLookSessionModel(
-      row: row,
-      role: section?.role ?? row.role,
-      sectionRowIDs: section?.rows.map(\.id) ?? [contentPieceID]
-    )
-    quickLookWebViewStore.beginQuickLook(id: contentPieceID)
-    quickLookSessionForDismiss = session
-    var transaction = Transaction()
-    transaction.disablesAnimations = true
-    withTransaction(transaction) { quickLookSession = session }
-  }
-
-  private func quickLookDismissed() {
-    guard let session = quickLookSessionForDismiss else { return }
-    quickLookSessionForDismiss = nil
-    guard let contentPieceID = session.close() else { return }
-    applyQuickLookLeave(contentPieceID)
-  }
-
-  private func applyQuickLookLeave(_ contentPieceID: ContentPiece.ID) {
-    Task {
-      await queueModel.applySeriesTrashOnQuickLookLeave(contentPieceID)
-      await didChangeQueue()
-    }
-  }
-}
