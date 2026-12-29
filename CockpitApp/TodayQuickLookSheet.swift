@@ -117,18 +117,19 @@ struct TodayUndoDispositionButton: ToolbarContent {
   }
 }
 
+@MainActor
 func makeEditionReaderContext(
   row: TodayReadingQueueRequest.Row,
   tailModel: EditionModel,
   clearSelection: @escaping @MainActor () -> Void,
   didDismiss: (@MainActor () async -> Void)? = nil
 ) -> EditionReaderContext? {
-  guard let entryID = row.editionEntryID else { return nil }
+  guard row.editionEntryID != nil, let entry = tailModel.entry(for: row.id) else { return nil }
   return EditionReaderContext(
     model: tailModel,
-    entryID: entryID,
-    rationale: row.editionRationale,
-    matchedPersonalKnowledgeClaimID: row.matchedPersonalKnowledgeClaimID,
+    entryID: entry.id,
+    rationale: entry.rationale,
+    matchedPersonalKnowledgeClaimID: entry.matchedPersonalKnowledgeClaimID,
     clearSelection: clearSelection,
     didDismiss: didDismiss
   )

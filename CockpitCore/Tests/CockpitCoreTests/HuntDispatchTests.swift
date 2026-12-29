@@ -72,7 +72,7 @@ struct HuntDispatchTests {
       reportProgress: { progress in
         switch progress {
         case .preparing:
-          // `.preparing` is reported after recompose's delete commits and before its insert.
+          // `.preparing` came between recompose's delete and its insert when it made two writes.
           let task = await ipad.startSendBehindAWrite()
           send.withLock { $0 = task }
         case .classifyingCandidates:
@@ -256,9 +256,37 @@ struct HuntDispatchTests {
     #expect(result.result.failed == 1)
     #expect(result.result.skipped == 1)
     #expect(result.entries.count == 1)
-    client.trash = { _ in throw GmailDispositionError(status: 401, reason: nil, message: nil) }
+    // "gone" and "failed" still match, so a run that didn't stop would try both.
+    let rejected = HuntCalls()
+    client.trash = { id in
+      rejected.add(id)
+      throw GmailDispositionError(status: 401, reason: nil, message: nil)
+    }
     let stopped = try await GmailDispositionPolicyService(client: client).runEnabledPolicies(in: device.database)
     #expect(stopped.result.stop == .authorization)
+    #expect(stopped.result.failed == 0)
+    #expect(rejected.all.count == 1)
+  }
+
+  @Test func aCancelledTrashRequestStopsThePolicyWithoutCountingAFailure() async throws {
+    let device = try HuntDevice()
+    for id in ["first", "second"] {
+      try await device.markLoginCode(try await device.ingestMail(id: id, subject: id))
+    }
+    try await device.database.write { try GmailDispositionPolicyOperations.establish(.loginCode, at: t0, in: $0) }
+    let calls = HuntCalls()
+    var client = calls.client
+    client.trash = { id in
+      calls.add(id)
+      withUnsafeCurrentTask { $0?.cancel() }
+      throw URLError(.cancelled)
+    }
+    let service = GmailDispositionPolicyService(client: client)
+    let database = device.database
+    let result = try await Task { try await service.runEnabledPolicies(in: database).result }.value
+    #expect(result.stop == .cancelled)
+    #expect(result.failed == 0)
+    #expect(calls.all.count == 1)
   }
 
   @Test func oldMorningPrepRecordsDecodeWithoutPolicyResults() throws {

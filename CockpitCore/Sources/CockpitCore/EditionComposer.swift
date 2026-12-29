@@ -216,8 +216,8 @@ extension EditionComposer {
   }
 
   /// Explicit recomposition (IMPLEMENTATION-CONTRACT §3: re-judgment on an explicit "reconsider").
-  /// Discards today's materialised Edition — its entries included — and re-drives composition from
-  /// scratch. Distinct from `composeIfNeeded`, the once-daily materialiser that is a no-op once today
+  /// Judges from scratch, then replaces today's entries in one write; until that write, and if it
+  /// never comes, today's Edition stands. Distinct from `composeIfNeeded`, the once-daily materialiser that is a no-op once today
   /// exists: this is the deliberate retry path for an Edition the user wants rebuilt (an empty one, or
   /// one that predates a Personal Knowledge change). Carryover recomputes from the prior Edition
   /// exactly as if today had not yet composed.

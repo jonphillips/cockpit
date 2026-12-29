@@ -167,6 +167,12 @@ public final class EditionModel {
 
   public var edition: Edition? { current.edition }
   public var entries: [CurrentEditionRequest.Row] { current.entries }
+  /// The entry a piece has now. A recompose replaces entries while a Reader may still be open on one,
+  /// so a Reader looks its entry up here instead of keeping the ID it opened with. `nil` once the new
+  /// tail leaves the piece out.
+  public func entry(for contentPieceID: ContentPiece.ID) -> CurrentEditionRequest.Row? {
+    entries.first { $0.contentPieceID == contentPieceID }
+  }
   public var isComposing: Bool {
     if case .composing = compositionState { return true }
     return false
@@ -181,8 +187,8 @@ public final class EditionModel {
     await compose(targetSize: targetSize, currentContext: currentContext, force: false)
   }
 
-  /// Explicit "reconsider": discard today's Edition and re-drive it from scratch (the Reader/Edition
-  /// retry action). Unlike `composeIfNeeded` this is *not* a no-op when today already exists — it is
+  /// Explicit "reconsider": judge today's candidates again from scratch and replace today's entries
+  /// once the new ones are ready (the Reader/Edition retry action). Unlike `composeIfNeeded` this is *not* a no-op when today already exists — it is
   /// the deliberate way to rebuild a stale, empty, or previously-failed Edition
   /// (IMPLEMENTATION-CONTRACT §3).
   public func recompose(

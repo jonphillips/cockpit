@@ -60,6 +60,7 @@ extension GmailInboxIngestor {
   ) async -> (reads: Int, cleared: Int, failures: [GmailInboxMessageFailure]) {
     let listed = Set(changes.changes.map { Self.stableProviderID(accountID: changes.accountID, messageID: $0.id) })
     let unlisted = Set(changes.unlistedMessageIDs.map { Self.stableProviderID(accountID: changes.accountID, messageID: $0) })
+    // Only this account's mail: another account's message would read as a 404 here.
     let accountPrefix = Self.stableProviderID(accountID: changes.accountID, messageID: "")
     let targets: [(Artifact.ID, String, String)]
     do {
@@ -118,10 +119,6 @@ extension GmailInboxIngestor {
     let providerID: String?
   }
 
-  /// Reconciles Gmail-side departures: any Primary message that left the Inbox since the cursor
-  /// (archived/trashed/re-categorized in Gmail) is cleared from Today, so the surface reflects the
-  /// provider instead of growing without bound. Best-effort and idempotent — it clears Today attention
-  /// only and never fails an otherwise-successful read.
   /// Advances the history cursor — itself a committed local write — only after every message in the
   /// range is durable. Keeping the old cursor on even one failure makes the next history request retry
   /// that message without inventing a parallel retry queue.
@@ -186,6 +183,10 @@ extension GmailInboxIngestor {
     }
   }
 
+  /// Reconciles Gmail-side departures: any Primary message that left the Inbox since the cursor
+  /// (archived/trashed/re-categorized in Gmail) is cleared from Today, so the surface reflects the
+  /// provider instead of growing without bound. Idempotent, and it clears Today attention only. A write
+  /// that fails is returned so the cursor holds: Gmail doesn't repeat a departure once it moves.
   static func reconcileDepartures(
     in snapshot: GmailInboxSnapshot, at date: Date, database: any DatabaseWriter
   ) async -> [GmailInboxMessageFailure] {

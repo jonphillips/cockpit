@@ -71,6 +71,8 @@ public struct GmailDispositionPolicyService: Sendable {
         result.stop = .authorization
         break
       } catch {
+        // URLSession reports a cancelled request as URLError, which isn't this message's failure.
+        if Task.isCancelled { result.stop = .cancelled; break }
         result.failed += 1
       }
     }
