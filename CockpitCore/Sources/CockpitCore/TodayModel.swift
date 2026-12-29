@@ -74,6 +74,8 @@ public final class TodayModel {
     }
   }
 
+  @ObservationIgnored var sectionsCache: SectionsCache?
+
   public var totalCount: Int { content.rows.count }
 
   /// A compact orientation summary of new Listed stories; Listed never changes Today or Process
@@ -81,17 +83,6 @@ public final class TodayModel {
   public var feedsDoor: FeedsDoor? {
     guard let listedFeedsModel else { return nil }
     return FeedsDoor.make(from: listedFeedsModel.content)
-  }
-
-  /// The orientation sections are content roles, in the same order used by the reading queue.
-  public var sections: [RoleSection] {
-    ContentRole.allCases.sorted { $0.sortOrder < $1.sortOrder }.compactMap { role in
-      let rows = rows(for: role).filter {
-        !dispositionQueue.hiddenContentPieceIDs.contains($0.id)
-      }
-      return rows.isEmpty ? nil : RoleSection(
-        role: role, rows: rows, isExpanded: expandedRoles.contains(role))
-    }
   }
 
   public func expand(_ role: ContentRole) {

@@ -100,7 +100,6 @@ struct TodayTailSectionView: View {
   let composingTitle: String?
   @Bindable var model: EditionModel
   @Bindable var queueModel: TodayReadingQueueModel
-  let readerNamespace: Namespace.ID
   let didChangeQueue: @MainActor () async -> Void
   let openQuickLook: (ContentPiece.ID) -> Void
 
@@ -120,7 +119,6 @@ struct TodayTailSectionView: View {
             title: row.title, byline: row.publisher, time: "", detail: row.rationale,
             showsTopRule: index > 0)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .matchedTransitionSource(id: row.contentPieceID, in: readerNamespace)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

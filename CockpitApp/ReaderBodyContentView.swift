@@ -45,6 +45,7 @@ struct ReaderSummaryView: View {
 }
 
 struct ReaderBodyView: View {
+  let contentPieceID: ContentPiece.ID
   let presentation: ReaderBodyPresentation
   let canonicalURL: String?
   let openURL: OpenURLAction
@@ -60,6 +61,7 @@ struct ReaderBodyView: View {
     switch presentation {
     case let .html(rawHTML):
       TodayOriginalWebView(webView: originalWebViewStore.webView)
+        .opacity(originalWebViewStore.visiblePageID == contentPieceID ? 1 : 0)
         .frame(maxWidth: .infinity)
         .frame(height: originalWebViewStore.contentHeight)
         .clipShape(.rect(cornerRadius: emailKind.map {
@@ -96,7 +98,7 @@ struct ReaderBodyView: View {
           loadHTMLIfReady(rawHTML, step: newValue)
         }
         .onChange(of: isZoomPreferenceLoaded) { _, isLoaded in
-          if isLoaded { originalWebViewStore.load(rawHTML: rawHTML, adjustmentStep: zoomAdjustmentStep) }
+          if isLoaded { originalWebViewStore.load(id: contentPieceID, rawHTML: rawHTML, adjustmentStep: zoomAdjustmentStep) }
         }
 
     case let .inline(text, isTruncated):
@@ -155,7 +157,7 @@ struct ReaderBodyView: View {
 
   private func loadHTMLIfReady(_ html: String, step: Int) {
     guard isZoomPreferenceLoaded else { return }
-    originalWebViewStore.load(rawHTML: html, adjustmentStep: step)
+    originalWebViewStore.load(id: contentPieceID, rawHTML: html, adjustmentStep: step)
   }
 
   @ViewBuilder

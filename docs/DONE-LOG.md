@@ -6,6 +6,13 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-29 — Emails open at once from Today (`effort/quick-look-speed`)
+
+- **Result:** Today opens quick look without a zoom transition, starts held HTML preparation on tap off the main actor, and caches ordering until inputs change. Cockpit Daily uses optimized builds with sandbox push.
+- **Verification:** Ran against 62a636e (NOT pushed: origin/effort/quick-look-speed is at 88d729a). Passed: swift test --package-path CockpitCore; scripts/check-drift.sh; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache. Failed: none. 515 core tests passed; Daily generic iOS build passed with CockpitCore and SwiftSoup at -O and sandbox in the built plist. Device presentation remains unverified.
+- **Waits:** 6 polls (0 short), 0.5M of 4.9M input
+- **Owed:** quick-look-speed Dispatch 1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-22 — Owed device passes become tests where no device is needed (`effort/gates-to-tests`)
 
 - **Result:** Claims that need no device are now core tests, and the gates shrink to match; no app code changed. M6 S-join (run sheet 2.2, 2.3, 2.5) is covered by FindReferralResolutionTests.swift lines 225, 239 and 255; step 2.5 goes whole, because Cockpit's trash path never touches Yes Chef's recipe. Background disposition (3.1, 3.3, 3.4) is covered by GmailDispositionQueueTests.swift:69, OfferReviewTests.swift lines 207 and 238, and GmailDispositionTests.swift:251. offer-find-resolution (3.1 Keep, 3.2) is covered by OfferReviewTests.swift:265 and its line is gone. The Stream editor crash line stays: its cause was a view binding, which needs a UI test.

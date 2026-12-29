@@ -3,6 +3,7 @@ import CustomDump
 import Dependencies
 import DependenciesTestSupport
 import Foundation
+import Observation
 import SQLiteData
 import Sharing
 import Synchronization
@@ -16,6 +17,93 @@ import Testing
 @MainActor
 struct TodayModelTests {
   @Dependency(\.defaultDatabase) private var database
+
+  @Test("Section and queue caches follow observable inputs")
+  func cachedSections() async throws {
+    try await seed(UUID(7_992), treatment: .personal, receivedAt: 9_992)
+    let disposition = GmailDispositionQueue()
+    let today = TodayModel(dispositionQueue: disposition)
+    let queue = TodayReadingQueueModel(dispositionQueue: disposition)
+    try await today.$content.load()
+    try await queue.$content.load()
+    _ = today.sections
+    _ = queue.rows
+    let sectionCache = try #require(today.sectionsCache?.identity)
+    let queueCache = try #require(queue.rowsCache?.identity)
+    _ = today.sections
+    _ = queue.rows
+    #expect(today.sectionsCache?.identity == sectionCache)
+    #expect(queue.rowsCache?.identity == queueCache)
+
+    func observe(_ read: () -> Void) -> @Sendable () -> Bool {
+      let changed = Mutex(false)
+      withObservationTracking { read() } onChange: { changed.withLock { $0 = true } }
+      return { changed.withLock { $0 } }
+    }
+    let expanded = observe { _ = today.sections }
+    today.expand(.forYou)
+    #expect(expanded())
+    _ = today.sections
+    #expect(today.sectionsCache?.identity != sectionCache)
+
+    let todayOrder = observe { _ = today.sections }
+    let queueOrder = observe { _ = queue.rows }
+    today.setOpinionRowOrder(.newestFirst)
+    #expect(todayOrder())
+    #expect(queueOrder())
+    _ = queue.rows
+    #expect(queue.rowsCache?.identity != queueCache)
+
+    let todayRows = observe { _ = today.sections }
+    let queueRows = observe { _ = queue.rows }
+    try await seed(UUID(7_993), treatment: .personal, receivedAt: 9_993)
+    try await today.$content.load()
+    try await queue.$content.load()
+    #expect(todayRows())
+    #expect(queueRows())
+    #expect(today.sections.first?.rows.count == 2)
+    #expect(queue.rows.count == 2)
+
+    let todayHidden = observe { _ = today.sections }
+    let queueHidden = observe { _ = queue.rows }
+    disposition.submit(.archive, contentPieceIDs: [UUID(7_992)])
+    #expect(todayHidden())
+    #expect(queueHidden())
+    #expect(today.sections.first?.rows.map(\.id) == [UUID(7_993)])
+    #expect(queue.rows.map(\.id) == [UUID(7_993)])
+  }
+
+  @Test("Tap requests the selected email at its saved size and skips a bodyless row")
+  func quickLookRequest() async throws {
+    let id = UUID(7_990)
+    let provenance = """
+      {"accountID":"jon","messageID":"m","threadID":"t","listID":"letters.example.com",
+       "toRecipientCount":1,"ccRecipientCount":0}
+      """
+    let artifactID = try await seed(
+      id, treatment: .newsletter, receivedAt: 9_990, providerProvenance: provenance)
+    let emptyID = UUID(7_991)
+    let emptyArtifact = try await seed(emptyID, treatment: .newsletter, receivedAt: 9_991)
+    try await database.write { db in
+      try Artifact.find(emptyArtifact).update { $0.rawSourceText = #bind(nil as String?) }.execute(db)
+    }
+    let preferences = EmailZoomPreferenceStore.inMemory()
+    preferences.setAdjustmentStep(2, for: "letters.example.com")
+    await withDependencies {
+      $0.emailZoomPreferenceStore = preferences
+    } operation: {
+      let loader = QuickLookTapLoader()
+      var requests: [QuickLookHTMLRequest?] = []
+      let first = loader.start(id: id) { requests.append($0) }
+      #expect(loader.pendingID == id)
+      await first.value
+      let second = loader.start(id: emptyID) { requests.append($0) }
+      await second.value
+      #expect(requests == [QuickLookHTMLRequest(rawHTML: "Body", adjustmentStep: 2), nil])
+    }
+    let artifact = try await database.read { db in try Artifact.find(artifactID).fetchOne(db) }
+    #expect(artifact?.providerIsUnread == nil)
+  }
 
   @Test("Today keeps arrival order inside the role-oriented surface")
   func hierarchy() async throws {

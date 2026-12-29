@@ -70,11 +70,42 @@ public final class TodayReadingQueueModel {
     dispositionQueue.registerReloadHandler(owner: self) { [weak self] in await self?.reload() }
   }
 
-  public var rows: [TodayReadingQueueRequest.Row] {
-    ReadingQueueOrdering.ordered(content.rows, opinionChoice: opinionRowOrder)
-      .filter { !dispositionQueue.hiddenContentPieceIDs.contains($0.id) }
+  @ObservationIgnored var rowsCache: RowsCache?
+  @ObservationIgnored private var sectionsCache: [Section]?
+  @ObservationIgnored private var sectionRows: [TodayReadingQueueRequest.Row] = []
+
+  struct RowsCache {
+    let identity = UUID()
+    let input: [TodayReadingQueueRequest.Row]
+    let order: ContentRole.RowOrder
+    let hidden: Set<ContentPiece.ID>
+    let result: [TodayReadingQueueRequest.Row]
   }
 
+  public var rows: [TodayReadingQueueRequest.Row] {
+    let input = content.rows
+    let order = opinionRowOrder
+    let hidden = dispositionQueue.hiddenContentPieceIDs
+    if let cache = rowsCache, cache.input == input, cache.order == order, cache.hidden == hidden {
+      return cache.result
+    }
+    let result = ReadingQueueOrdering.ordered(input, opinionChoice: order).filter { !hidden.contains($0.id) }
+    rowsCache = RowsCache(input: input, order: order, hidden: hidden, result: result)
+    return result
+  }
+}
+
+public extension TodayReadingQueueModel {
+  func scrollTarget(for role: ContentRole) -> ContentPiece.ID? {
+    Self.scrollTarget(for: role, in: sections)
+  }
+
+  static func scrollTarget(for role: ContentRole, in sections: [Section]) -> ContentPiece.ID? {
+    sections.first { $0.role == role }?.firstRowID
+  }
+}
+
+extension TodayReadingQueueModel {
   public static func shouldSelectInitialPiece(isCompactWidth: Bool) -> Bool {
     !isCompactWidth
   }
@@ -122,10 +153,15 @@ public final class TodayReadingQueueModel {
   }
 
   public var sections: [Section] {
+    let rows = self.rows
+    if let sectionsCache, sectionRows == rows { return sectionsCache }
     let rowsByRole = Dictionary(grouping: rows, by: \.role)
-    return ContentRole.allCases.sorted { $0.sortOrder < $1.sortOrder }.compactMap { role in
+    let result = ContentRole.allCases.sorted { $0.sortOrder < $1.sortOrder }.compactMap { role in
       rowsByRole[role].map { Section(role: role, rows: $0) }
     }
+    sectionRows = rows
+    sectionsCache = result
+    return result
   }
 
   public func reload() async {
@@ -155,15 +191,5 @@ public final class TodayReadingQueueModel {
   var dispositionService: GmailDispositionService {
     let date = now
     return GmailDispositionService(client: dispositionClient, now: { date })
-  }
-}
-
-public extension TodayReadingQueueModel {
-  func scrollTarget(for role: ContentRole) -> ContentPiece.ID? {
-    Self.scrollTarget(for: role, in: sections)
-  }
-
-  static func scrollTarget(for role: ContentRole, in sections: [Section]) -> ContentPiece.ID? {
-    sections.first { $0.role == role }?.firstRowID
   }
 }
