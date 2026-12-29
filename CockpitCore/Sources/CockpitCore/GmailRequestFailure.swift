@@ -7,8 +7,15 @@ public struct GmailTokenFailure: LocalizedError, Sendable {
   public var errorDescription: String? { underlying.localizedDescription }
 }
 
+/// The first request may have landed even though its retry failed definitively.
+struct GmailUncertainFailure: LocalizedError {
+  let underlying: any Error
+  var errorDescription: String? { underlying.localizedDescription }
+}
+
 public enum GmailRequestFailure {
   public static func mayHaveReachedGmail(_ error: any Error) -> Bool {
+    if error is GmailUncertainFailure { return true }
     if error is GmailTokenFailure { return false }
     if let error = error as? URLError {
       return [.networkConnectionLost, .timedOut, .cancelled, .badServerResponse, .cannotParseResponse].contains(error.code)

@@ -23,6 +23,7 @@ struct GmailAnswerRecoveryTests {
     #expect(!GmailRequestFailure.mayHaveReachedGmail(GmailDispositionError(status: 404, reason: nil, message: nil)))
     #expect(GmailRequestFailure.mayHaveReachedGmail(GmailDispositionError(status: 503, reason: nil, message: nil)))
     #expect(GmailRequestFailure.mayHaveReachedGmail(GmailDispositionError.noResponse))
+    #expect(GmailRequestFailure.mayHaveReachedGmail(GmailUncertainFailure(underlying: URLError(.notConnectedToInternet))))
   }
 
   @Test func successAndDefiniteFailureRemoveAttempts() async throws {
@@ -69,10 +70,12 @@ struct GmailAnswerRecoveryTests {
       }.execute(db)
     }
     #expect(try await device.isInToday(mail))
-    try await GmailInboxIngestor.advanceCursorIfClean(
-      snapshot: GmailInboxSnapshot(accountID: "someone@example.com", historyID: "h2", messages: []),
-      failures: [], at: t0.addingTimeInterval(601), readStateRefreshCompletedAt: nil,
-      promotionsSince: t0, clearExpiredAttempts: true, database: device.database)
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { account, _, _ in
+        GmailInboxChangeSet(accountID: account, historyID: "h2", pageCount: 1, changes: [], departedMessageIDs: [])
+      })
+    _ = try await GmailInboxIngestor(client: client, now: { t0.addingTimeInterval(601) }).ingest(into: device.database)
     let counts = try await device.database.read { db in
       (try GmailDispositionAttempt.all.fetchCount(db), try GmailDispositionLogEntry.all.fetchCount(db))
     }
@@ -81,6 +84,73 @@ struct GmailAnswerRecoveryTests {
     try await device.deltaSync(to: "h3", departed: ["one"])
     let cleared = try await device.database.read { try TodayAttention.find(mail).fetchOne($0) }
     #expect(cleared != nil)
+  }
+
+  @Test @MainActor func recoveredArchiveCanBeUndoneFromItsBatch() async throws {
+    let device = try HuntDevice()
+    let mail = try await device.seedMailbox("one")
+    var client = HuntCalls().client
+    client.archive = { _ in throw URLError(.timedOut) }
+    let restores = Mutex(0)
+    client.reAddInbox = { _ in restores.withLock { $0 += 1 } }
+    let queue = withDependencies {
+      $0.defaultDatabase = device.database
+      $0.gmailDispositionClient = client
+      $0.date.now = t0
+    } operation: { GmailDispositionQueue() }
+    let batch = try #require(queue.submit(.archive, contentPieceIDs: [mail]))
+    await queue.waitForSettlement(batch)
+    try await device.deltaSync(to: "h2", departed: ["one"])
+    #expect(queue.batches.first?.canUndo == true)
+    await queue.undo(batch)
+    #expect(restores.withLock { $0 } == 1)
+    #expect(try await device.isInToday(mail))
+  }
+
+  @Test func resyncRecoversAttemptOutsideTodayEvenWithAnOlderLog() async throws {
+    let device = try HuntDevice()
+    let mail = try await device.seedMailbox("one")
+    let service = GmailDispositionService(client: HuntCalls().client, now: { t0 })
+    _ = try await service.apply(.archive, toContentPieceID: mail, in: device.database)
+    let providerID = GmailInboxIngestor.stableProviderID(accountID: "someone@example.com", messageID: "one")
+    try await device.database.write { db in
+      try TodayAttentionOperations.clear(mail, at: t0, in: db)
+      try GmailDispositionAttempt.insert {
+        GmailDispositionAttempt.Draft(GmailDispositionAttempt(
+          providerID: providerID, id: UUID(), operation: .trash, attemptedAt: t0))
+      }.execute(db)
+    }
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { _, _, _ in throw GmailInboxHistoryError.expiredCursor },
+      inboxResync: { account, _ in
+        GmailInboxChangeSet(accountID: account, historyID: "h2", pageCount: 1, changes: [])
+      },
+      readLabels: { _ in GmailInboxLabels(isUnread: false, isInInbox: false) })
+    _ = try await GmailInboxIngestor(client: client, now: { t0 }).ingest(into: device.database)
+    let entries = try await device.database.read { try GmailDispositionLogEntry.all.fetchAll($0) }
+    #expect(Set(entries.map(\.operation)) == [.archive, .trash])
+    #expect(try await device.database.read { try GmailDispositionAttempt.all.fetchCount($0) } == 0)
+  }
+
+  @Test @MainActor func missingBaselineStillChecksThreadAgain() async throws {
+    let device = try HuntDevice()
+    let mail = try await device.seedMailbox("one")
+    let reads = Mutex(0)
+    let client = GmailReplyClient(
+      replyHeaders: { _ in Self.headers },
+      sentMessageIDs: { _ in reads.withLock { $0 += 1 }; throw URLError(.notConnectedToInternet) },
+      send: { _, _ in throw URLError(.timedOut) })
+    let model = withDependencies {
+      $0.defaultDatabase = device.database
+      $0.gmailReplyClient = client
+    } operation: { ReaderReplyModel(contentPieceID: mail) }
+    await model.load()
+    model.body = "Hello"
+    await model.send(thenArchive: false)
+    await model.checkAgain()
+    #expect(reads.withLock { $0 } == 3)
+    #expect(model.phase == .unconfirmed)
   }
 
   @Test @MainActor func replyChecksSentAndArchivesOnlyAfterConfirmation() async throws {
@@ -139,14 +209,27 @@ struct GmailAnswerRecoveryTests {
     let device = try HuntDevice()
     let mail = try await device.seedMailbox("one")
     let events = Mutex<[String]>([])
+    let active = Mutex(false)
+    let expired = Mutex(false)
     let background = BackgroundTimeClient { name, work in
       events.withLock { $0.append(name) }
+      active.withLock { $0 = true }
       await work()
+      active.withLock { $0 = false }
       events.withLock { $0.append("ended") }
     }
     let queue = withDependencies {
       $0.defaultDatabase = device.database
-      $0.gmailDispositionClient = HuntCalls().client
+      var client = HuntCalls().client
+      client.trash = { _ in
+        #expect(active.withLock { $0 })
+        // Simulate the system ending its background allowance while the request is suspended.
+        expired.withLock { $0 = true }
+        await Task.yield()
+        #expect(expired.withLock { $0 } && !Task.isCancelled)
+      }
+      client.untrash = { _ in #expect(active.withLock { $0 }) }
+      $0.gmailDispositionClient = client
       $0.backgroundTime = background
     } operation: { GmailDispositionQueue() }
     let batch = try #require(queue.submit(.trash, contentPieceIDs: [mail]))
@@ -155,7 +238,9 @@ struct GmailAnswerRecoveryTests {
     let model = withDependencies {
       $0.defaultDatabase = device.database
       $0.backgroundTime = background
-      $0.gmailReplyClient = GmailReplyClient(replyHeaders: { _ in Self.headers }, send: { _, _ in })
+      $0.gmailReplyClient = GmailReplyClient(replyHeaders: { _ in Self.headers }, send: { _, _ in
+        #expect(active.withLock { $0 })
+      })
     } operation: { ReaderReplyModel(contentPieceID: mail) }
     await model.load()
     model.body = "Hello"

@@ -151,7 +151,7 @@ public final class ReaderReplyModel {
   }
 
   private func reconcileSend() async {
-    if let baseline, let threadID, let current = try? await client.sentMessageIDs(threadID),
+    if let threadID, let current = try? await client.sentMessageIDs(threadID), let baseline,
       !current.subtracting(baseline).isEmpty
     {
       await finishSent()

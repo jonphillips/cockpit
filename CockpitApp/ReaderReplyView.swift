@@ -18,6 +18,7 @@ struct ReaderReplyView: View {
           TextEditor(text: $model.body)
             .frame(minHeight: 180)
             .accessibilityLabel("Reply message")
+            .disabled(model.phase != .editing)
         }
 
         if model.isLoading { ProgressView("Loading message headers…") }

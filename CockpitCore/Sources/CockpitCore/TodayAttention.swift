@@ -66,13 +66,14 @@ public enum TodayAttentionOperations {
     var cleared = 0
     let cockpitDisposedProviderIDs = Set(
       try GmailDispositionLogEntry.where { $0.reversedAt.is(nil) }.fetchAll(db).map(\.providerID))
-    for providerID in Set(providerIDs) where !cockpitDisposedProviderIDs.contains(providerID) {
+    for providerID in Set(providerIDs) {
       if let attempt = try GmailDispositionAttempt.find(providerID).fetchOne(db) {
         _ = try attempt.record(in: db)
         try GmailDispositionAttempt.find(providerID).delete().execute(db)
         cleared += 1
         continue
       }
+      guard !cockpitDisposedProviderIDs.contains(providerID) else { continue }
       guard let artifact = try (Artifact.where({
         $0.transport.eq(StreamTransport.gmail) && $0.providerID.eq(providerID)
       }).select { DepartedGmailArtifactLookup.Columns(contentPieceID: $0.contentPieceID) }

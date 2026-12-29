@@ -69,6 +69,7 @@ extension TodayReadingQueueModel {
     guard let lastDisposition else { return }
     if let batchID = lastDisposition.batchID {
       await dispositionQueue.undo(batchID)
+      if dispositionQueue.batches.first(where: { $0.id == batchID })?.canUndo == true { return }
       doneByID.removeValue(forKey: lastDisposition.contentPieceID)
       await reload()
       if let movedAwayFrom = selectedContentPieceID, movedAwayFrom != lastDisposition.contentPieceID {
