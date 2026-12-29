@@ -27,8 +27,8 @@ final class TodayOriginalWebViewStore {
   var isOnScreen = true
   private static let processPool = WKProcessPool()
   @ObservationIgnored private var contentSizeObservation: NSKeyValueObservation?
-  @ObservationIgnored var recovery = EmailPageRecovery()
-  var stoppedPageID: ContentPiece.ID?
+  @ObservationIgnored private var recovery = EmailPageRecovery()
+  private(set) var stoppedPageID: ContentPiece.ID?
   @ObservationIgnored private var loadedRawHTML: String?
   @ObservationIgnored private let navigationCoordinator: TodayOriginalWebViewCoordinator
   @ObservationIgnored let webView: WKWebView

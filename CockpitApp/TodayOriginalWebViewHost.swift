@@ -104,12 +104,3 @@ enum TodayOriginalReaderConfiguration {
 enum QuickLookSignposts {
   static let signposter = OSSignposter(subsystem: "com.jonphillips.cockpit", category: "QuickLook")
 }
-
-extension TodayOriginalWebViewStore {
-  func reopenStoppedPage(id: ContentPiece.ID, rawHTML: String, adjustmentStep: Int) {
-    guard stoppedPageID == id else { return }
-    stoppedPageID = nil
-    recovery.start(id)
-    load(id: id, rawHTML: rawHTML, adjustmentStep: adjustmentStep)
-  }
-}

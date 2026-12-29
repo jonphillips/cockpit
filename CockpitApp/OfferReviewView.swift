@@ -59,7 +59,10 @@ struct OfferReviewView: View {
     }
     .dispositionAlert(queue: model.dispositionQueue)
       .task { await model.reload() }
-      .sheet(item: $readerRow, onDismiss: { Task { await model.reload() } }) { row in
+      .sheet(item: $readerRow, onDismiss: {
+        originalWebViewStore.clearPage()
+        Task { await model.reload() }
+      }) { row in
         NavigationStack {
           ReaderView(
             contentPieceID: row.id,

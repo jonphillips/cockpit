@@ -48,7 +48,10 @@ final class TodayQuickLookWebViews {
   }
 
   func close() {
-    if reader.close() { discardSpare() }
+    if reader.close(preload: &lifecycle) {
+      generation = UUID()
+      spare.clearPage()
+    }
     visible.isOnScreen = false
   }
 

@@ -50,9 +50,10 @@ struct TodayQuickLookReaderLifecycleTests {
     #expect(reader.openingID == second)
     reader.show(second, token: latest)
     #expect(reader.displayID == second)
-    let closed = reader.close()
+    var preload = TodayQuickLookPreloadLifecycle()
+    let closed = reader.close(preload: &preload)
     let pending = reader.open(first)
-    let closedPending = reader.close()
+    let closedPending = reader.close(preload: &preload)
     reader.show(first, token: pending)
     #expect(!closed && closedPending)
     #expect(reader.displayID == nil)
@@ -90,14 +91,30 @@ struct TodayQuickLookReaderLifecycleTests {
 
     _ = preload.update(second, visiblePageFinished: true)
     let pending = reader.open(second)
-    let discard = reader.close()
-    if discard { preload.discard() }
+    let discard = reader.close(preload: &preload)
     let late = reader.completeOpening(
       second, token: pending, request: request, loadedID: second, loadedRequest: request,
       finished: true, preload: &preload)
     let leave = reader.takeLeave(second)
     #expect(discard && late == .obsolete && !leave)
     #expect(!preload.isCurrent(second))
+  }
+
+  @Test func sameEmailRequiresMatchingSizeAndFinishedPage() {
+    let id = UUID(82_009)
+    let request = QuickLookHTMLRequest(rawHTML: "Mail", adjustmentStep: 1)
+    let oldSize = QuickLookHTMLRequest(rawHTML: "Mail", adjustmentStep: 0)
+    var reader = TodayQuickLookReaderLifecycle()
+    var preload = TodayQuickLookPreloadLifecycle()
+    let first = reader.open(id)
+    let wrongSize = reader.completeOpening(
+      id, token: first, request: request, loadedID: id, loadedRequest: oldSize,
+      finished: true, preload: &preload)
+    let second = reader.open(id)
+    let unfinished = reader.completeOpening(
+      id, token: second, request: request, loadedID: id, loadedRequest: request,
+      finished: false, preload: &preload)
+    #expect(wrongSize == .loadVisible && unfinished == .loadVisible)
   }
 
 }

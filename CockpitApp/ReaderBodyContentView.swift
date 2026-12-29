@@ -65,6 +65,8 @@ struct ReaderBodyView: View {
         .overlay {
           if originalWebViewStore.stoppedPageID == contentPieceID {
             ContentUnavailableView("This email is too large to show here.", systemImage: "envelope")
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+              .background(Color(uiColor: .systemBackground))
           }
         }
         .frame(maxWidth: .infinity)
@@ -85,8 +87,6 @@ struct ReaderBodyView: View {
           MagnifyGesture().onEnded { value in magnify(value.magnification) }
         )
         .onAppear {
-          originalWebViewStore.reopenStoppedPage(
-            id: contentPieceID, rawHTML: rawHTML, adjustmentStep: zoomAdjustmentStep)
           originalWebViewStore.prepareForLoading(rawHTML: rawHTML)
           loadHTMLIfReady(rawHTML, step: zoomAdjustmentStep)
         }

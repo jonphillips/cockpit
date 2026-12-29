@@ -46,8 +46,9 @@ public struct TodayQuickLookReaderLifecycle: Sendable {
 
   public func canUpdatePreload() -> Bool { openingID == nil }
 
-  public mutating func close() -> Bool {
+  public mutating func close(preload: inout TodayQuickLookPreloadLifecycle) -> Bool {
     let wasOpening = openingID != nil
+    if wasOpening { preload.discard() }
     opening = UUID()
     openingID = nil
     displayID = nil
