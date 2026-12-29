@@ -256,6 +256,11 @@ of Cockpit-initiated disposition, never an overlap:
 | Cockpit Archive/Trash | un-reversed disposition-log entry (D6) | yes |
 | External Gmail archive/trash | terminal `TodayAttention` clear (this D9) | no (one-directional) |
 
+**Amended 2026-12-29 (bug hunt): a departure is proved, and never dropped.** A changed message missing from the
+Primary and Promotions listings is a departure only when both listings are complete. When one is cut off at a page, the
+message is checked with a labels-only read, and it departed only if Gmail returns 404 or `INBOX` is gone. A departure that
+couldn't be saved or checked holds the history cursor so the next run retries it, because Gmail doesn't repeat it.
+
 **Marker reuse, ratified.** Reconciliation reuses the `TodayAttention` "cleared" marker rather than
 inventing a parallel table. This widens the marker's meaning from "the user's explicit `Clear`" to
 "this concern is resolved for Today — by an explicit `Clear` **or** an external Gmail departure." The

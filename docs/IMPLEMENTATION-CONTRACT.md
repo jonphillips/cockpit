@@ -158,7 +158,7 @@ Essential protection apply only to that tail.
 
 `Edition.state`: `composing → open → closed`.
 
-An Edition is composed at most once per day, when Jon asks for the tail (Compose Tail). Opening Today never composes it. Once `open`, its entry set is stable for the day except for intraday admission of Essential or time-critical material, which appends and never reorders.
+An Edition is composed at most once per day, when Jon asks for the tail (Compose Tail). Opening Today never composes it. Recompose Tail replaces today's entries in one write once the new judgment is ready; until then, and if it fails, today's Edition stands. Once `open`, its entry set is stable for the day except for intraday admission of Essential or time-critical material, which appends and never reorders.
 
 `EditionEntry.entryState`:
 

@@ -18,6 +18,13 @@ moves it into a milestone or effort and sets `docs/NEXT_UP.md`.
   2. **Which ContentPieces sync.** Most of the 6,618 are emails Jon cleared from Today long ago. ADR-0001 syncs every
      ContentPiece. Decide whether a piece syncs only once it means something across devices (Later, Library, a Find,
      an Edition entry, Personal Knowledge provenance), before the schema goes to Production, since that's permanent.
+- **Three decisions before sync is turned on (2026-12-29 hunt).** The remaining **Before sync** bugs in [bugs.md](bugs.md) wait on
+  them, because synced tables and IDs are permanent once the schema is in Production
+  ([the hunt](reviews/2026-12-29-bug-hunt.md) § What must be fixed before sync is on?):
+  1. **One device reads and composes,** as ADR-0001 D2 says and no code does. How does another device take over?
+  2. **Which ContentPieces sync:** decision 2 of the sync rollout above.
+  3. **IDs and tables.** Derive the IDs of `EditionEntry`, `Stream` and `InterestArea`, and choose whether sender corrections,
+     primary-material corrections, routing rules, Trash policies and Daily Links sync.
 - **S-c4 — Food-role recipe extraction (on-device).** Next once S-join (Jon's device round trip)
   clears; `docs/milestones/M6-gate5-find-handoff-slice-plan.md`.
 - **After M6.** Every M6 ledger item except S-join/S-c4 has merged. The architect's next plan PR
