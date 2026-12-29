@@ -10,6 +10,8 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 ## Live
 
+- [quick-look-speed.md](quick-look-speed.md) — **Dispatched** (Dispatch 1) · Emails open from Today with no animation, prepared off
+  the main thread, and Jon runs an optimized build; then the next email is loaded ahead, images included (DECISIONS §44).
 - [offer-watch.md](offer-watch.md) — **Blocked** (the S-w2 filter trial) · A read-only client on Jon's Mac alerts his iPad and iPhone about
   mail from senders he lists, then adds an on-device filter for other offers and polling of restaurants' own sites,
   each proven silently first.
