@@ -1,4 +1,5 @@
 import CockpitCore
+import os
 import SwiftUI
 import UIKit
 import WebKit
@@ -87,4 +88,19 @@ struct TodayOriginalWebView: UIViewRepresentable {
       webView.bottomAnchor.constraint(equalTo: host.bottomAnchor),
     ])
   }
+}
+
+enum TodayOriginalReaderConfiguration {
+  /// The original email design may load remote images and fonts for fidelity. JavaScript,
+  /// navigation, cookies, and persistent web data remain disabled below.
+  static let loadRemoteContent = true
+
+  static func sanitizedHTML(_ rawHTML: String, adjustmentStep: Int = 0) -> TodayOriginalHTML.SanitizedHTML {
+    TodayOriginalHTML.sanitizedForWebView(
+      rawHTML, adjustmentStep: adjustmentStep, loadRemoteContent: loadRemoteContent)
+  }
+}
+
+enum QuickLookSignposts {
+  static let signposter = OSSignposter(subsystem: "com.jonphillips.cockpit", category: "QuickLook")
 }

@@ -5,21 +5,6 @@ import SwiftUI
 import UIKit
 import WebKit
 
-enum TodayOriginalReaderConfiguration {
-  /// The original email design may load remote images and fonts for fidelity. JavaScript,
-  /// navigation, cookies, and persistent web data remain disabled below.
-  static let loadRemoteContent = true
-
-  static func sanitizedHTML(_ rawHTML: String, adjustmentStep: Int = 0) -> TodayOriginalHTML.SanitizedHTML {
-    TodayOriginalHTML.sanitizedForWebView(
-      rawHTML, adjustmentStep: adjustmentStep, loadRemoteContent: loadRemoteContent)
-  }
-}
-
-enum QuickLookSignposts {
-  static let signposter = OSSignposter(subsystem: "com.jonphillips.cockpit", category: "QuickLook")
-}
-
 @Observable
 @MainActor
 final class TodayOriginalWebViewStore {
@@ -42,7 +27,8 @@ final class TodayOriginalWebViewStore {
   var isOnScreen = true
   private static let processPool = WKProcessPool()
   @ObservationIgnored private var contentSizeObservation: NSKeyValueObservation?
-  @ObservationIgnored private var loadedHTML: String?
+  @ObservationIgnored private var recovery = EmailPageRecovery()
+  private(set) var stoppedPageID: ContentPiece.ID?
   @ObservationIgnored private var loadedRawHTML: String?
   @ObservationIgnored private let navigationCoordinator: TodayOriginalWebViewCoordinator
   @ObservationIgnored let webView: WKWebView
@@ -86,8 +72,14 @@ final class TodayOriginalWebViewStore {
       guard let self else { return }
       let id = self.currentID
       let request = self.requested
+      let action = id.map { self.recovery.terminated($0, appActive: UIApplication.shared.applicationState == .active) }
       self.clearPage()
-      if self.isOnScreen, let id, let request {
+      self.currentID = id
+      if action == .stop, let id {
+        self.stoppedPageID = id
+        self.currentID = id
+        self.finishedPageID = id
+      } else if self.isOnScreen, let id, let request {
         self.load(id: id, rawHTML: request.rawHTML, adjustmentStep: request.adjustmentStep)
       } else if self.isOnScreen, let id {
         self.beginQuickLook(id: id, isTap: false)
@@ -122,12 +114,12 @@ final class TodayOriginalWebViewStore {
     preparation.invalidate()
     cancelTapIntervals()
     currentID = nil
+    stoppedPageID = nil
     requested = nil
     visiblePageID = nil
     finishedPageID = nil
     finishedRequest = nil
     navigation = nil
-    loadedHTML = nil
     loadedRawHTML = nil
     contentHeight = 44
     webView.stopLoading()
@@ -139,6 +131,10 @@ final class TodayOriginalWebViewStore {
 extension TodayOriginalWebViewStore {
   func beginQuickLook(id: ContentPiece.ID, isTap: Bool = true) {
     cancelTapIntervals()
+    if isTap || currentID != id {
+      recovery.start(id)
+      stoppedPageID = nil
+    }
     if isTap {
       sheetIntervalEnded = false
       pageIntervalEnded = false
@@ -204,7 +200,10 @@ extension TodayOriginalWebViewStore {
     let request = QuickLookHTMLRequest(rawHTML: rawHTML, adjustmentStep: adjustmentStep)
     // The Reader joins the tap's database read and preparation.
     guard !tapLoader.join(id: id, with: request) else { return }
+    if stoppedPageID == id { return }
     if currentID != id {
+      recovery.start(id)
+      stoppedPageID = nil
       currentID = id
       tapLoader.cancel()
       requested = nil
@@ -238,14 +237,12 @@ extension TodayOriginalWebViewStore {
       supportsDarkAppearance = sanitized.supportsDarkAppearance
       paintsOwnBackground = sanitized.paintsOwnBackground
       blockingReport = sanitized.blockingReport
-      if loadedHTML == sanitized.html, loadedRawHTML == rawHTML, visiblePageID == id { return }
       webView.stopLoading()
       if !sameMessage {
         webView.scrollView.setContentOffset(.zero, animated: false)
         contentHeight = 44
       }
       navigationCoordinator.loadAllowance.expectLoad()
-      loadedHTML = sanitized.html
       loadedRawHTML = rawHTML
       navigation = webView.loadHTMLString(sanitized.html, baseURL: nil)
     }
