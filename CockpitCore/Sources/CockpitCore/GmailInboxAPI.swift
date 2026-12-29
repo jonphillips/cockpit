@@ -216,7 +216,7 @@ extension GmailInboxAPI {
       URLQueryItem(name: "maxResults", value: "500"),
     ]
     let page: GmailMessageList = try await get(path: "messages", query: query)
-    return (Set(page.messages?.map(\.id) ?? []), page.nextPageToken != nil)
+    return Self.listing(page)
   }
 
   /// One bounded page covers any changed message. `after:` uses Unix seconds rather than a
@@ -228,7 +228,7 @@ extension GmailInboxAPI {
   func promotionsInboxListing(since date: Date) async throws -> (ids: Set<String>, truncated: Bool) {
     let query = Self.promotionsQuery(since: date)
     let page: GmailMessageList = try await get(path: "messages", query: query)
-    return (Set(page.messages?.map(\.id) ?? []), page.nextPageToken != nil)
+    return Self.listing(page)
   }
 
   static func promotionsQuery(since date: Date) -> [URLQueryItem] {

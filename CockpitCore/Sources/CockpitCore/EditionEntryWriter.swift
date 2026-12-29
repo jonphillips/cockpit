@@ -16,6 +16,7 @@ struct EditionEntryWriter: Sendable {
     editionID: Edition.ID,
     plan: EditionPlan,
     outcomesByID: [ContentPiece.ID: JudgmentOutcome],
+    preserving: Set<ContentPiece.ID> = [],
     in db: Database
   ) throws {
     for (pieceID, context) in plan.contexts {
@@ -32,6 +33,8 @@ struct EditionEntryWriter: Sendable {
         try EditionOperations.applyClassification(outcome, in: db)
         try PendingFindOperations.persist(outcome.finds, for: pieceID, in: db)
       }
+
+      guard !preserving.contains(pieceID) else { continue }
 
       // Essential protection is stream-level Essential + substantive-primary. Read the flag back
       // after the classification write, so it reflects a fresh judgment when there was one and the

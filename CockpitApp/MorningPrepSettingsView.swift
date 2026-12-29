@@ -59,8 +59,13 @@ private func runDetails(_ run: MorningPrepRun, records: [MorningPrepRun], isLive
           LabeledContent("Mail writes", value: writeDescription(writes))
         }
       }
-      if let result = run.policyResult, result.failed > 0 {
-        LabeledContent("Policies detail", value: "Couldn't trash \(result.failed)")
+      if let result = run.policyResult {
+        if result.failed > 0 {
+          LabeledContent("Policies detail", value: "Couldn't trash \(result.failed)")
+        }
+        if let stop = result.stop {
+          LabeledContent("Policies stopped", value: stop.rawValue)
+        }
       }
       if let start = run.policiesStartedAt {
         LabeledContent("Policies", value: stageDescription("Applied", start: start, end: run.policiesEndedAt, isLive: isLive))

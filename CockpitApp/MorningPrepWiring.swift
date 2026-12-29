@@ -28,7 +28,7 @@ enum MorningPrepWiring {
             .runEnabledPolicies(in: database).result
         } catch {
           var result = GmailPolicyResult()
-          result.failed = 1
+          result.stop = .unavailable
           return result
         }
       },

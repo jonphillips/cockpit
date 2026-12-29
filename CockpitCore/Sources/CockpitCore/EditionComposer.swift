@@ -83,10 +83,11 @@ public struct EditionComposer: Sendable {
     }
     let plan: EditionPlan
     let initialStates: [EditionEntry.ID: EditionEntryState]
+    let created: Bool
     switch preparation {
     case .alreadyComposed: return .alreadyComposed(editionID)
     case .empty: return .nothingToCompose
-    case let .ready(prepared, states): (plan, initialStates) = (prepared, states)
+    case let .ready(prepared, states, isNew): (plan, initialStates, created) = (prepared, states, isNew)
     }
 
     await reportProgress(.classifyingCandidates)
@@ -95,22 +96,15 @@ public struct EditionComposer: Sendable {
       currentContext: currentContext, targetSize: targetSize,
       onEditorialPassStart: { await reportProgress(.selectingEdition) })
     if Task.isCancelled {
-      await discardUnfinished(editionID, in: database)
       throw CancellationError()
     }
     Self.logCompositionLatency(run, candidates: plan.candidates.count, targetSize: targetSize)
     guard run.outcomes.contains(where: { $0.errorDescription == nil }) else {
-      try await database.write { db in
-        if try Edition.find(editionID).fetchOne(db)?.state == .composing {
-          try EditionEntry.where { $0.editionID.eq(editionID) }.delete().execute(db)
-          try Edition.find(editionID).delete().execute(db)
-        }
-      }
+      if created { await discardUnfinished(editionID, in: database) }
       throw CompositionError.judgmentFailed(run.outcomes.first?.errorDescription ?? "unknown error")
     }
     await reportProgress(.saving)
     if Task.isCancelled {
-      await discardUnfinished(editionID, in: database)
       throw CancellationError()
     }
     try await database.write { db in
@@ -166,7 +160,7 @@ extension EditionComposer {
           modelName: JudgmentModel.displayName))
       }.execute(db)
     }
-    return .ready(plan, Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0.entryState) }))
+    return .ready(plan, Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0.entryState) }), existing == nil)
   }
 
   private func save(
@@ -187,9 +181,8 @@ extension EditionComposer {
         try EditionEntry.find(entry.id).delete().execute(db)
       }
     }
-    var remaining = plan
-    for id in preservedPieces { remaining.contexts.removeValue(forKey: id) }
-    try self.writer.write(editionID: editionID, plan: remaining, outcomesByID: outcomesByID, in: db)
+    try self.writer.write(
+      editionID: editionID, plan: plan, outcomesByID: outcomesByID, preserving: preservedPieces, in: db)
     try Edition.find(editionID).update {
       $0.estimatedCostUSD = #bind(run.estimatedCost.map { NSDecimalNumber(decimal: $0).doubleValue })
       $0.promptVersion = #bind(JudgmentEngine.promptVersion)
@@ -237,5 +230,5 @@ extension EditionComposer {
 private enum CompositionPreparation: Sendable {
   case alreadyComposed
   case empty
-  case ready(EditionPlan, [EditionEntry.ID: EditionEntryState])
+  case ready(EditionPlan, [EditionEntry.ID: EditionEntryState], Bool)
 }

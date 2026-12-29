@@ -87,3 +87,10 @@ extension GmailInboxIngestor {
     return progress
   }
 }
+
+extension GmailInboxSnapshot {
+  func withFailures(_ failures: [GmailInboxMessageFailure]) -> Self {
+    Self(accountID: accountID, historyID: historyID, pageCount: pageCount,
+      messages: messages, failures: failures, departedMessageIDs: departedMessageIDs)
+  }
+}

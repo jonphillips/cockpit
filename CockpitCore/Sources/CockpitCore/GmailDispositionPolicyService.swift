@@ -3,6 +3,8 @@ import Foundation
 import SQLiteData
 
 public struct GmailPolicyResult: Codable, Equatable, Sendable {
+  public enum Stop: String, Codable, Sendable { case cancelled, notConfigured, authorization, unavailable }
+  public var stop: Stop?
   public var trashed = 0
   public var alreadyGone = 0
   public var skipped = 0
@@ -40,7 +42,7 @@ public struct GmailDispositionPolicyService: Sendable {
     var entries: [GmailDispositionLogEntry] = []
     var result = GmailPolicyResult()
     for id in pieceIDs {
-      try Task.checkCancellation()
+      if Task.isCancelled { result.stop = .cancelled; break }
       do {
         if let entry = try await disposition.apply(.trash, toContentPieceID: id, in: database) {
           entries.append(entry)
@@ -52,14 +54,22 @@ public struct GmailDispositionPolicyService: Sendable {
         result.skipped += 1
       } catch GmailDispositionOperations.Failure.resultNotCommitted {
         result.skipped += 1
+      } catch let error as GmailDispositionError where error.status == 404 {
+        result.alreadyGone += 1
+      } catch let error as GmailDispositionError where error.status == 401 || error.reason == "authError" {
+        result.stop = .authorization
+        break
       } catch let error as GmailInboxError where error.status == 404 {
         result.alreadyGone += 1
       } catch is CancellationError {
-        throw CancellationError()
+        result.stop = .cancelled
+        break
       } catch GmailDispositionConfigurationError.notConfigured {
-        throw GmailDispositionConfigurationError.notConfigured
+        result.stop = .notConfigured
+        break
       } catch where GmailInboxAuthorization.isRejected(error) {
-        throw error
+        result.stop = .authorization
+        break
       } catch {
         result.failed += 1
       }

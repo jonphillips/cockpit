@@ -174,6 +174,10 @@ struct HuntDispatchTests {
     try await device.seedFeedPiece(1)
     _ = try await device.compose(at: t0)
     let id = EditionDay.editionID(for: t0)
+    try await device.database.write { db in
+      try #sql("CREATE TABLE editionDeletes (id TEXT)").execute(db)
+      try #sql("CREATE TRIGGER watchEditionDelete AFTER DELETE ON editions BEGIN INSERT INTO editionDeletes VALUES (old.id); END").execute(db)
+    }
     let old = try await device.database.read { try EditionEntry.fetchAll($0) }
     _ = try await device.compose(at: t0, force: true)
     let (edition, entries) = try await device.database.read { db in
@@ -183,6 +187,8 @@ struct HuntDispatchTests {
     #expect(entries.count == 1)
     #expect(entries.first?.contentPieceID == old.first?.contentPieceID)
     #expect(entries.first?.id != old.first?.id)
+    let deletes = try await device.database.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM editionDeletes") }
+    #expect(deletes == 0)
   }
 
   @Test func aDismissalDuringRecomposeSurvivesOnce() async throws {
@@ -233,7 +239,7 @@ struct HuntDispatchTests {
     let calls = HuntCalls()
     var client = calls.client
     client.trash = { id in
-      if id == "gone" { throw GmailInboxError(status: 404, reason: nil, message: nil) }
+      if id == "gone" { throw GmailDispositionError(status: 404, reason: nil, message: nil) }
       if id == "failed" { throw GmailInboxError(status: 500, reason: nil, message: nil) }
       calls.add(id)
     }
@@ -250,10 +256,9 @@ struct HuntDispatchTests {
     #expect(result.result.failed == 1)
     #expect(result.result.skipped == 1)
     #expect(result.entries.count == 1)
-    client.trash = { _ in throw GmailInboxError(status: 401, reason: nil, message: nil) }
-    await #expect(throws: GmailInboxError.self) {
-      try await GmailDispositionPolicyService(client: client).runEnabledPolicies(in: device.database)
-    }
+    client.trash = { _ in throw GmailDispositionError(status: 401, reason: nil, message: nil) }
+    let stopped = try await GmailDispositionPolicyService(client: client).runEnabledPolicies(in: device.database)
+    #expect(stopped.result.stop == .authorization)
   }
 
   @Test func oldMorningPrepRecordsDecodeWithoutPolicyResults() throws {
@@ -268,7 +273,11 @@ struct HuntDispatchTests {
     let device = try HuntDevice()
     let snapshot = GmailInboxSnapshot(
       accountID: "someone@example.com", historyID: "h1",
-      messages: ["still", "gone", "error"].map { HuntDevice.message($0) })
+      messages: ["still", "gone", "error"].map { id in
+        GmailInboxMessage(
+          id: id, threadID: "t-\(id)", headers: [.init(name: "Subject", value: id)],
+          bodyPlainText: "Invented", labelIDs: ["INBOX", "UNREAD"])
+      })
     _ = try await GmailInboxIngestor(client: .init(currentInbox: { snapshot }), now: { t0 })
       .ingest(into: device.database)
     let calls = HuntCalls()
@@ -293,6 +302,103 @@ struct HuntDispatchTests {
     #expect(Set(calls.all) == ["still", "gone", "error"])
     #expect(rows.count == 2)
     #expect(artifacts.first { $0.providerID?.hasSuffix(":still") == true }?.providerIsUnread == false)
+  }
+
+
+  @Test(arguments: [0, 1, 2])
+  func listingTokensDetermineWhetherMissingMailIsDeparted(cutoff: Int) throws {
+    let complete = Data(#"{"messages":[{"id":"listed"}]}"#.utf8)
+    let partial = Data(#"{"messages":[{"id":"listed"}],"nextPageToken":"next"}"#.utf8)
+    let primary = GmailInboxAPI.listing(try JSONDecoder().decode(GmailMessageList.self, from: cutoff == 1 ? partial : complete))
+    let promotions = GmailInboxAPI.listing(try JSONDecoder().decode(GmailMessageList.self, from: cutoff == 2 ? partial : complete))
+    let changes = GmailInboxAPI.changeSet(
+      accountID: "a", historyID: "h", pageCount: 1, changedIDs: ["listed", "older"],
+      primary: primary, promotions: promotions)
+    #expect(changes.departedMessageIDs == (cutoff == 0 ? ["older"] : []))
+    #expect(changes.unlistedMessageIDs == (cutoff == 0 ? [] : ["older"]))
+  }
+
+  @Test func aFailedRetryKeepsACrashedEditionRow() async throws {
+    let device = try HuntDevice()
+    try await device.seedFeedPiece(1)
+    let id = EditionDay.editionID(for: t0)
+    try await device.database.write { db in
+      try Edition.insert {
+        Edition.Draft(Edition(id: id, date: EditionDay.start(of: t0), state: .composing))
+      }.execute(db)
+      try #sql("CREATE TABLE editionDeletes (id TEXT)").execute(db)
+      try #sql("CREATE TRIGGER watchEditionDelete AFTER DELETE ON editions BEGIN INSERT INTO editionDeletes VALUES (old.id); END").execute(db)
+    }
+    let composer = EditionComposer(engine: JudgmentEngine(modelClient: StubModelClient { _ in
+      throw URLError(.notConnectedToInternet)
+    }))
+    await #expect(throws: (any Error).self) { try await composer.composeIfNeeded(now: t0, in: device.database) }
+    _ = try await device.compose(at: t0)
+    let deletes = try await device.database.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM editionDeletes") }
+    #expect(deletes == 0)
+  }
+
+
+  @Test func cancelledFirstComposeCannotDeleteItsRetry() async throws {
+    let device = try HuntDevice()
+    try await device.seedFeedPiece(1)
+    let (started, signal) = AsyncStream.makeStream(of: Int.self)
+    let (firstGate, releaseFirst) = AsyncStream.makeStream(of: Void.self)
+    let (secondGate, releaseSecond) = AsyncStream.makeStream(of: Void.self)
+    let database = device.database
+    let first = EditionComposer(engine: JudgmentEngine(modelClient: huntStub()), reportProgress: { progress in
+      if case .classifyingCandidates = progress {
+        signal.yield(1)
+        for await _ in firstGate { break }
+      }
+    })
+    let second = EditionComposer(engine: JudgmentEngine(modelClient: huntStub()), reportProgress: { progress in
+      if case .classifyingCandidates = progress {
+        signal.yield(2)
+        for await _ in secondGate { break }
+      }
+    })
+    var events = started.makeAsyncIterator()
+    let initial = Task { try await first.composeIfNeeded(now: t0, in: database) }
+    _ = await events.next()
+    initial.cancel()
+    let retry = Task { try await second.composeIfNeeded(now: t0, in: database) }
+    _ = await events.next()
+    releaseFirst.yield()
+    _ = try? await initial.value
+    let id = EditionDay.editionID(for: t0)
+    let state = try await database.read { try Edition.find(id).fetchOne($0)?.state }
+    #expect(state == .composing)
+    releaseSecond.yield()
+    _ = try await retry.value
+    let final = try await database.read { try Edition.find(id).fetchOne($0)?.state }
+    #expect(final == .open)
+    signal.finish()
+    releaseFirst.finish()
+    releaseSecond.finish()
+  }
+
+  @Test func savingForLaterDuringRecomposeStillWritesClassification() async throws {
+    let device = try HuntDevice()
+    try await device.seedFeedPiece(1)
+    _ = try await device.compose(at: t0)
+    let entry = try #require(try await device.database.read { try EditionEntry.fetchOne($0) })
+    let database = device.database
+    try await database.write { db in
+      try ContentPiece.find(entry.contentPieceID).update { $0.summary = #bind("old") }.execute(db)
+    }
+    let composer = EditionComposer(engine: JudgmentEngine(modelClient: huntStub()), reportProgress: { progress in
+      if case .classifyingCandidates = progress {
+        try? await database.write { try EditionOperations.saveForLater(entry.id, at: t0, in: $0) }
+      }
+    })
+    _ = try await composer.recompose(now: t0, in: database)
+    let (state, summary) = try await database.read { db in
+      (try EditionEntry.find(entry.id).fetchOne(db)?.entryState,
+       try ContentPiece.find(entry.contentPieceID).fetchOne(db)?.summary)
+    }
+    #expect(state == .resolved)
+    #expect(summary == "s")
   }
 
 }
