@@ -2,10 +2,16 @@ import CockpitCore
 import SwiftUI
 
 extension TodayView {
+  /// Sized as the Reader will size it. A taller host would leave blank space under a short email,
+  /// because a web view never reports a content height below its own.
   var spareHost: some View {
     GeometryReader { geometry in
-      TodayOriginalWebView(webView: quickLookWebViews.spare.webView)
-        .frame(width: quickLookWebViews.visible.pageWidth > 0 ? quickLookWebViews.visible.pageWidth : geometry.size.width, height: max(1, geometry.size.height))
+      let spare = quickLookWebViews.spare
+      let pageWidth = quickLookWebViews.visible.pageWidth
+      TodayOriginalWebView(webView: spare.webView)
+        .frame(
+          width: spare.readerWidth(in: pageWidth > 0 ? pageWidth : geometry.size.width),
+          height: spare.contentHeight)
         .opacity(0.001)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -31,7 +37,9 @@ extension TodayView {
       rows: queueModel.rows)
     return PreloadState(
       id: id,
-      canLoad: session == nil || quickLookWebViews.visible.finishedPageID == session?.currentRow.id,
+      canLoad: TodayQuickLookPreload.visiblePageFinished(
+        currentID: session?.currentRow.id, displayID: quickLookWebViews.displayID,
+        finishedPageID: quickLookWebViews.visible.finishedPageID),
       holdForAdvance: shellModel.selection == .today && scenePhase == .active && offerReviewRole == nil
         && session.map { session in
           !model.sections.contains { $0.role == session.role && $0.rows.contains { $0.id == session.currentRow.id } }

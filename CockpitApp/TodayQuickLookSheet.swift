@@ -51,8 +51,9 @@ struct TodayQuickLookSheet: View {
         isReachableStreamPiece: session.currentRow.isFollowedStreamPiece,
         originalWebViewStore: webViews.visible
       )
-      .id(session.currentRow.id)
+      // Inside `.id`, so it runs for each email. Outside, an advance would not run it again.
       .onAppear { [id = session.currentRow.id] in webViews.readerAppeared(id) }
+      .id(session.currentRow.id)
       .toolbar {
         ToolbarItem(placement: .topBarLeading) {
           Button("Done") { dismiss() }

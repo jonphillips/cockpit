@@ -47,6 +47,37 @@ struct TodayQuickLookPreloadTests {
     #expect(!canTrade(id, .init(rawHTML: "Changed", adjustmentStep: 1), finished: true))
   }
 
+  @Test func reopeningTheSameEmailStillRefillsTheSpare() {
+    let first = UUID(81_005)
+    let next = UUID(81_006)
+    func finished(_ current: UUID?, displayed: UUID?) -> Bool {
+      TodayQuickLookPreload.visiblePageFinished(
+        currentID: current, displayID: displayed, finishedPageID: first)
+    }
+    #expect(finished(nil, displayed: nil))
+    #expect(!finished(first, displayed: nil))
+    #expect(finished(first, displayed: first))
+    #expect(!finished(next, displayed: next))
+  }
+
+  @Test func admitsOneNavigationPerPageTheAppLoads() {
+    var allowance = EmailPageLoadAllowance()
+    let unasked = allowance.admit(isAppLoad: true)
+    allowance.expectLoad()
+    allowance.expectLoad()
+    let link = allowance.admit(isAppLoad: false)
+    let blank = allowance.admit(isAppLoad: true)
+    let email = allowance.admit(isAppLoad: true)
+    let refresh = allowance.admit(isAppLoad: true)
+    #expect(!unasked && !link)
+    #expect(blank && email)
+    #expect(!refresh)
+    allowance.expectLoad()
+    allowance.reset()
+    let afterTermination = allowance.admit(isAppLoad: true)
+    #expect(!afterTermination)
+  }
+
   @Test func removesOnlyLazyLoadingFromImages() {
     let result = TodayOriginalHTML.sanitizedForWebView("""
       <html><body><img src="https://design.example/a.png" alt="Cover" loading="lazy" width="400">

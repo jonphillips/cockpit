@@ -102,6 +102,8 @@ final class TodayOriginalWebViewStore {
     }
   }
 
+  var adjustmentStep: Int { requested?.adjustmentStep ?? 0 }
+
   func reportViewportWidth(_ width: CGFloat) {
     guard width > 0, viewportWidth != width else { return }
     viewportWidth = width
@@ -127,8 +129,9 @@ final class TodayOriginalWebViewStore {
     navigation = nil
     loadedHTML = nil
     loadedRawHTML = nil
+    contentHeight = 44
     webView.stopLoading()
-    navigationCoordinator.allowNextInitialLoad = true
+    navigationCoordinator.loadAllowance.expectLoad()
     webView.loadHTMLString("", baseURL: nil)
   }
 }
@@ -160,6 +163,8 @@ extension TodayOriginalWebViewStore {
     tapLoader.start(id: id) { [weak self] request in
       guard let self else { return }
       guard let request else {
+        // No page to wait for, so the next email may load ahead.
+        self.finishedPageID = id
         self.cancelPageInterval()
         return
       }
@@ -239,7 +244,7 @@ extension TodayOriginalWebViewStore {
         webView.scrollView.setContentOffset(.zero, animated: false)
         contentHeight = 44
       }
-      navigationCoordinator.allowNextInitialLoad = true
+      navigationCoordinator.loadAllowance.expectLoad()
       loadedHTML = sanitized.html
       loadedRawHTML = rawHTML
       navigation = webView.loadHTMLString(sanitized.html, baseURL: nil)

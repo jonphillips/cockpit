@@ -5,12 +5,13 @@ import WebKit
 
 @MainActor
 final class TodayOriginalWebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
-  var allowNextInitialLoad = false
+  var loadAllowance = EmailPageLoadAllowance()
   var didCommit: ((WKNavigation?) -> Void)?
   var didFinish: ((WKNavigation?) -> Void)?
   var didTerminate: (() -> Void)?
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    loadAllowance.reset()
     didTerminate?()
   }
 
@@ -29,9 +30,7 @@ final class TodayOriginalWebViewCoordinator: NSObject, WKNavigationDelegate, WKU
   ) {
     // loadHTMLString uses .other. Once it is admitted, only a user tap on an approved external
     // scheme may leave the app; the web view itself never follows links.
-    let isInitialLoad = allowNextInitialLoad && navigationAction.navigationType == .other
-    allowNextInitialLoad = false
-    if isInitialLoad {
+    if loadAllowance.admit(isAppLoad: navigationAction.navigationType == .other) {
       decisionHandler(.allow)
     } else {
       openExternally(navigationAction.request.url, isUserActivated: navigationAction.navigationType == .linkActivated)
@@ -52,6 +51,16 @@ final class TodayOriginalWebViewCoordinator: NSObject, WKNavigationDelegate, WKU
   private func openExternally(_ url: URL?, isUserActivated: Bool) {
     guard let url = EmailLinkPolicy.externalURL(for: url, isUserActivated: isUserActivated) else { return }
     UIApplication.shared.open(url)
+  }
+}
+
+extension TodayOriginalWebViewStore {
+  /// The width `ReaderBodyView` gives this email: a letter keeps the reading measure.
+  func readerWidth(in available: CGFloat) -> CGFloat {
+    guard case .letter? = emailPresentationKind else { return available }
+    let zoom = EmailFitZoom.bandedZoom(
+      designWidth: designWidth, viewportWidth: Double(available), adjustmentStep: adjustmentStep)
+    return min(available, Theme.readingMeasure * CGFloat(zoom))
   }
 }
 

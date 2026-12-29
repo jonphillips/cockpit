@@ -6,6 +6,15 @@ public enum TodayQuickLookPreload {
     visiblePageFinished ? candidate : nil
   }
 
+  /// False while an email is still opening, even if the page being replaced is the same email, so
+  /// the end of every opening is a change that refills the spare.
+  public static func visiblePageFinished(
+    currentID: ContentPiece.ID?, displayID: ContentPiece.ID?, finishedPageID: ContentPiece.ID?
+  ) -> Bool {
+    guard let currentID else { return true }
+    return displayID == currentID && finishedPageID == currentID
+  }
+
   public static func candidate(
     todayVisible: Bool,
     appActive: Bool,
