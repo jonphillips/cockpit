@@ -18,13 +18,26 @@ moves it into a milestone or effort and sets `docs/NEXT_UP.md`.
   2. **Which ContentPieces sync.** Most of the 6,618 are emails Jon cleared from Today long ago. ADR-0001 syncs every
      ContentPiece. Decide whether a piece syncs only once it means something across devices (Later, Library, a Find,
      an Edition entry, Personal Knowledge provenance), before the schema goes to Production, since that's permanent.
-- **Three decisions before sync is turned on (2026-12-29 hunt).** The remaining **Before sync** bugs in [bugs.md](bugs.md) wait on
-  them, because synced tables and IDs are permanent once the schema is in Production
-  ([the hunt](reviews/2026-12-29-bug-hunt.md) § What must be fixed before sync is on?):
-  1. **One device reads and composes,** as ADR-0001 D2 says and no code does. How does another device take over?
-  2. **Which ContentPieces sync:** decision 2 of the sync rollout above.
-  3. **IDs and tables.** Derive the IDs of `EditionEntry`, `Stream` and `InterestArea`, and choose whether sender corrections,
-     primary-material corrections, routing rules, Trash policies and Daily Links sync.
+- **Four decisions before sync is turned on (2026-12-29 hunt; recommendations added the same day).** The remaining **Before sync**
+  bugs in [bugs.md](bugs.md) wait on the first three, because synced tables and IDs are permanent once the schema is in Production
+  ([the hunt](reviews/2026-12-29-bug-hunt.md) § What must be fixed before sync is on?). Once Jon answers, the next plan PR records
+  them in DECISIONS and briefs those bugs.
+  1. **Which device composes?** ADR-0001 D2 names one device, and no code does it. *Recommended:* the iPad composes the tail, polls
+     Screened feeds and runs the Trash policies. Another device takes over only when Jon taps a button in its Settings. D2's
+     automatic takeover after a threshold would let two devices both believe they're the one. Every device still reads its own Gmail
+     (§36), and still polls Listed feeds, because the Feeds tab is built from Artifacts, which don't sync.
+  2. **Which ContentPieces sync?** (Decision 2 of the sync rollout above.) *Recommended:* only a piece that's in Later, Library or an
+     Edition, or has a Find or a Personal Knowledge teaching. Mail Jon never kept stays off iCloud, and the first upload is far
+     smaller than 6,618 pieces. The cost: SQLiteData syncs whole tables, so this needs a second, synced table for shared pieces, as
+     Library text already has.
+  3. **Which settings sync?** *Recommended:* all four: sender corrections, routing rules, Trash policies and Daily Links. Under
+     decision 1 only the composing device acts on a Trash policy. Primary-material corrections sync with their piece
+     ([lost-answers-and-edits](efforts/lost-answers-and-edits.md)).
+  4. **Does a message that comes back to Gmail's Inbox come back to Today?** (**other-device-undo**; doesn't need sync.) ADR-0002 D9
+     says no, so an Archive undone on the iPad stays gone on the iPhone. *Recommended:* yes, unless Jon cleared it in Cockpit.
+
+  The architect settles the rest in the brief: derived IDs for `EditionEntry`, `Stream` and `InterestArea`, and Essential recorded
+  on the Edition entry when it's admitted, so no device needs the Artifact to know it.
 - **S-c4 — Food-role recipe extraction (on-device).** Next once S-join (Jon's device round trip)
   clears; `docs/milestones/M6-gate5-find-handoff-slice-plan.md`.
 - **After M6.** Every M6 ledger item except S-join/S-c4 has merged. The architect's next plan PR

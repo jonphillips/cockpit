@@ -71,7 +71,8 @@ Artifact(id, streamID?, transport, providerID, canonicalURL,
 
 ContentPiece(id, kind, title, creator, publisher, publishedAt,
              canonicalURL, summary, normalizedText, subjects,
-             isSubstantivePrimary, bodyCompleteness, emailTreatment?,
+             isSubstantivePrimary, isSubstantivePrimaryCorrected,
+             bodyCompleteness, emailTreatment?,
              emailTransactionalKind?, createdAt)
 
 Edition(id, date, composedAt, state, targetSize,
@@ -100,7 +101,14 @@ DispositionPolicy(id, description, matcher, action, streamID?)
 
 AppliedDisposition(id, providerMessageID, action, policyID,
                    appliedAt, undoableUntil, reverted)
+
+GmailDispositionAttempt(providerID, id, operation, attemptedAt)
 ```
+
+`ContentPiece.isSubstantivePrimaryCorrected` marks a value Jon set himself. Judgment never writes over it.
+
+`GmailDispositionAttempt` is device-local and never synced: the record that an Archive or Trash was asked for, kept until Gmail's
+answer is known (ADR-0002 D6, 2026-12-29).
 
 `ContentPiece.id` is derived, not random: a UUIDv5 using Cockpit's fixed namespace `4577b834-26f2-58c0-bed6-e73143426dff` over the canonical identity string (canonical URL, else provider stable ID, else RSS GUID, else content hash). Two devices that independently ingest the same item must arrive at the same primary key. See `docs/ADR-0001-PERSISTENCE-AND-EXECUTION.md`.
 

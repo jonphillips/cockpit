@@ -155,7 +155,7 @@ disposition is attempted only against a message whose promised results are alrea
 strongest destructive authority Cockpit takes, and Gmail's Trash lifecycle is the safety net.
 
 Requesting `Archive` for a message not in `INBOX`, or `Trash` for one already trashed, is idempotent
-and treated as success.
+and treated as success. A label call whose answer is lost is therefore tried once more (2026-12-29).
 
 **Amendment (2026-09-26, DECISIONS §28): read state.** Opening a Gmail piece in the Reader marks its
 message read (`messages.modify` removing `UNREAD`), and the Reader's Mark as Unread re-adds it. This is
@@ -185,6 +185,13 @@ stays until the batch settles. Undo on a running batch stops the unstarted messa
 ones that landed. A failure raises an alert and the failed rows return. The hiding is in memory only:
 nothing is logged ahead of the mutation, so D4's order and D6's log are unchanged, and a message whose
 call never ran simply stays in `INBOX`. Slices: `docs/milestones/archive/M6-background-disposition.md`.
+
+**Amendment (2026-12-29, bug hunt): the attempt is written down first.** This replaces "nothing is logged ahead of the
+mutation" above. Before the call, Cockpit saves a device-local *attempt* (message, operation, time). It isn't a log entry: it hides
+nothing and offers no Undo. A confirmed call turns it into the log entry, and a refusal deletes it. When no answer arrives, the
+attempt stays, and if the next sync finds the message has left the Inbox, that departure was Cockpit's: it gets a log entry and
+Undo, not D9's terminal marker. An attempt that never landed is dropped. D4's order is unchanged. Brief:
+`docs/efforts/lost-answers-and-edits.md`.
 
 ---
 
@@ -260,6 +267,9 @@ of Cockpit-initiated disposition, never an overlap:
 Primary and Promotions listings is a departure only when both listings are complete. When one is cut off at a page, the
 message is checked with a labels-only read, and it departed only if Gmail returns 404 or `INBOX` is gone. A departure that
 couldn't be saved or checked holds the history cursor so the next run retries it, because Gmail doesn't repeat it.
+
+**Amended 2026-12-29 (D6's attempts).** A departure that matches an open Cockpit attempt counts as Cockpit's, so it's logged
+and reversible, not cleared for good.
 
 **Marker reuse, ratified.** Reconciliation reuses the `TodayAttention` "cleared" marker rather than
 inventing a parallel table. This widens the marker's meaning from "the user's explicit `Clear`" to

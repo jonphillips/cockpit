@@ -10,6 +10,9 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 ## Live
 
+- [lost-answers-and-edits.md](lost-answers-and-edits.md) — **Dispatched** (Dispatch 1) · A Gmail Trash, Archive or reply whose answer
+  never arrives keeps its Undo and isn't sent twice (Dispatch 1), then Jon's corrections and feed edits stay, and polling stops
+  rewriting unchanged stories (Dispatch 2).
 - [offer-watch.md](offer-watch.md) — **Blocked** (the S-w2 filter trial) · A read-only client on Jon's Mac alerts his iPad and iPhone about
   mail from senders he lists, then adds an on-device filter for other offers and polling of restaurants' own sites,
   each proven silently first.
