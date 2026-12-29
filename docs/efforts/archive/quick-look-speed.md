@@ -3,7 +3,7 @@
 Status: Dispatched
 Summary: Tapping an email in Today opens it with no animation, its HTML is cleaned up off the main thread and starts loading on the tap, and an optimized "Cockpit Daily" scheme becomes the build Jon runs (Dispatch 1). The next email, images included, is then loaded ahead in a hidden web view (Dispatch 2). No schema, sync, or sharing change.
 
-Implements: [DECISIONS.md](../DECISIONS.md) §44, which amends §25 and §42. Read all three. The rest of §25 holds: held HTML,
+Implements: [DECISIONS.md](../../DECISIONS.md) §44, which amends §25 and §42. Read all three. The rest of §25 holds: held HTML,
 JavaScript off, no navigation, a non-persistent data store, trackers stripped before load. If a change here seems to
 need any of that to move, stop and raise a `question-for-architect`.
 
