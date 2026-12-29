@@ -2,6 +2,14 @@ import Dependencies
 import Foundation
 import SQLiteData
 
+public struct GmailPolicyResult: Codable, Equatable, Sendable {
+  public var trashed = 0
+  public var alreadyGone = 0
+  public var skipped = 0
+  public var failed = 0
+  public init() {}
+}
+
 /// Applies established disposition policies. It does not itself decide anything destructive: it Trashes
 /// only messages an *enabled* policy matches, and it does so through the very same
 /// `GmailDispositionService` a per-action Trash uses — so every policy disposition passes the barrier,
@@ -19,18 +27,44 @@ public struct GmailDispositionPolicyService: Sendable {
   /// re-running it does not re-Trash or duplicate log entries.
   @discardableResult
   public func applyEnabledPolicies(in database: any DatabaseWriter) async throws -> [GmailDispositionLogEntry] {
+    try await runEnabledPolicies(in: database).entries
+  }
+
+  /// A failure for one message does not prevent other matching messages from being processed.
+  public func runEnabledPolicies(
+    in database: any DatabaseWriter
+  ) async throws -> (entries: [GmailDispositionLogEntry], result: GmailPolicyResult) {
     let pieceIDs = try await database.read { db in
       try GmailDispositionPolicyOperations.matchingPieceIDs(in: db)
     }
-    var applied: [GmailDispositionLogEntry] = []
+    var entries: [GmailDispositionLogEntry] = []
+    var result = GmailPolicyResult()
     for id in pieceIDs {
-      // Each disposition re-runs the per-message barrier inside `apply`; a piece that cannot be
-      // verified is simply skipped, never Trashed.
-      if let entry = try await disposition.apply(.trash, toContentPieceID: id, in: database) {
-        applied.append(entry)
+      try Task.checkCancellation()
+      do {
+        if let entry = try await disposition.apply(.trash, toContentPieceID: id, in: database) {
+          entries.append(entry)
+          result.trashed += 1
+        } else {
+          result.skipped += 1
+        }
+      } catch GmailDispositionOperations.Failure.notGmailArtifact {
+        result.skipped += 1
+      } catch GmailDispositionOperations.Failure.resultNotCommitted {
+        result.skipped += 1
+      } catch let error as GmailInboxError where error.status == 404 {
+        result.alreadyGone += 1
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch GmailDispositionConfigurationError.notConfigured {
+        throw GmailDispositionConfigurationError.notConfigured
+      } catch where GmailInboxAuthorization.isRejected(error) {
+        throw error
+      } catch {
+        result.failed += 1
       }
     }
-    return applied
+    return (entries, result)
   }
 
   /// Applies an enabled policy to one specific piece after an explicit Reader action. It reuses

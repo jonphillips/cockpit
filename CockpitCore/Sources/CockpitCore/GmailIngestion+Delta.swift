@@ -48,7 +48,7 @@ extension GmailInboxIngestor {
       changes, held: held, initialProgress: reportProgress, acquiredAt: acquiredAt, database: database)
     try Task.checkCancellation()
     let pieces = batch.pieces
-    let failures = batch.failures
+    var failures = batch.failures
     reportProgress = batch.progress
 
     let snapshot = GmailInboxSnapshot(
@@ -58,14 +58,16 @@ extension GmailInboxIngestor {
     if let treatmentProcessor {
       _ = try? await treatmentProcessor.process(emailContentPieceIDs: pieces.map(\.id), in: database)
     }
-    if didResync {
-      let departures = await reconcileResyncDepartures(changes, at: acquiredAt, database: database)
+    if didResync || !changes.unlistedMessageIDs.isEmpty {
+      let departures = await reconcileResyncDepartures(
+        changes, at: acquiredAt, database: database, unlistedOnly: !didResync)
+      failures.append(contentsOf: departures.failures)
       reportProgress.labelsOnlyReads += departures.reads
       reportProgress.messagesWritten += departures.cleared
+      reportProgress.failures += departures.failures.count
       await progress?(reportProgress)
-    } else {
-      await Self.reconcileDepartures(in: snapshot, at: acquiredAt, database: database)
     }
+    failures.append(contentsOf: await Self.reconcileDepartures(in: snapshot, at: acquiredAt, database: database))
     try Task.checkCancellation()
     var refreshedAt = cursor.readStateRefreshCompletedAt
     if refreshedAt == nil, let refreshUnreadStates = client.refreshUnreadStates {

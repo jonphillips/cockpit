@@ -22,9 +22,15 @@ enum MorningPrepWiring {
       lastMailSync: { try await GmailAutoSyncPolicy.lastSyncedAt(in: database) },
       syncMail: { try await syncMail(in: database) },
       syncMailWithProgress: { progress in try await syncMail(in: database, progress: progress) },
-      applyPolicies: {
-        _ = try? await GmailDispositionPolicyService(client: dispositionClient)
-          .applyEnabledPolicies(in: database)
+      applyPoliciesWithResult: {
+        do {
+          return try await GmailDispositionPolicyService(client: dispositionClient)
+            .runEnabledPolicies(in: database).result
+        } catch {
+          var result = GmailPolicyResult()
+          result.failed = 1
+          return result
+        }
       },
       lastFeedPoll: {
         let runs = MorningPrepRecordStore.live().records

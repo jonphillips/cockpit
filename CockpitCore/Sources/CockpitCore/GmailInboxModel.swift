@@ -115,15 +115,17 @@ public struct GmailInboxChangeSet: Equatable, Sendable {
   public let changes: [GmailInboxChange]
   public let failures: [GmailInboxMessageFailure]
   public let departedMessageIDs: [String]
+  public let unlistedMessageIDs: [String]
 
   public init(accountID: String, historyID: String?, pageCount: Int, changes: [GmailInboxChange],
-              failures: [GmailInboxMessageFailure] = [], departedMessageIDs: [String] = []) {
+              failures: [GmailInboxMessageFailure] = [], departedMessageIDs: [String] = [], unlistedMessageIDs: [String] = []) {
     self.accountID = accountID
     self.historyID = historyID
     self.pageCount = pageCount
     self.changes = changes
     self.failures = failures
     self.departedMessageIDs = departedMessageIDs
+    self.unlistedMessageIDs = unlistedMessageIDs
   }
 
   init(snapshot: GmailInboxSnapshot) {

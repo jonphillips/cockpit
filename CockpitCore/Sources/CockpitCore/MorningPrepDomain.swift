@@ -97,6 +97,7 @@ public struct MorningPrepRun: Codable, Equatable, Identifiable, Sendable {
   public var mail: MorningPrepMailResult?
   public var feeds: MorningPrepFeedsResult?
   public var summaries: MorningPrepSummariesResult?
+  public var policyResult: GmailPolicyResult?
   public var mailBreakdown: GmailInboxProgress?
   public var feedsBreakdown: MorningPrepWriteBreakdown?
   public var slowStatements: [MorningPrepSlowStatement]?
@@ -161,6 +162,7 @@ public struct MorningPrepClient: Sendable {
   public var lastMailSync: @Sendable () async throws -> Date?
   public var syncMail: @Sendable () async throws -> Int
   public var syncMailWithProgress: (@Sendable (GmailInboxProgressReporter) async throws -> Int)?
+  public var applyPoliciesWithResult: (@Sendable () async -> GmailPolicyResult?)?
   public var applyPolicies: @Sendable () async -> Void
   public var lastFeedPoll: @Sendable () async throws -> Date?
   public var pollFeeds: @Sendable (_ maximumConcurrent: Int, _ totalTimeout: Duration) async -> (succeeded: Int, attempted: Int)
@@ -173,6 +175,7 @@ public struct MorningPrepClient: Sendable {
     syncMail: @escaping @Sendable () async throws -> Int,
     syncMailWithProgress: (@Sendable (GmailInboxProgressReporter) async throws -> Int)? = nil,
     applyPolicies: @escaping @Sendable () async -> Void = {},
+    applyPoliciesWithResult: (@Sendable () async -> GmailPolicyResult?)? = nil,
     lastFeedPoll: @escaping @Sendable () async throws -> Date?,
     pollFeeds: @escaping @Sendable (Int, Duration) async -> (succeeded: Int, attempted: Int),
     pollFeedsWithProgress: (@Sendable (Int, Duration, MorningPrepWriteProgressReporter) async -> (succeeded: Int, attempted: Int))? = nil,
@@ -181,6 +184,7 @@ public struct MorningPrepClient: Sendable {
     self.lastMailSync = lastMailSync
     self.syncMail = syncMail
     self.syncMailWithProgress = syncMailWithProgress
+    self.applyPoliciesWithResult = applyPoliciesWithResult
     self.applyPolicies = applyPolicies
     self.lastFeedPoll = lastFeedPoll
     self.pollFeeds = pollFeeds

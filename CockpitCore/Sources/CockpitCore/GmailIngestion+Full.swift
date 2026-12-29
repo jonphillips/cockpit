@@ -48,7 +48,7 @@ extension GmailInboxIngestor {
     if let treatmentProcessor {
       _ = try? await treatmentProcessor.process(emailContentPieceIDs: pieces.map(\.id), in: database)
     }
-    await Self.reconcileDepartures(in: snapshot, at: startedAt, database: database)
+    failures.append(contentsOf: await Self.reconcileDepartures(in: snapshot, at: startedAt, database: database))
     let refreshedAt: Date?
     if let refreshUnreadStates = client.refreshUnreadStates {
       refreshedAt = await Self.refreshTodayUnreadState(

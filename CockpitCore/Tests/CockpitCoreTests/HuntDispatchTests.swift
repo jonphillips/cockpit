@@ -1,0 +1,298 @@
+import CloudKit
+@testable import CockpitCore
+import Dependencies
+import DependenciesTestSupport
+import Foundation
+import GRDB
+import LLMClientKit
+@testable import SQLiteData
+import Synchronization
+import Testing
+
+@Suite(.serialized, .dependencies { $0.uuid = UUIDGenerator { UUID() } })
+struct HuntDispatchTests {
+  @Test func redrivingACrashedCompositionKeepsTheEditionRow() async throws {
+    let ipad = try HuntDevice()
+    try await ipad.seedFeedPiece(1)
+    let editionID = EditionDay.editionID(for: t0)
+    try await ipad.database.write { db in
+      try Edition.insert {
+        Edition.Draft(Edition(id: editionID, date: EditionDay.start(of: t0), state: .composing))
+      }.execute(db)
+      try #sql("CREATE TABLE huntDeletes (id TEXT)").execute(db)
+      try #sql("""
+        CREATE TRIGGER huntEditionDeletes AFTER DELETE ON "editions"
+        BEGIN INSERT INTO huntDeletes VALUES (old.id); END
+        """).execute(db)
+    }
+    _ = try await ipad.compose(at: t0)
+    let deletes = try await ipad.database.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM huntDeletes") }
+    #expect(deletes == 0)
+  }
+
+  @Test(arguments: [false, true])
+  func theRebuiltEditionReachesTheOtherDevice(recompose: Bool) async throws {
+    let ipad = try HuntDevice()
+    try await ipad.launch()
+    try await ipad.seedFeedPiece(1)
+    let editionID = EditionDay.editionID(for: t0)
+    if recompose {
+      _ = try await ipad.compose(at: t0)
+    } else {
+      try await ipad.database.write { db in
+        try Edition.insert {
+          Edition.Draft(Edition(id: editionID, date: EditionDay.start(of: t0), state: .composing))
+        }.execute(db)
+      }
+    }
+    try await ipad.sync()
+    _ = try await ipad.compose(at: t0, force: recompose)
+    try await ipad.sync()
+    let iphone = try HuntDevice(cloudOf: ipad)
+    try await iphone.launch()
+    try await iphone.fetch()
+    let (state, entries) = try await iphone.database.read { db in
+      (try Edition.find(editionID).fetchOne(db)?.state, try EditionEntry.fetchCount(db))
+    }
+    #expect(state == .open)
+    #expect(entries == 1)
+  }
+
+  @Test func recomposeSurvivesASendThatStartsBetweenItsWrites() async throws {
+    let ipad = try HuntDevice()
+    try await ipad.launch()
+    try await ipad.seedFeedPiece(1)
+    _ = try await ipad.compose(at: t0)
+    try await ipad.sync()
+    let editionID = EditionDay.editionID(for: t0)
+    let send = Mutex<Task<Void, any Error>?>(nil)
+    let sawMetadataLoss = Mutex(false)
+    let composer = EditionComposer(
+      engine: JudgmentEngine(modelClient: huntStub()),
+      reportProgress: { progress in
+        switch progress {
+        case .preparing:
+          // `.preparing` is reported after recompose's delete commits and before its insert.
+          let task = await ipad.startSendBehindAWrite()
+          send.withLock { $0 = task }
+        case .classifyingCandidates:
+          try? await send.withLock { $0 }?.value
+          let metadata = try? await ipad.metadataCount(editionID, "editions")
+          sawMetadataLoss.withLock { $0 = metadata == 0 }
+        default: break
+        }
+      })
+    // Makes the insert's write slow, as planning over 6,600 pieces is.
+    try await ipad.slowInserts(into: "editions")
+    _ = try await composer.recompose(now: t0, in: ipad.database)
+    #expect(!sawMetadataLoss.withLock { $0 })
+    try await ipad.sync()
+    #expect(ipad.hasCloudRecord(editionID, "editions"))
+  }
+
+  @Test func aSyncedLoginCodeDoesNotStopThisDevicesTrashPolicy() async throws {
+    let ipad = try HuntDevice()
+    try await ipad.launch()
+    let id = try await ipad.ingestMail(id: "a-code", subject: "Your code")
+    try await ipad.markLoginCode(id)
+    try await ipad.sync()
+    let iphone = try HuntDevice(cloudOf: ipad)
+    try await iphone.launch()
+    try await iphone.fetch()
+    let own = try await iphone.ingestMail(id: "b-code", subject: "Another code")
+    try await iphone.markLoginCode(own)
+    try await iphone.database.write { try GmailDispositionPolicyOperations.establish(.loginCode, at: t0, in: $0) }
+    let calls = HuntCalls()
+    _ = try? await GmailDispositionPolicyService(client: calls.client).applyEnabledPolicies(in: iphone.database)
+    #expect(calls.all == ["trash:b-code"])
+  }
+
+  @Test func recomposingOfflineKeepsTodaysEdition() async throws {
+    let device = try HuntDevice()
+    try await device.seedFeedPiece(1)
+    _ = try await device.compose(at: t0)
+    let offline = StubModelClient { _ in throw URLError(.notConnectedToInternet) }
+    let composer = EditionComposer(engine: JudgmentEngine(modelClient: offline))
+    await #expect(throws: (any Error).self) { try await composer.recompose(now: t0, in: device.database) }
+    let current = try await device.database.read { try CurrentEditionRequest().fetch($0) }
+    #expect(current.edition?.state == .open)
+    #expect(current.entries.count == 1)
+  }
+
+  @Test func oneMessageGmailNoLongerHasDoesNotStopTheTrashPolicy() async throws {
+    let device = try HuntDevice()
+    for id in ["gone", "code"] {
+      try await device.markLoginCode(try await device.ingestMail(id: id, subject: id))
+    }
+    try await device.database.write { try GmailDispositionPolicyOperations.establish(.loginCode, at: t0, in: $0) }
+    let calls = HuntCalls()
+    var client = calls.client
+    client.trash = { id in
+      calls.add("trash:\(id)")
+      if id == "gone" { throw GmailInboxError(status: 404, reason: nil, message: "Not found") }
+    }
+    let service = GmailDispositionPolicyService(client: client)
+    for _ in 1...3 { _ = try? await service.applyEnabledPolicies(in: device.database) }
+    #expect(calls.all.contains("trash:code"))
+  }
+
+  @Test func aDepartureThatCannotBeSavedIsTriedAgain() async throws {
+    let device = try HuntDevice()
+    let mail = try await device.seedMailbox("left")
+    try await device.database.write { db in
+      try #sql("""
+        CREATE TRIGGER huntFull BEFORE INSERT ON "todayAttentions" BEGIN SELECT RAISE(ABORT, 'disk full'); END
+        """).execute(db)
+    }
+    _ = try? await device.deltaSync(to: "h2", departed: ["left"])
+    try await device.database.write { try #sql("DROP TRIGGER huntFull").execute($0) }
+    let cursor = try await device.database.read { try GmailSyncState.all.fetchOne($0)?.historyID }
+    #expect(cursor == "h1")
+    // Gmail only repeats the departure if the cursor stayed put.
+    _ = try await device.deltaSync(to: "h3", departed: cursor == "h1" ? ["left"] : [])
+    #expect(try await !device.isInToday(mail))
+  }
+
+  @Test func anUnansweredDepartureCheckIsTriedAgain() async throws {
+    let device = try HuntDevice()
+    let mail = try await device.seedMailbox("left")
+    let resync = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { _, _, _ in throw GmailInboxHistoryError.expiredCursor },
+      inboxResync: { account, _ in
+        GmailInboxChangeSet(accountID: account, historyID: "h2", pageCount: 1, changes: [])
+      },
+      readLabels: { _ in throw GmailInboxError(status: 500, reason: nil, message: "temporary") })
+    _ = try? await GmailInboxIngestor(client: resync).ingest(into: device.database)
+    let cursor = try await device.database.read { try GmailSyncState.all.fetchOne($0)?.historyID }
+    _ = try await device.deltaSync(to: "h3", departed: cursor == "h1" ? ["left"] : [])
+    #expect(try await !device.isInToday(mail))
+  }
+
+  @Test func successfulRecomposeKeepsTheEditionAndReplacesItsEntries() async throws {
+    let device = try HuntDevice()
+    try await device.seedFeedPiece(1)
+    _ = try await device.compose(at: t0)
+    let id = EditionDay.editionID(for: t0)
+    let old = try await device.database.read { try EditionEntry.fetchAll($0) }
+    _ = try await device.compose(at: t0, force: true)
+    let (edition, entries) = try await device.database.read { db in
+      (try Edition.find(id).fetchOne(db), try EditionEntry.fetchAll(db))
+    }
+    #expect(edition?.state == .open)
+    #expect(entries.count == 1)
+    #expect(entries.first?.contentPieceID == old.first?.contentPieceID)
+    #expect(entries.first?.id != old.first?.id)
+  }
+
+  @Test func aDismissalDuringRecomposeSurvivesOnce() async throws {
+    let device = try HuntDevice()
+    try await device.seedFeedPiece(1)
+    _ = try await device.compose(at: t0)
+    let entry = try #require(try await device.database.read { try EditionEntry.fetchOne($0) })
+    let database = device.database
+    let composer = EditionComposer(
+      engine: JudgmentEngine(modelClient: huntStub()),
+      reportProgress: { progress in
+        if case .classifyingCandidates = progress {
+          try? await database.write { try EditionOperations.transition(entry.id, to: .dismissed, in: $0) }
+        }
+      })
+    _ = try await composer.recompose(now: t0, in: database)
+    let entries = try await database.read { try EditionEntry.fetchAll($0) }
+    #expect(entries.count == 1)
+    #expect(entries.first?.id == entry.id)
+    #expect(entries.first?.entryState == .dismissed)
+  }
+
+  @Test func aCancelledRecomposeKeepsTheOpenEdition() async throws {
+    let device = try HuntDevice()
+    try await device.seedFeedPiece(1)
+    _ = try await device.compose(at: t0)
+    let before = try await device.database.read { try EditionEntry.fetchAll($0) }
+    let composer = EditionComposer(
+      engine: JudgmentEngine(modelClient: huntStub()),
+      reportProgress: { progress in
+        if case .saving = progress { withUnsafeCurrentTask { $0?.cancel() } }
+      })
+    let database = device.database
+    let task = Task { try await composer.recompose(now: t0, in: database) }
+    await #expect(throws: CancellationError.self) { try await task.value }
+    let after = try await database.read { try EditionEntry.fetchAll($0) }
+    #expect(after == before)
+  }
+
+  @Test func policyCountsFailuresAndStopsOnRejectedAuthorization() async throws {
+    let device = try HuntDevice()
+    for id in ["gone", "failed", "ok", "no-artifact"] {
+      try await device.markLoginCode(try await device.ingestMail(id: id, subject: id))
+    }
+    try await device.database.write { db in
+      try GmailDispositionPolicyOperations.establish(.loginCode, at: t0, in: db)
+    }
+    let calls = HuntCalls()
+    var client = calls.client
+    client.trash = { id in
+      if id == "gone" { throw GmailInboxError(status: 404, reason: nil, message: nil) }
+      if id == "failed" { throw GmailInboxError(status: 500, reason: nil, message: nil) }
+      calls.add(id)
+    }
+    // Remove the device-local Artifact while leaving the synced message.
+    try await device.database.write { db in
+      let artifacts = try Artifact.where { $0.transport.eq(StreamTransport.gmail) }.fetchAll(db)
+      for artifact in artifacts where artifact.providerID?.hasSuffix(":no-artifact") == true {
+        try Artifact.find(artifact.id).delete().execute(db)
+      }
+    }
+    let result = try await GmailDispositionPolicyService(client: client).runEnabledPolicies(in: device.database)
+    #expect(result.result.trashed == 1)
+    #expect(result.result.alreadyGone == 1)
+    #expect(result.result.failed == 1)
+    #expect(result.result.skipped == 1)
+    #expect(result.entries.count == 1)
+    client.trash = { _ in throw GmailInboxError(status: 401, reason: nil, message: nil) }
+    await #expect(throws: GmailInboxError.self) {
+      try await GmailDispositionPolicyService(client: client).runEnabledPolicies(in: device.database)
+    }
+  }
+
+  @Test func oldMorningPrepRecordsDecodeWithoutPolicyResults() throws {
+    let run = MorningPrepRun(trigger: .backgroundRefresh, startedAt: t0)
+    var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(run)) as? [String: Any])
+    json.removeValue(forKey: "policyResult")
+    let decoded = try JSONDecoder().decode(MorningPrepRun.self, from: JSONSerialization.data(withJSONObject: json))
+    #expect(decoded.policyResult == nil)
+  }
+
+  @Test func unlistedMailIsCheckedOnlyWhenOnToday() async throws {
+    let device = try HuntDevice()
+    let snapshot = GmailInboxSnapshot(
+      accountID: "someone@example.com", historyID: "h1",
+      messages: ["still", "gone", "error"].map { HuntDevice.message($0) })
+    _ = try await GmailInboxIngestor(client: .init(currentInbox: { snapshot }), now: { t0 })
+      .ingest(into: device.database)
+    let calls = HuntCalls()
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { _, _, _ in
+        GmailInboxChangeSet(accountID: "someone@example.com", historyID: "h2", pageCount: 1,
+          changes: [], unlistedMessageIDs: ["still", "gone", "error", "unknown"])
+      },
+      readLabels: { id in
+        calls.add(id)
+        if id == "error" { throw GmailInboxError(status: 500, reason: nil, message: nil) }
+        return GmailInboxLabels(isUnread: false, isInInbox: id == "still")
+      })
+    _ = try await GmailInboxIngestor(client: client, now: { t0 }).ingest(into: device.database)
+    let (cursor, artifacts, rows) = try await device.database.read { db in
+      (try GmailSyncState.all.fetchOne(db)?.historyID,
+       try Artifact.where { $0.transport.eq(StreamTransport.gmail) }.fetchAll(db),
+       try TodayRequest().fetch(db).rows)
+    }
+    #expect(cursor == "h1")
+    #expect(Set(calls.all) == ["still", "gone", "error"])
+    #expect(rows.count == 2)
+    #expect(artifacts.first { $0.providerID?.hasSuffix(":still") == true }?.providerIsUnread == false)
+  }
+
+}

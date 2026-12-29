@@ -17,19 +17,25 @@ extension GmailInboxAPI {
       == GmailInboxIngestor.canonicalAccountID(accountID)
     else { throw GmailInboxError.accountChanged }
 
-    let primaryInboxIDs = try await primaryInboxMessageIDs()
-    let promotionsInboxIDs = try await promotionsInboxMessageIDs(since: promotionsSince)
+    let primary = try await primaryInboxListing()
+    let promotions = try await promotionsInboxListing(since: promotionsSince)
+    let primaryInboxIDs = primary.ids
+    let promotionsInboxIDs = promotions.ids
     let membership = Self.changedInboxMembership(
       changedIDs: history.messageIDs, primaryInboxIDs: primaryInboxIDs,
       promotionsInboxIDs: promotionsInboxIDs)
     let changes = history.messageIDs.compactMap { id in
       membership[id].map { GmailInboxChange(id: id, category: $0) }
     }
+    let missing = Self.departedChangedIDs(
+      changedIDs: history.messageIDs, heldInboxIDs: primary.ids.union(promotions.ids))
+    let truncated = primary.truncated || promotions.truncated
+
     return GmailInboxChangeSet(
       accountID: resolvedProfile.emailAddress, historyID: resolvedProfile.historyID,
       pageCount: history.pageCount, changes: changes,
-      departedMessageIDs: Self.departedChangedIDs(
-        changedIDs: history.messageIDs, heldInboxIDs: Set(primaryInboxIDs).union(promotionsInboxIDs))
+      departedMessageIDs: truncated ? [] : missing,
+      unlistedMessageIDs: truncated ? missing : []
     )
   }
 }

@@ -206,21 +206,29 @@ extension GmailInboxAPI {
   /// The current Primary set, by the same `category:primary` query as the backfill. Delta changes are
   /// recent and Primary is returned most-recent-first, so one bounded page covers any changed message.
   func primaryInboxMessageIDs() async throws -> Set<String> {
+    try await primaryInboxListing().ids
+  }
+
+  func primaryInboxListing() async throws -> (ids: Set<String>, truncated: Bool) {
     let query = [
       URLQueryItem(name: "labelIds", value: "INBOX"),
       URLQueryItem(name: "q", value: "category:primary"),
       URLQueryItem(name: "maxResults", value: "500"),
     ]
     let page: GmailMessageList = try await get(path: "messages", query: query)
-    return Set(page.messages?.map(\.id) ?? [])
+    return (Set(page.messages?.map(\.id) ?? []), page.nextPageToken != nil)
   }
 
   /// One bounded page covers any changed message. `after:` uses Unix seconds rather than a
   /// date-only query, whose timezone interpretation is ambiguous.
   func promotionsInboxMessageIDs(since date: Date) async throws -> Set<String> {
+    try await promotionsInboxListing(since: date).ids
+  }
+
+  func promotionsInboxListing(since date: Date) async throws -> (ids: Set<String>, truncated: Bool) {
     let query = Self.promotionsQuery(since: date)
     let page: GmailMessageList = try await get(path: "messages", query: query)
-    return Set(page.messages?.map(\.id) ?? [])
+    return (Set(page.messages?.map(\.id) ?? []), page.nextPageToken != nil)
   }
 
   static func promotionsQuery(since date: Date) -> [URLQueryItem] {

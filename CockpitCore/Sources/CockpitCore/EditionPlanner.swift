@@ -36,14 +36,14 @@ struct EditionCarriedPredecessor: Sendable {
 /// transaction.
 struct EditionPlanner: Sendable {
   func buildPlan(
-    previousEditionID: Edition.ID?, since: Date?, in db: Database
+    previousEditionID: Edition.ID?, since: Date?, ignoringEditionID: Edition.ID? = nil, in db: Database
   ) throws -> EditionPlan {
     let essentialStreamPieceIDs = try EditionOperations.essentialStreamPieceIDs(in: db)
     let excludedContentPieceIDs = try CurationRouting.snapshot(in: db)
       .editionExcludedContentPieceIDs.union(ListedFeeds.contentPieceIDs(in: db))
     let carriedByPiece = try carryovers(
       previousEditionID: previousEditionID, excluding: excludedContentPieceIDs, in: db)
-    let newPieceIDs = try newPieceIDs(since: since, excluding: excludedContentPieceIDs, in: db)
+    let newPieceIDs = try newPieceIDs(since: since, ignoringEditionID: ignoringEditionID, excluding: excludedContentPieceIDs, in: db)
 
     let candidatePieceIDs = Array(carriedByPiece.keys) + newPieceIDs
     let builds = try candidateBuilds(for: candidatePieceIDs, carriedByPiece: carriedByPiece, in: db)
@@ -86,9 +86,15 @@ struct EditionPlanner: Sendable {
   /// entry (carried, or terminal) is excluded — carryovers arrive via `carryovers`, and a
   /// resolved/dismissed/aged piece is not reconsidered without an explicit request.
   private func newPieceIDs(
-    since: Date?, excluding excludedContentPieceIDs: Set<ContentPiece.ID>, in db: Database
+    since: Date?, ignoringEditionID: Edition.ID?, excluding excludedContentPieceIDs: Set<ContentPiece.ID>, in db: Database
   ) throws -> [ContentPiece.ID] {
-    let existingEntryPieceIDs = Set(try EditionEntry.select(\.contentPieceID).fetchAll(db))
+    let existingEntryPieceIDs: Set<ContentPiece.ID>
+    if let ignoringEditionID {
+      existingEntryPieceIDs = Set(try EditionEntry.where { $0.editionID.neq(ignoringEditionID) }
+        .select(\.contentPieceID).fetchAll(db))
+    } else {
+      existingEntryPieceIDs = Set(try EditionEntry.select(\.contentPieceID).fetchAll(db))
+    }
     let candidatePieces: [ContentPiece.ID]
     if let since {
       candidatePieces = try ContentPiece.where { $0.createdAt > since }.select(\.id).fetchAll(db)
