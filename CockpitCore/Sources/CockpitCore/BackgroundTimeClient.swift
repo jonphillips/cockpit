@@ -25,11 +25,3 @@ extension DependencyValues {
     set { self[BackgroundTimeClient.self] = newValue }
   }
 }
-
-@MainActor
-func withBackgroundTime(
-  _ name: String, work: @escaping @MainActor () async -> Void
-) async {
-  @Dependency(\.backgroundTime) var backgroundTime
-  await backgroundTime.run(name, work)
-}

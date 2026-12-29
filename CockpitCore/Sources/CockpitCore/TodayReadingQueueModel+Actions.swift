@@ -114,7 +114,7 @@ extension TodayReadingQueueModel {
     resetDoneTrackingIfNeeded(at: now)
     guard presentedProcessContentPieceIDs.remove(contentPieceID) != nil else { return false }
     var result = false
-    await withBackgroundTime("Trash series message") { result = await self.applySeriesTrash(contentPieceID) }
+    await backgroundTime.run("Trash series message") { result = await self.applySeriesTrash(contentPieceID) }
     return result
   }
 
@@ -124,7 +124,7 @@ extension TodayReadingQueueModel {
     resetDoneTrackingIfNeeded(at: now)
     presentedProcessContentPieceIDs.remove(contentPieceID)
     var result = false
-    await withBackgroundTime("Trash series message") { result = await self.applySeriesTrash(contentPieceID) }
+    await backgroundTime.run("Trash series message") { result = await self.applySeriesTrash(contentPieceID) }
     return result
   }
 

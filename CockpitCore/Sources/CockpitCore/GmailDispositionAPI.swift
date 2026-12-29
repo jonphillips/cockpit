@@ -54,35 +54,31 @@ struct GmailDispositionAPI {
       request.httpBody = body
     }
 
+    // Throttling (429, 503, a usage-limit 403) backs off as before. Any other lost answer is tried once more.
     var lostAnswerRetried = false
+    var mayHaveLanded = false
     for attempt in 0...Self.maxRetries {
-      let data: Data
-      let response: URLResponse
+      var failure: any Error
+      var delay = Duration.seconds(1)
+      var isThrottled = false
       do {
-        (data, response) = try await URLSession.shared.data(for: request)
-        guard response is HTTPURLResponse else { throw GmailDispositionError.noResponse }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw GmailDispositionError.noResponse }
+        if 200..<300 ~= http.statusCode { return }
+        let refusal = GmailDispositionError(status: http.statusCode, body: data)
+        isThrottled = refusal.isRetryable
+        if isThrottled { delay = Self.retryDelay(response: http, attempt: attempt) }
+        failure = refusal
       } catch {
-        if lostAnswerRetried { throw GmailUncertainFailure(underlying: error) }
-        guard GmailRequestFailure.mayHaveReachedGmail(error),
-          !Task.isCancelled, attempt < Self.maxRetries else { throw error }
-        lostAnswerRetried = true
-        do { try await Task.sleep(for: .seconds(1)) }
-        catch { throw GmailUncertainFailure(underlying: error) }
-        continue
+        failure = error
       }
-      guard let http = response as? HTTPURLResponse else { throw GmailDispositionError.noResponse }
-      if 200..<300 ~= http.statusCode { return }
-      let failure = GmailDispositionError(status: http.statusCode, body: data)
-      if lostAnswerRetried { throw GmailUncertainFailure(underlying: failure) }
-      if (500...599).contains(http.statusCode) {
-        guard !lostAnswerRetried, attempt < Self.maxRetries else { throw failure }
-        lostAnswerRetried = true
-        do { try await Task.sleep(for: .seconds(1)) }
-        catch { throw GmailUncertainFailure(underlying: error) }
-        continue
-      }
-      guard failure.isRetryable, attempt < Self.maxRetries else { throw failure }
-      try await Task.sleep(for: Self.retryDelay(response: http, attempt: attempt))
+      let isLost = GmailRequestFailure.mayHaveReachedGmail(failure)
+      mayHaveLanded = mayHaveLanded || isLost
+      if mayHaveLanded { failure = GmailUncertainFailure(underlying: failure) }
+      let canRetry = isThrottled || (isLost && !lostAnswerRetried)
+      if isLost && !isThrottled { lostAnswerRetried = true }
+      guard canRetry, attempt < Self.maxRetries else { throw failure }
+      do { try await Task.sleep(for: delay) } catch { throw mayHaveLanded ? failure : error }
     }
     throw GmailDispositionError.noResponse
   }

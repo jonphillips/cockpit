@@ -45,6 +45,7 @@ public final class TodayReadingQueueModel {
   @ObservationIgnored @Dependency(\.defaultDatabase) var database
   @ObservationIgnored @Dependency(\.date.now) var now
   @ObservationIgnored @Dependency(\.gmailDispositionClient) var dispositionClient
+  @ObservationIgnored @Dependency(\.backgroundTime) var backgroundTime
   @ObservationIgnored @Shared(.opinionRowOrder) public var opinionRowOrder = ContentRole.RowOrder.byNewsletter
   public let dispositionQueue: GmailDispositionQueue
   @ObservationIgnored @CockpitFetch(TodayReadingQueueRequest()) public var content = .init()

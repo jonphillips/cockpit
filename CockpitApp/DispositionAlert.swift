@@ -27,7 +27,11 @@ enum DispositionBatchMessage {
       return "Restoring…"
     case .settled:
       let verb = batch.disposition == .trash ? "Trashed" : "Archived"
-      return "\(verb) \(emailCount(batch.applied.count))"
+      let unconfirmed = batch.unconfirmedIDs.count
+      if unconfirmed == 0 { return "\(verb) \(emailCount(batch.applied.count))" }
+      let notConfirmed = "Gmail didn't confirm \(emailCount(unconfirmed))"
+      return batch.applied.isEmpty
+        ? notConfirmed : "\(verb) \(emailCount(batch.applied.count)). \(notConfirmed)."
     }
   }
 
