@@ -109,6 +109,11 @@ private struct ProcessQueueDetail: View {
           description: Text("The queue runs in section order."))
       }
     }
+    .onChange(of: model.selectedContentPieceID) { previous, _ in
+      if originalWebViewStore.currentID == previous {
+        originalWebViewStore.clearPage()
+      }
+    }
   }
 
   @MainActor

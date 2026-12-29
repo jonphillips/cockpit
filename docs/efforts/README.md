@@ -10,8 +10,6 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 ## Live
 
-- [bugs-that-bite-today.md](bugs-that-bite-today.md) — **Dispatched** (Dispatch 1) · The hunt's bugs that can happen now: Recompose losing the tail, the Trash
-  policy stopping early, and Gmail departures missed or imagined (Dispatch 1), then the reader's crash and half-load bugs (Dispatch 2).
 - [offer-watch.md](offer-watch.md) — **Blocked** (the S-w2 filter trial) · A read-only client on Jon's Mac alerts his iPad and iPhone about
   mail from senders he lists, then adds an on-device filter for other offers and polling of restaurants' own sites,
   each proven silently first.

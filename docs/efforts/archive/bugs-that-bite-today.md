@@ -4,11 +4,11 @@ Status: Dispatched
 Summary: Fixes the hunt's bugs that can happen now and need no decision. Recompose Tail keeps today's Edition until the new one is ready, one message Gmail can't trash no longer stops the Trash policy, and mail that left Gmail always leaves Today while old mail that didn't stays (Dispatch 1). An email that keeps crashing its page stops reloading, a quick text-size change can't leave a page half loaded, and the reader swap gets tests (Dispatch 2). No schema, sync, or sharing change.
 
 Defects, not decision changes. Takes **recompose-offline**, **edition-delete-reinsert**, **policy-stops-at-first-failure**,
-**departure-lost** and **old-mail-counted-as-gone** from [bugs.md](../bugs.md), and two bugs and a test gap from the
+**departure-lost** and **old-mail-counted-as-gone** from [bugs.md](../../bugs.md), and two bugs and a test gap from the
 architect's post-merge review of #187. This plan PR amends ADR-0002 D9 and the contract's §3 to match. If a fix seems to need
 a schema change or a new decision, stop and raise a `question-for-architect`.
 
-**The failing tests are written.** They're in [the hunt](../reviews/2026-12-29-bug-hunt.md) § The failing tests. Copy the ones
+**The failing tests are written.** They're in [the hunt](../../reviews/2026-12-29-bug-hunt.md) § The failing tests. Copy the ones
 named below, and put `HuntDevice` and the helpers they need in their own support file so later briefs can use it. Don't
 copy the other tests: they fail until their own bugs are fixed.
 
@@ -113,11 +113,11 @@ automatic series Trash). It's in the app target, where nothing tests it. Move th
 
 ## Not in this effort
 
-These stay in [bugs.md](../bugs.md):
+These stay in [bugs.md](../../bugs.md):
 
 - **primary-correction-lost** needs a saved mark that Jon made the correction, and whether corrections sync is a pending decision.
 - **lost-gmail-answer** needs a record written before the request goes out, so it gets its own design.
-- **Everything that needs sync or a second device** waits on the decisions in [open-questions.md](../open-questions.md).
+- **Everything that needs sync or a second device** waits on the decisions in [open-questions.md](../../open-questions.md).
 
 **Verification:** per `docs/verification.md`. Live Gmail behavior past 500 messages, and a real web-process crash, are unverified
 risks to name in the PRs.

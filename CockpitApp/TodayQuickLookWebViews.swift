@@ -8,12 +8,10 @@ import SwiftUI
 final class TodayQuickLookWebViews {
   private(set) var visible = TodayOriginalWebViewStore()
   private(set) var spare = TodayOriginalWebViewStore()
-  private(set) var displayID: ContentPiece.ID?
+  var displayID: ContentPiece.ID? { reader.displayID }
   private var lifecycle = TodayQuickLookPreloadLifecycle()
   private var generation = UUID()
-  private var opening = UUID()
-  private var openingID: ContentPiece.ID?
-  private var openedIDs: Set<ContentPiece.ID> = []
+  private var reader = TodayQuickLookReaderLifecycle()
 
   init() {
     spare.isOnScreen = false
@@ -21,58 +19,53 @@ final class TodayQuickLookWebViews {
 
   func open(_ id: ContentPiece.ID, isTap: Bool) {
     visible.isOnScreen = true
-    opening = UUID()
-    let token = opening
-    openingID = id
-    displayID = nil
+    let token = reader.open(id)
     generation = UUID()
     if spare.finishedPageID == id {
       spare.beginQuickLook(id: id, isTap: isTap)
       Task {
         let request = try? await QuickLookHTMLRequest.load(for: id)
-        guard opening == token else { return }
-        if let request, lifecycle.trade(
-          id: id, request: request, loadedID: spare.finishedPageID,
-          loadedRequest: spare.finishedRequest, finished: spare.finishedPageID != nil
-        ) {
+        let result = reader.completeOpening(
+          id, token: token, request: request, loadedID: spare.finishedPageID,
+          loadedRequest: spare.finishedRequest, finished: spare.finishedPageID != nil, preload: &lifecycle)
+        switch result {
+        case .obsolete:
+          return
+        case .trade:
           swap(&visible, &spare)
           visible.isOnScreen = true
           spare.isOnScreen = false
           spare.clearPage()
-        } else {
+        case .loadVisible:
           spare.clearPage()
-          lifecycle.discard()
           visible.beginQuickLook(id: id, isTap: isTap)
         }
-        displayID = id
-        openingID = nil
       }
     } else {
       visible.beginQuickLook(id: id, isTap: isTap)
-      displayID = id
-      openingID = nil
+      reader.show(id, token: token)
     }
   }
 
   func close() {
-    if openingID != nil { discardSpare() }
-    opening = UUID()
-    openingID = nil
-    displayID = nil
+    if reader.close(preload: &lifecycle) {
+      generation = UUID()
+      spare.clearPage()
+    }
     visible.isOnScreen = false
   }
 
-  func isOpening(_ id: ContentPiece.ID) -> Bool { openingID == id }
+  func isOpening(_ id: ContentPiece.ID) -> Bool { reader.openingID == id }
 
-  func readerAppeared(_ id: ContentPiece.ID) { openedIDs.insert(id) }
+  func readerAppeared(_ id: ContentPiece.ID) { reader.readerAppeared(id) }
 
-  func takeLeave(_ id: ContentPiece.ID) -> Bool { openedIDs.remove(id) != nil }
+  func takeLeave(_ id: ContentPiece.ID) -> Bool { reader.takeLeave(id) }
 
-  func clearOpened() { openedIDs.removeAll() }
+  func clearOpened() { reader.clearOpened() }
 
   /// Called when Today, the session, or the visible page changes.
   func updateCandidate(_ id: ContentPiece.ID?, visiblePageFinished: Bool) {
-    guard openingID == nil else { return }
+    guard reader.canUpdatePreload() else { return }
     let effect = lifecycle.update(id, visiblePageFinished: visiblePageFinished)
     guard effect != .keep else { return }
     generation = UUID()

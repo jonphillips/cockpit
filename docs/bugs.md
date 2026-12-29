@@ -5,7 +5,7 @@ Open bugs, one line each, until a fix or a brief takes them (jon-platform `docs/
 ## Open
 
 All found in the [2026-12-29 bug hunt](reviews/2026-12-29-bug-hunt.md), worst first. **Before sync** marks the seven left to fix before sync is turned on; the eighth is in
-[bugs-that-bite-today](efforts/bugs-that-bite-today.md).
+[bugs-that-bite-today](efforts/archive/bugs-that-bite-today.md).
 
 - **writes-before-first-fetch:** **Before sync.** A new or reinstalled device writes before it has downloaded anything, and its blanks beat iCloud. Its first feed poll erases each story's summary, subjects and primary-material flag and resets `createdAt` (`FeedIngestor.record`). It also restores the starter feeds over Jon's edits, stopped ones included (`insertSeedsIfMissing`), reopens dismissed Finds, and brings back dismissed Listed stories. `CockpitApp.init` starts sync and morning prep without waiting for a download. Tests `pollingAFeedOnAFreshDevice…`, `aFreshDeviceDoesNotUndoEditsToTheStarterFeeds`, `aFreshDeviceDoesNotReopenADecidedFind`, `openingAStoryBeforeTheFirstFetch…` (found in the 2026-12-29 hunt)
 - **mail-enters-the-edition:** **Before sync.** Synced mail and Listed stories join the Edition on a device that didn't fetch them, and the mail's subject and sender go to the paid model. `EditionPlanner` excludes them by looking for an Artifact, and Artifacts don't sync. Tests `syncedMailStaysOutOfTheEditionAndTheModel`, `listedStoriesStayOutOfTheEditionOnTheOtherDevice` (found in the 2026-12-29 hunt)
