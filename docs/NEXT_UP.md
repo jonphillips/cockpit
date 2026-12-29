@@ -1,7 +1,11 @@
-# Next Up — A Gmail answer that never arrives · Dispatch 1
+# Next Up — Jon's edits stay, and polling stops rewriting · Dispatch 2
 
-**Slices:** effort `lost-answers-and-edits` · Dispatch 1
+**Slices:** effort `lost-answers-and-edits` · Dispatch 2
+
 **Briefs:** [docs/efforts/lost-answers-and-edits.md](efforts/lost-answers-and-edits.md)
-**Done when:** per the brief's Dispatch 1 (steps 1 to 4 and their tests)
+
+**Done when:** per the brief's Dispatch 2 (steps 5 to 7 and their tests)
+
 **Owed:** see [device-passes.md](device-passes.md)
-**Notes:** The two failing tests are already written in the bug hunt the brief links. Copy only the ones it names. Dispatch 2 follows.
+
+**Notes:** Copy only the three tests named for Dispatch 2 from the bug hunt. Sync stays off.

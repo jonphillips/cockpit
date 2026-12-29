@@ -6,6 +6,13 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-29 — Recover Gmail answers that never arrive (`effort/lost-answers-and-edits`)
+
+- **Result:** Gmail dispositions retain attempts until reconciliation and replies check Sent before offering an explicit resend. Background time protects batches, Undo, series trash and replies.
+- **Verification:** Ran against 9e96569 (pushed to origin/effort/lost-answers-and-edits). Passed: swift test --package-path CockpitCore; scripts/check-drift.sh; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache. Failed: none. 560 core tests passed; app and test builds and lint passed. Real iOS suspension and Gmail SENT labeling remain unverified.
+- **Waits:** 8 polls (0 short), 0.7M of 6.4M input
+- **Owed:** lost-answers-and-edits Dispatch 1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-29 — The reader recovers cleanly · Dispatch 2 (`effort/bugs-that-bite-today`)
 
 - **Result:** Email pages stop after repeated active-process termination, and a fresh opening resets recovery. Text-size changes reload unfinished pages, and quick-look opening and leave decisions now have core tests.

@@ -21,6 +21,7 @@ gates stay, feel gates lapse into daily use, and files are the architect's (jon-
 - **quick-look-speed Dispatch 1:** (risk) iPad in Xcode, run Cockpit Daily → Cockpit opens with data intact; tap five Today emails → no circle or zoom and no previous email first; Settings › Offer alerts → Sandbox. ([brief](efforts/archive/quick-look-speed.md))
 - **quick-look-speed Dispatch 2:** (risk) On iPad, open the first Today email, wait a few seconds, and Archive it. Verify the next email appears complete with images; in Gmail, verify an unopened preloaded email remains unread. ([brief](efforts/archive/quick-look-speed.md))
 - **bugs-that-bite-today Dispatch 1:** (risk) iPad: with a tail showing, enable Airplane Mode and tap Recompose Tail → an error appears and the tail remains. ([brief](efforts/archive/bugs-that-bite-today.md))
+- **lost-answers-and-edits Dispatch 1:** (risk) iPad with 10 or more offers: tap Trash all and immediately go Home. Reopen after a minute → offers are gone from Today and Recent Trash lists all with Undo. Undo one → it returns to Gmail Inbox. ([brief](efforts/lost-answers-and-edits.md))
 
 ## Held and setup
 
