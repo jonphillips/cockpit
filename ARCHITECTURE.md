@@ -61,7 +61,7 @@ All ingestion, judgment, and enrichment run on device.
 
 An Edition is composed at most once per day, when Jon asks for the tail, and is then stable. Composition happens in the foreground behind a visible state. Mail and feeds refresh on open, with best-effort unattended prep that is never relied upon (DECISIONS §35).
 
-One device is designated as the ingester to avoid duplicated model cost. Correctness does not depend on that designation, because ContentPiece identity is derived (ADR-0001 D3) and concurrent ingest converges rather than duplicating.
+One device is designated to compose the tail, poll Screened feeds and run Trash policies, to avoid duplicated model cost (DECISIONS §45; not built yet). Correctness does not depend on that designation, because ContentPiece identity is derived (ADR-0001 D3) and concurrent ingest converges rather than duplicating.
 
 Composition cost and latency are recorded on `Edition` and are the evidence that reopens the server question at Gate 1. Budget: under $1.00 and under 60 seconds per composition.
 

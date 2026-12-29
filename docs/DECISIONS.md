@@ -327,6 +327,9 @@ server, under the conditions there, and it does none of Cockpit's ingestion or E
 **Amended 2026-11-25 by §35.** Mail and feeds get best-effort unattended prep on the iPad. The tail is composed on
 request, not at first launch, and no `BGProcessingTask` was ever registered.
 
+**Amended 2026-12-29 by §45.** The designated device composes the tail, polls Screened feeds and runs the Trash policies. Only Jon
+switches it. Every device reads its own Gmail and Listed feeds.
+
 Ingestion, judgment, and enrichment run **on device**. No server, no hosted worker.
 
 The morning Edition was considered as the product requirement that might justify one, and rejected: putting Gmail ingest on a third-party server converts a defensible personal-use exemption for restricted scopes into a plausible annual security-assessment obligation, which is a four-figure recurring cost for a single-user app.
@@ -1820,6 +1823,34 @@ The email's HTML was also being cleaned up on the main thread during it, after t
 
 **Amends.** §25 (the zoom transition; one email's images may load before it's opened) and §42 ("a fresh quick look" no
 longer has an opening zoom to leave out). Brief: `docs/efforts/archive/quick-look-speed.md` (two dispatches).
+
+---
+
+## 45. Before sync: one device composes, only pieces that matter sync, and four settings travel — RESOLVED (2026-12-29, Jon)
+
+**Evidence.** The 2026-12-29 bug hunt (`docs/reviews/2026-12-29-bug-hunt.md`) found eight bugs to fix before sync is turned on.
+Seven are still open, and they turn on three questions that can't be changed once the schema is in Production. Jon answered them.
+
+**Decision.**
+
+- **One device composes: the iPad, until Jon switches it by hand.** The composing device composes the tail, polls Screened feeds,
+  and runs the Trash policies. Another device takes over only when Jon taps a button in its Settings. There's no automatic
+  takeover, because two devices could then both believe they're the one. Every device still reads its own Gmail (§36) and polls
+  Listed feeds, because the Feeds tab is built from Artifacts, which don't sync.
+- **A ContentPiece syncs only once it matters:** it's in Later, Library or an Edition, or it has a Find or a Personal Knowledge
+  teaching. Everything else, including mail Jon never kept, stays on the device that read it.
+- **Four settings sync:** sender corrections, routing rules, Trash policies and Daily Links. Only the composing device acts on a
+  Trash policy.
+
+**What it costs.** SQLiteData syncs whole tables, so syncing some pieces needs a second, synced table for them, as Library text
+already has.
+
+**It doesn't replace the fixes.** Jon can switch the composing device, and a reinstalled iPad is a new device, so each open bug still
+gets its own.
+
+**Still out.** Turning sync on. Automatic takeover. Syncing Artifacts, Today attention or the Undo log.
+
+**Amends.** §13 and ADR-0001 D2 and D6. The brief comes from the next plan PR; the open bugs are in `docs/bugs.md`.
 
 ---
 
