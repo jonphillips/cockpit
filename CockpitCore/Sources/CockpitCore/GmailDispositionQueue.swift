@@ -7,6 +7,7 @@ import SQLiteData
 @MainActor
 @Observable
 public final class GmailDispositionQueue {
+  private static let unconfirmedMessage = "Gmail didn't answer, so this may have gone through. Refresh to check."
   public static let maxConcurrentDispositions = 4
   public static let shared = GmailDispositionQueue()
 
@@ -17,12 +18,10 @@ public final class GmailDispositionQueue {
       case row
     }
     public struct Failure: Equatable, Sendable {
+      /// `unconfirmed` may have reached Gmail; `failed` didn't.
+      public enum Reason: Equatable, Sendable { case unconfirmed, failed(String) }
       public let contentPieceID: ContentPiece.ID
-      public let message: String
-      public init(contentPieceID: ContentPiece.ID, message: String) {
-        self.contentPieceID = contentPieceID
-        self.message = message
-      }
+      public let reason: Reason
     }
 
     public let id: UUID
@@ -34,6 +33,10 @@ public final class GmailDispositionQueue {
     public var appliedContentPieceIDs: [ContentPiece.ID]
     public var failures: [Failure]
     public var undoAttempted: Bool
+    public var unconfirmedIDs: [ContentPiece.ID] {
+      failures.filter { $0.reason == .unconfirmed }.map(\.contentPieceID)
+    }
+    public var canUndo: Bool { phase != .settled || !applied.isEmpty || !unconfirmedIDs.isEmpty }
   }
 
   public struct Alert: Equatable, Identifiable, Sendable {
@@ -44,13 +47,14 @@ public final class GmailDispositionQueue {
 
   @ObservationIgnored @Dependency(\.defaultDatabase) private var database
   @ObservationIgnored @Dependency(\.gmailDispositionClient) private var client
-  @ObservationIgnored @Dependency(\.date.now) private var now
-  public private(set) var batches: [Batch] = []
+  @ObservationIgnored @Dependency(\.backgroundTime) private var backgroundTime
+  @ObservationIgnored @Dependency(\.date) private var date
+  public internal(set) var batches: [Batch] = []
   public private(set) var hiddenContentPieceIDs: Set<ContentPiece.ID> = []
   public var alert: Alert?
   @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
   @ObservationIgnored private var reloadHandlers: [UUID: ReloadHandlerRegistration] = [:]
-  @ObservationIgnored private var batchReferences: [ObjectIdentifier: BatchReference] = [:]
+  @ObservationIgnored var batchReferences: [ObjectIdentifier: BatchReference] = [:]
   @ObservationIgnored private let callLimiter = GmailDispositionCallLimiter(limit: maxConcurrentDispositions)
 
   public init() {}
@@ -100,7 +104,10 @@ public final class GmailDispositionQueue {
       id: id, disposition: disposition, contentPieceIDs: ids, origin: origin,
       phase: .running, applied: [], appliedContentPieceIDs: [], failures: [], undoAttempted: false))
     hiddenContentPieceIDs.formUnion(ids)
-    tasks[id] = Task { [weak self] in await self?.run(id) }
+    tasks[id] = Task { [weak self] in
+      guard let self else { return }
+      await self.backgroundTime.run("Gmail disposition") { await self.run(id) }
+    }
     return id
   }
 
@@ -115,7 +122,7 @@ public final class GmailDispositionQueue {
       hiddenContentPieceIDs.formUnion(batches[index].appliedContentPieceIDs)
       let task = Task { [weak self] in
         guard let self else { return }
-        await self.restoreApplied(in: batchID)
+        await self.backgroundTime.run("Undo Gmail disposition") { await self.restoreApplied(in: batchID) }
       }
       tasks[batchID] = task
       await task.value
@@ -142,8 +149,9 @@ private extension GmailDispositionQueue {
     guard let initial = batch(batchID) else { return }
     let database = database
     let client = client.limited(by: callLimiter)
-    let date = now
-    let service = GmailDispositionService(client: client, now: { date })
+    // Read per message: iOS can suspend a batch, and an attempt stamped with its start would expire early.
+    let date = date
+    let service = GmailDispositionService(client: client, now: { date.now })
     var next = 0
     await withTaskGroup(of: (ContentPiece.ID, Result<GmailDispositionLogEntry?, Error>).self) { group in
       func launch(_ id: ContentPiece.ID) {
@@ -165,7 +173,10 @@ private extension GmailDispositionQueue {
           }
         case let .failure(error):
           if !(error is CancellationError) {
-            batches[index].failures.append(.init(contentPieceID: pieceID, message: error.localizedDescription))
+            batches[index].failures.append(.init(
+              contentPieceID: pieceID,
+              reason: GmailRequestFailure.mayHaveReachedGmail(error)
+                ? .unconfirmed : .failed(error.localizedDescription)))
           }
         }
         if batches[index].phase == .running && !Task.isCancelled && next < initial.contentPieceIDs.count {
@@ -188,19 +199,29 @@ private extension GmailDispositionQueue {
   func restoreApplied(in batchID: UUID) async {
     guard let index = batches.firstIndex(where: { $0.id == batchID }) else { return }
     batches[index].undoAttempted = true
-    let entries = batches[index].applied
-    let pieceIDsByEntry = Dictionary(uniqueKeysWithValues: zip(entries, batches[index].appliedContentPieceIDs).map { ($0.0.id, $0.1) })
+    let batch = batches[index]
+    var entries = batch.applied
+    var pieceIDsByEntry = Dictionary(uniqueKeysWithValues: zip(entries, batch.appliedContentPieceIDs).map { ($0.0.id, $0.1) })
+    let recovery = await GmailDispositionRecovery.recover(
+      batch.unconfirmedIDs, operation: batch.disposition.loggedOperation, in: database)
+    for (id, entry) in recovery.entries where pieceIDsByEntry[entry.id] == nil {
+      entries.append(entry)
+      pieceIDsByEntry[entry.id] = id
+    }
     let client = client.limited(by: callLimiter)
-    let date = now
-    let service = GmailDispositionService(client: client, now: { date })
+    let date = date
+    let service = GmailDispositionService(client: client, now: { date.now })
     let failed = await service.undo(entries, in: database)
+    // Another batch can settle and prune the list during either await, so find this one again.
+    guard let index = batches.firstIndex(where: { $0.id == batchID }) else { return }
     batches[index].applied = failed
     batches[index].appliedContentPieceIDs = failed.compactMap { pieceIDsByEntry[$0.id] }
-    batches[index].failures = failed.compactMap { entry in
-      pieceIDsByEntry[entry.id].map {
-        .init(contentPieceID: $0, message: "Gmail could not restore this message.")
+    batches[index].failures = recovery.pendingIDs.map { .init(contentPieceID: $0, reason: .unconfirmed) }
+      + failed.compactMap { entry in
+        pieceIDsByEntry[entry.id].map {
+          .init(contentPieceID: $0, reason: .failed("Gmail could not restore this message."))
+        }
       }
-    }
     batches[index].phase = .settled
     await settle(batchID)
   }
@@ -218,32 +239,14 @@ private extension GmailDispositionQueue {
     if !batch.failures.isEmpty {
       let action = batch.undoAttempted ? "restore" : batch.disposition == .trash ? "trash" : "archive"
       let count = batch.failures.count
+      let definite = batch.failures.lazy.compactMap { failure -> String? in
+        if case let .failed(message) = failure.reason { message } else { nil }
+      }.first
       alert = Alert(
         title: "Couldn't \(action) \(count) of \(batch.contentPieceIDs.count) emails",
-        message: batch.failures.first?.message ?? "Please try again.")
+        message: definite ?? Self.unconfirmedMessage)
     }
   }
 
   func batch(_ id: UUID) -> Batch? { batches.first { $0.id == id } }
-
-  func pruneSettledBatches() {
-    pruneBatchReferences()
-    let referencedIDs = Set(batchReferences.values.map(\.batchID))
-    var newestSettledByOrigin: [Batch.Origin] = []
-    let newestSettledIDs = Set(batches.reversed().compactMap { batch -> UUID? in
-      guard batch.phase == .settled, !batch.applied.isEmpty,
-        !newestSettledByOrigin.contains(batch.origin) else { return nil }
-      newestSettledByOrigin.append(batch.origin)
-      return batch.id
-    })
-    batches.removeAll { batch in
-      batch.phase == .settled
-        && (batch.applied.isEmpty || (!newestSettledIDs.contains(batch.id) && !referencedIDs.contains(batch.id)))
-    }
-  }
-
-  func pruneBatchReferences() {
-    batchReferences = batchReferences.filter { $0.value.owner != nil }
-  }
-
 }

@@ -67,7 +67,7 @@ struct ProcessQueueSidebar: View {
       if let disposition = model.lastDisposition,
         disposition.batchID == nil
           || model.dispositionQueue.batches.contains(where: {
-            $0.id == disposition.batchID && ($0.phase != .settled || !$0.applied.isEmpty)
+            $0.id == disposition.batchID && $0.canUndo
           }) {
         ToolbarItem(placement: .topBarTrailing) {
           Button("Undo", systemImage: "arrow.uturn.backward") {

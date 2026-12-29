@@ -7,13 +7,16 @@ import SQLiteData
 /// retrying an ambiguous provider failure could send the same reply twice.
 public struct GmailReplyClient: Sendable {
   public var replyHeaders: @Sendable (_ messageID: String) async throws -> GmailReplyHeaders
+  public var sentMessageIDs: @Sendable (_ threadID: String) async throws -> Set<String>
   public var send: @Sendable (_ raw: String, _ threadID: String) async throws -> Void
 
   public init(
     replyHeaders: @escaping @Sendable (_ messageID: String) async throws -> GmailReplyHeaders,
+    sentMessageIDs: @escaping @Sendable (_ threadID: String) async throws -> Set<String> = { _ in throw GmailReplyConfigurationError.notConfigured },
     send: @escaping @Sendable (_ raw: String, _ threadID: String) async throws -> Void
   ) {
     self.replyHeaders = replyHeaders
+    self.sentMessageIDs = sentMessageIDs
     self.send = send
   }
 
@@ -21,6 +24,7 @@ public struct GmailReplyClient: Sendable {
     let api = GmailReplyAPI(accessToken: accessToken)
     return Self(
       replyHeaders: { try await api.replyHeaders(messageID: $0) },
+      sentMessageIDs: { try await api.sentMessageIDs(threadID: $0) },
       send: { raw, threadID in try await api.send(raw: raw, threadID: threadID) }
     )
   }
@@ -60,11 +64,17 @@ extension DependencyValues {
 public final class ReaderReplyModel {
   @ObservationIgnored @Dependency(\.defaultDatabase) private var database
   @ObservationIgnored @Dependency(\.gmailReplyClient) private var client
+  @ObservationIgnored @Dependency(\.backgroundTime) private var backgroundTime
   public let contentPieceID: ContentPiece.ID
   public private(set) var headers: GmailReplyHeaders?
   public private(set) var isLoading = false
-  public private(set) var isSending = false
-  public private(set) var didSend = false
+  public enum Phase: Equatable, Sendable { case editing, sending, sent, unconfirmed }
+  public private(set) var phase: Phase = .editing
+  public var isSending: Bool { phase == .sending }
+  public var didSend: Bool { phase == .sent }
+  private var baseline: Set<String>?
+  private var pendingArchive: (@MainActor () async -> Void)?
+  private var shouldArchive = false
   public var body = ""
   public var errorMessage: String?
 
@@ -85,7 +95,7 @@ public final class ReaderReplyModel {
   public var subject: String { headers?.replySubject ?? "" }
   public var canSend: Bool {
     !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-      && !isLoading && !isSending && !didSend && headers != nil
+      && !isLoading && phase == .editing && headers != nil
   }
 
   public func load() async {
@@ -103,6 +113,7 @@ public final class ReaderReplyModel {
       self.accountAddress = provenance.accountID
       self.threadID = provenance.threadID
       self.headers = headers
+      baseline = try? await client.sentMessageIDs(provenance.threadID)
     } catch is CancellationError {
     } catch {
       errorMessage = error.localizedDescription
@@ -110,19 +121,57 @@ public final class ReaderReplyModel {
   }
 
   /// Sends once. `archive` is the caller's existing queue-aware disposition action.
-  public func send(thenArchive: Bool, archive: @MainActor () async -> Void = {}) async {
+  public func send(thenArchive: Bool, archive: @escaping @MainActor () async -> Void = {}) async {
     guard canSend, let headers, let accountAddress, let threadID else { return }
-    isSending = true
+    phase = .sending
     errorMessage = nil
-    defer { isSending = false }
-    do {
-      let raw = GmailReplyMessage.make(original: headers, fromAddress: accountAddress, body: body)
-      try await client.send(raw, threadID)
-      didSend = true
-      if thenArchive { await archive() }
-    } catch is CancellationError {
-    } catch {
-      errorMessage = error.localizedDescription
+    shouldArchive = thenArchive
+    pendingArchive = archive
+    await backgroundTime.run("Send reply") {
+      do {
+        let raw = GmailReplyMessage.make(original: headers, fromAddress: accountAddress, body: self.body)
+        try await self.client.send(raw, threadID)
+        await self.finishSent()
+      } catch {
+        if GmailRequestFailure.mayHaveReachedGmail(error) {
+          await self.reconcileSend()
+        } else {
+          self.phase = .editing
+          self.errorMessage = error.localizedDescription
+        }
+      }
     }
+  }
+
+  private func finishSent() async {
+    phase = .sent
+    errorMessage = nil
+    if shouldArchive { await pendingArchive?() }
+    pendingArchive = nil
+  }
+
+  private func reconcileSend() async {
+    if let threadID, let current = try? await client.sentMessageIDs(threadID), let baseline,
+      !current.subtracting(baseline).isEmpty
+    {
+      await finishSent()
+    } else {
+      phase = .unconfirmed
+      errorMessage = "Gmail didn't confirm this reply. It may have been sent, so check Sent in Gmail before sending it again."
+    }
+  }
+
+  public func checkAgain() async {
+    guard phase == .unconfirmed else { return }
+    phase = .sending
+    await reconcileSend()
+  }
+
+  public func sendAgain() async {
+    guard phase == .unconfirmed else { return }
+    let archive = pendingArchive ?? {}
+    let thenArchive = shouldArchive
+    phase = .editing
+    await send(thenArchive: thenArchive, archive: archive)
   }
 }

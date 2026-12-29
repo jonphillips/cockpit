@@ -69,6 +69,7 @@ extension TodayReadingQueueModel {
     guard let lastDisposition else { return }
     if let batchID = lastDisposition.batchID {
       await dispositionQueue.undo(batchID)
+      if dispositionQueue.batches.first(where: { $0.id == batchID })?.canUndo == true { return }
       doneByID.removeValue(forKey: lastDisposition.contentPieceID)
       await reload()
       if let movedAwayFrom = selectedContentPieceID, movedAwayFrom != lastDisposition.contentPieceID {
@@ -112,7 +113,9 @@ extension TodayReadingQueueModel {
   public func applySeriesTrashOnLeave(_ contentPieceID: ContentPiece.ID) async -> Bool {
     resetDoneTrackingIfNeeded(at: now)
     guard presentedProcessContentPieceIDs.remove(contentPieceID) != nil else { return false }
-    return await applySeriesTrash(contentPieceID)
+    var result = false
+    await backgroundTime.run("Trash series message") { result = await self.applySeriesTrash(contentPieceID) }
+    return result
   }
 
   /// A quick-look row was explicitly presented even though it is not part of Process presentation state.
@@ -120,7 +123,9 @@ extension TodayReadingQueueModel {
   public func applySeriesTrashOnQuickLookLeave(_ contentPieceID: ContentPiece.ID) async -> Bool {
     resetDoneTrackingIfNeeded(at: now)
     presentedProcessContentPieceIDs.remove(contentPieceID)
-    return await applySeriesTrash(contentPieceID)
+    var result = false
+    await backgroundTime.run("Trash series message") { result = await self.applySeriesTrash(contentPieceID) }
+    return result
   }
 
   /// Applies the Process-tab leave boundary. A declared series may trash the selected piece; when it

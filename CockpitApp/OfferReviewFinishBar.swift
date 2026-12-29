@@ -7,7 +7,7 @@ struct OfferReviewFinishBar: View {
   let didFinish: () -> Void
 
   private var batch: GmailDispositionQueue.Batch? { model.batch }
-  private var showsUndo: Bool { batch.map { $0.phase != .settled || !$0.applied.isEmpty } ?? false }
+  private var showsUndo: Bool { batch?.canUndo ?? false }
 
   var body: some View {
     if model.isClear {

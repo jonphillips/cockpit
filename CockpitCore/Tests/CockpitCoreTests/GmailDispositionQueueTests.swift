@@ -120,13 +120,14 @@ struct GmailDispositionQueueTests {
       #expect(active.filter { $0 != nil }.count == 2)
       queue.clearAlert()
       await queue.undo(batchID)
-      #expect(queue.batches.isEmpty)
-      #expect(queue.alert == nil)
+      #expect(queue.batches.first?.failures.map(\.contentPieceID) == [failedID])
+      #expect(queue.batches.first?.applied.isEmpty == true)
+      #expect(queue.alert != nil)
     }
     #expect(await calls.snapshot().filter { $0.hasPrefix("trash:") }.count == 3)
   }
 
-  @Test("Total failure leaves every row available and exposes only an alert")
+  @Test("Unconfirmed failures leave rows available and retain the batch for recovery")
   func totalFailure() async throws {
     let ids = try await seed(2, prefix: "total-queue")
     let client = GmailDispositionClient(
@@ -138,7 +139,8 @@ struct GmailDispositionQueueTests {
     try await withDependencies { $0.gmailDispositionClient = client } operation: {
       let batchID = try #require(queue.submit(.trash, contentPieceIDs: ids, origin: .offerReview(.offers)))
       await queue.waitForSettlement(batchID)
-      #expect(queue.batches.isEmpty)
+      #expect(queue.batches.first?.id == batchID)
+      #expect(queue.batches.first?.canUndo == true)
       #expect(queue.hiddenContentPieceIDs.isEmpty)
       #expect(queue.alert?.title == "Couldn't trash 2 of 2 emails")
     }

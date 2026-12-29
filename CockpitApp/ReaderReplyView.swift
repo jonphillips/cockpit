@@ -18,10 +18,15 @@ struct ReaderReplyView: View {
           TextEditor(text: $model.body)
             .frame(minHeight: 180)
             .accessibilityLabel("Reply message")
+            .disabled(model.phase != .editing)
         }
 
         if model.isLoading { ProgressView("Loading message headers…") }
         if let error = model.errorMessage { Text(error).foregroundStyle(.red) }
+        if model.phase == .unconfirmed {
+          Button("Check Again") { Task { await model.checkAgain(); if model.didSend { dismiss() } } }
+          Button("Send Again") { Task { await model.sendAgain(); if model.didSend { dismiss() } } }
+        }
       }
       .navigationTitle("Reply")
       .navigationBarTitleDisplayMode(.inline)

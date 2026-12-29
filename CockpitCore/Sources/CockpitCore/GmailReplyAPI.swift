@@ -25,6 +25,16 @@ struct GmailReplyAPI {
     )
   }
 
+  func sentMessageIDs(threadID: String) async throws -> Set<String> {
+    var components = URLComponents(string: "https://gmail.googleapis.com/gmail/v1/users/me/threads/\(threadID)")!
+    components.queryItems = [URLQueryItem(name: "format", value: "minimal")]
+    var request = URLRequest(url: components.url!)
+    request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+    let data = try await read(request)
+    let thread = try JSONDecoder().decode(GmailReplyThread.self, from: data)
+    return Set(thread.messages.filter { $0.labelIds?.contains("SENT") == true }.map(\.id))
+  }
+
   /// This endpoint is never retried: an ambiguous HTTP failure must not risk a duplicate reply.
   func send(raw: String, threadID: String) async throws {
     let url = URL(string: "https://gmail.googleapis.com/gmail/v1/users/me/messages/send")!
@@ -79,7 +89,15 @@ private struct GmailReplyMetadata: Decodable {
   let payload: Payload
 }
 
-private enum GmailReplyAPIError: LocalizedError {
+private struct GmailReplyThread: Decodable {
+  struct Message: Decodable {
+    let id: String
+    let labelIds: [String]?
+  }
+  let messages: [Message]
+}
+
+enum GmailReplyAPIError: LocalizedError {
   case missingHeaders
   case noResponse
   case status(Int, String?, String?)
@@ -87,6 +105,14 @@ private enum GmailReplyAPIError: LocalizedError {
   init(status: Int, body: Data) {
     let decoded = try? JSONDecoder().decode(GmailReplyErrorEnvelope.self, from: body)
     self = .status(status, decoded?.error.errors?.first?.reason, decoded?.error.message)
+  }
+
+  var mayHaveReachedGmail: Bool {
+    switch self {
+    case .noResponse: true
+    case let .status(status, _, _): (500...599).contains(status)
+    case .missingHeaders: false
+    }
   }
 
   var isRetryable: Bool {

@@ -93,26 +93,39 @@ public struct GmailDispositionService: Sendable {
     // Barrier, step 1: prove the promised durable result is committed before any mutation. This read
     // throws if the message is unknown or its ContentPiece is not durable, so the client is never
     // reached for an unverified message.
-    let (providerID, messageID, existing) = try await database.read { db in
+    let id = uuid()
+    let attemptedAt = now()
+    let (messageID, existing, attempt) = try await database.write { db in
       let target = try GmailDispositionOperations.verifiedTarget(forContentPieceID: contentPieceID, in: db)
       let active = try GmailDispositionOperations.activeEntry(
         providerID: target.providerID, operation: operation, in: db)
-      return (target.providerID, target.messageID, active)
+      let attempt = GmailDispositionAttempt(
+        providerID: target.providerID, id: id, operation: operation, attemptedAt: attemptedAt)
+      if active == nil {
+        try GmailDispositionAttempt.upsert { GmailDispositionAttempt.Draft(attempt) }.execute(db)
+      }
+      return (target.messageID, active, attempt)
     }
     if let existing { return existing }
-
-    // Barrier, step 2: mutate the provider only now.
-    switch operation {
-    case .archive: try await client.archive(messageID)
-    case .trash: try await client.trash(messageID)
+    do {
+      switch operation {
+      case .archive: try await client.archive(messageID)
+      case .trash: try await client.trash(messageID)
+      }
+    } catch {
+      if !GmailRequestFailure.mayHaveReachedGmail(error) {
+        try await database.write { db in
+          try GmailDispositionAttempt.where { $0.providerID.eq(attempt.providerID) && $0.id.eq(attempt.id) }
+            .delete().execute(db)
+        }
+      }
+      throw error
     }
-
-    // Barrier, step 3: record the reversible entry after the mutation succeeds.
-    let id = uuid()
-    let appliedAt = now()
     return try await database.write { db in
-      try GmailDispositionOperations.recordApplied(
-        id: id, providerID: providerID, operation: operation, at: appliedAt, in: db)
+      let entry = try attempt.record(in: db)
+      try GmailDispositionAttempt.where { $0.providerID.eq(attempt.providerID) && $0.id.eq(attempt.id) }
+        .delete().execute(db)
+      return entry
     }
   }
 

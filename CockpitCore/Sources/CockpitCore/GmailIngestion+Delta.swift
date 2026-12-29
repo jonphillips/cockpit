@@ -75,7 +75,7 @@ extension GmailInboxIngestor {
     try await Self.advanceCursorIfClean(
       snapshot: snapshot, failures: failures, at: acquiredAt,
       readStateRefreshCompletedAt: refreshedAt,
-      promotionsSince: promotionsSince, database: database)
+      promotionsSince: promotionsSince, clearExpiredAttempts: true, database: database)
     return GmailInboxIngestReport(
       snapshot: snapshot.withFailures(failures),
       contentPieces: pieces, progress: reportProgress)

@@ -66,10 +66,13 @@ extension GmailInboxIngestor {
     do {
       targets = try await database.read { db in
         let todayIDs = Set(try TodayRequest().fetch(db).rows.map(\.id))
-        guard !todayIDs.isEmpty else { return [] }
+        let pending = try GmailDispositionAttempt.all.fetchAll(db).map(\.providerID)
+        let pendingIDs = Set(pending.filter { $0.hasPrefix(accountPrefix) })
         let optionalIDs: [ContentPiece.ID?] = todayIDs.map { $0 }
+        guard !optionalIDs.isEmpty || !pendingIDs.isEmpty else { return [] }
         return try Artifact.where {
-          $0.transport.eq(StreamTransport.gmail) && $0.contentPieceID.in(optionalIDs)
+          $0.transport.eq(StreamTransport.gmail)
+            && ($0.contentPieceID.in(optionalIDs) || $0.providerID.in(pending.map { Optional($0) }))
         }.select { GmailUnreadRefreshTarget.Columns(id: $0.id, providerID: $0.providerID) }
           .fetchAll(db).compactMap { row in
             guard let providerID = row.providerID, providerID.hasPrefix(accountPrefix),
@@ -126,11 +129,17 @@ extension GmailInboxIngestor {
     snapshot: GmailInboxSnapshot, failures: [GmailInboxMessageFailure], at date: Date,
     readStateRefreshCompletedAt: Date?,
     promotionsSince: Date,
+    clearExpiredAttempts: Bool = false,
     database: any DatabaseWriter
   ) async throws {
     guard failures.isEmpty, let historyID = snapshot.historyID else { return }
     let accountID = canonicalAccountID(snapshot.accountID)
     try await database.write { db in
+      if clearExpiredAttempts {
+        let cutoff = date.addingTimeInterval(-600)
+        let prefix = "gmail:\(accountID):message:"
+        try #sql("DELETE FROM gmailDispositionAttempts WHERE substr(providerID, 1, length(\(bind: prefix))) = \(bind: prefix) AND attemptedAt < \(bind: cutoff)").execute(db)
+      }
       try GmailSyncState.upsert {
         GmailSyncState.Draft(
           GmailSyncState(
