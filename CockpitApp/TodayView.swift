@@ -13,7 +13,6 @@ struct TodayView: View {
 
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @State private var quickLookWebViewStore = TodayOriginalWebViewStore()
-  @Namespace private var readerTransition
   @State private var isConfirmingTailRecompose = false
   @State private var isShowingRecentTrashes = false
   @State private var quickLookSession: TodayQuickLookSessionModel?
@@ -28,7 +27,6 @@ struct TodayView: View {
         tailModel: tailModel,
         morningPrep: morningPrep,
         dailyLinkModel: dailyLinkModel,
-        readerNamespace: readerTransition,
         openFeeds: {
           feedSelection = .all
           shellModel.select(.feeds)
@@ -76,7 +74,6 @@ struct TodayView: View {
       .presentationSizing(.page)
       .presentationDetents([.large])
       .presentationDragIndicator(.visible)
-      .navigationTransition(.zoom(sourceID: presentedSession.openingRowID, in: readerTransition))
     }
     .task {
       try? await dailyLinkModel.$content.load()
@@ -223,8 +220,11 @@ private extension TodayView {
       role: section?.role ?? row.role,
       sectionRowIDs: section?.rows.map(\.id) ?? [contentPieceID]
     )
+    quickLookWebViewStore.beginQuickLook(id: contentPieceID)
     quickLookSessionForDismiss = session
-    quickLookSession = session
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction) { quickLookSession = session }
   }
 
   private func quickLookDismissed() {

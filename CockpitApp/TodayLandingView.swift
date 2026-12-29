@@ -7,7 +7,6 @@ struct TodayLandingView: View {
   @Bindable var tailModel: EditionModel
   @Bindable var morningPrep: MorningPrep
   @Bindable var dailyLinkModel: DailyLinkModel
-  let readerNamespace: Namespace.ID
   let openFeeds: () -> Void
   let openSettings: () -> Void
   let readableContentPieceIDs: Set<ContentPiece.ID>
@@ -192,7 +191,7 @@ private extension TodayLandingView {
     case let .role(roleSection):
       TodayRoleSectionView(
         section: roleSection, model: model, queueModel: queueModel,
-        readerNamespace: readerNamespace, didChangeQueue: didChangeQueue,
+        didChangeQueue: didChangeQueue,
         openQuickLook: openQuickLook)
     case let .offers(doors):
       TodayOfferSectionView(doors: doors, totalCount: model.offers.rows.count,
@@ -203,7 +202,6 @@ private extension TodayLandingView {
       TodayTailSectionView(
         title: title, rows: rows, isComposing: showsComposition && tailModel.isComposing,
         composingTitle: composingPhase?.title, model: tailModel, queueModel: queueModel,
-        readerNamespace: readerNamespace,
         didChangeQueue: didChangeQueue, openQuickLook: openQuickLook)
     }
   }

@@ -19,6 +19,7 @@ struct CockpitApp: App {
       $0.gmailReplyClient = GmailReplyWiring.liveClient
       $0.findReferralHandoffClient = FindReferralHandoffWiring.liveClient
     }
+    Task.detached(priority: .utility) { TrackerDomainList.warm() }
     _ = MorningPrepWiring.shared
     Task { await CockpitCloudSync.startIfEnabled() }
   }

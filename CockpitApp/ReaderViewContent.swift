@@ -63,6 +63,7 @@ extension ReaderView {
         .readerEmailColumn(width: emailColumnWidth)
 
         ReaderBodyView(
+          contentPieceID: contentPieceID,
           presentation: readerModel.bodyPresentation,
           canonicalURL: row.canonicalURL,
           openURL: openURL,

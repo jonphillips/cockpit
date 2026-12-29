@@ -68,6 +68,10 @@ struct TodayQuickLookSheet: View {
         TodayUndoDispositionButton(queueModel: model, didChangeQueue: didChangeQueue)
       }
     }
+    .onAppear { originalWebViewStore.sheetAppeared() }
+    .onChange(of: session.currentRow.id) { _, id in
+      originalWebViewStore.beginQuickLook(id: id, isTap: false)
+    }
     .onChange(of: sectionSnapshots) { _, _ in reconcileSession() }
     .onChange(of: model.rows.map(\.id)) { _, _ in reconcileSession() }
   }

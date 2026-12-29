@@ -191,17 +191,17 @@ public enum ReadingQueueOrdering {
   ) -> [TodayReadingQueueRequest.Row] {
     let rowsByRole = Dictionary(grouping: rows, by: \.role)
     return rowsByRole.keys.sorted { $0.sortOrder < $1.sortOrder }.flatMap { role in
-      (rowsByRole[role] ?? []).sorted {
+      (rowsByRole[role] ?? []).map { (row: $0, name: $0.newsletterName) }.sorted {
         ContentRoleRowOrdering.precedes(
           order: role.rowOrder(opinionChoice: opinionChoice),
-          newsletterName: $0.newsletterName,
-          arrivedAt: $0.arrivedAt,
-          id: $0.id,
-          newsletterName: $1.newsletterName,
-          arrivedAt: $1.arrivedAt,
-          id: $1.id
+          newsletterName: $0.name,
+          arrivedAt: $0.row.arrivedAt,
+          id: $0.row.id,
+          newsletterName: $1.name,
+          arrivedAt: $1.row.arrivedAt,
+          id: $1.row.id
         )
-      }
+      }.map(\.row)
     }
   }
 }

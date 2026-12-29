@@ -2,6 +2,8 @@ import Foundation
 
 /// The EasyPrivacy snapshot Cockpit uses for deterministic pre-display tracker blocking.
 public enum TrackerDomainList {
+  public static func warm() { _ = domains }
+
   static let domains: Set<String> = {
     guard let url = Bundle.module.url(
       forResource: "easyprivacy-tracker-domains", withExtension: "txt"),

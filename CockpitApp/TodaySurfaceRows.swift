@@ -5,7 +5,6 @@ struct TodayRoleSectionView: View {
   let section: TodayModel.RoleSection
   @Bindable var model: TodayModel
   @Bindable var queueModel: TodayReadingQueueModel
-  let readerNamespace: Namespace.ID
   let didChangeQueue: @MainActor () async -> Void
   let openQuickLook: (ContentPiece.ID) -> Void
   @State private var pendingTransactionalCorrection: TodayRequest.Row?
@@ -107,7 +106,6 @@ private extension TodayRoleSectionView {
       .padding(.top, 8)
       .padding(.bottom, 9)
       .overlay(alignment: .bottom) { Rectangle().fill(Theme.rule).frame(height: 1) }
-      .matchedTransitionSource(id: row.id, in: readerNamespace)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -128,7 +126,6 @@ private extension TodayRoleSectionView {
         time: TodayArrivalLabel.text(row.arrivedAt), isUnread: row.isUnread,
         showsTopRule: showsTopRule)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .matchedTransitionSource(id: row.id, in: readerNamespace)
     }
     .buttonStyle(.plain)
     .swipeActions(edge: .leading, allowsFullSwipe: false) {

@@ -4,6 +4,10 @@ options:
   deploymentTarget:
     iOS: "27.0"
   xcodeVersion: "27.0"
+configs:
+  Debug: debug
+  Daily: release
+  Release: release
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -109,6 +113,8 @@ targets:
       configs:
         Debug:
           OFFER_WATCH_APNS_ENVIRONMENT: sandbox
+        Daily:
+          OFFER_WATCH_APNS_ENVIRONMENT: sandbox
         Release:
           OFFER_WATCH_APNS_ENVIRONMENT: production
   CockpitTests:
@@ -133,3 +139,9 @@ schemes:
       config: Debug
       targets:
         - CockpitTests
+  Cockpit Daily:
+    build:
+      targets:
+        Cockpit: all
+    run:
+      config: Daily
