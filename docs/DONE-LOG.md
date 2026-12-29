@@ -6,6 +6,13 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-29 — The next email is already there (`effort/quick-look-speed`)
+
+- **Result:** Today loads one email in a spare web view and trades completed matching pages. Loading ahead leaves read state and provider state untouched.
+- **Verification:** Ran against 8a131ec (pushed to origin/effort/quick-look-speed). Passed: swift test --package-path CockpitCore; scripts/check-drift.sh; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache. Failed: none. 521 core tests; app and test builds and lint passed.
+- **Waits:** 5 polls (0 short), 0.5M of 6.9M input
+- **Owed:** quick-look-speed Dispatch 2's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-29 — Emails open at once from Today (`effort/quick-look-speed`)
 
 - **Result:** Today opens quick look without a zoom transition, starts held HTML preparation on tap off the main actor, and caches ordering until inputs change. Cockpit Daily uses optimized builds with sandbox push.

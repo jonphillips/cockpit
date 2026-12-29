@@ -26,6 +26,9 @@ struct ReaderView: View {
     ScrollView {
       readerDocument
     }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+      originalWebViewStore.reportPageWidth(max(1, $0 - 32))
+    }
     .background(Theme.paper)
     .toolbar {
       readerToolbar

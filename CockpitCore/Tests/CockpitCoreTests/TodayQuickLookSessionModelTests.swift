@@ -18,6 +18,89 @@ import Testing
 struct TodayQuickLookSessionModelTests {
   @Dependency(\.defaultDatabase) private var database
 
+  @Test("Preload follows the visible section order and never opens a message")
+  func preloadSelectionAndReadOnlyLoad() async throws {
+    let first = try await seed("preload-a", treatment: .newsletter, receivedAt: 700_003, locator: "preload-a")
+    let middle = try await seed(
+      "preload-b", treatment: .newsletter, receivedAt: 700_002, locator: "preload-b", unread: true)
+    let last = try await seed("preload-c", treatment: .newsletter, receivedAt: 700_001, locator: "preload-c")
+    try await route(["preload-a", "preload-b", "preload-c"], to: .opinion)
+    let (today, queue) = try await models()
+    func candidate(
+      _ id: ContentPiece.ID?, visible: Bool = true, active: Bool = true, offer: Bool = false
+    ) -> ContentPiece.ID? {
+      TodayQuickLookPreload.candidate(
+        todayVisible: visible, appActive: active, reviewingOffer: offer, currentID: id,
+        role: .opinion, originalSection: today.sections.first { $0.role == .opinion }?.rows.map(\.id) ?? [],
+        sections: today.sections, rows: queue.rows)
+    }
+    for order in ContentRole.RowOrder.allCases {
+      today.$opinionRowOrder.withLock { $0 = order }
+      let ids = try #require(today.sections.first { $0.role == .opinion }).rows.map(\.id)
+      #expect(Set(ids) == [first, middle, last])
+      #expect(candidate(nil) == ids.first)
+      #expect(candidate(ids[0]) == ids[1])
+      #expect(candidate(ids[1]) == ids[2])
+      #expect(candidate(ids[2]) == ids[1])
+      #expect(candidate(nil, visible: false) == nil)
+      #expect(candidate(nil, active: false) == nil)
+      #expect(candidate(nil, offer: true) == nil)
+    }
+    let tail = TodayReadingQueueRequest.Row(
+      id: first, title: "Tail", publisher: "Publisher", role: .opinion,
+      arrivedAt: .distantPast, editionEntryID: UUID())
+    let tailRows = queue.rows.map { $0.id == first ? tail : $0 }
+    #expect(TodayQuickLookPreload.candidate(
+      todayVisible: true, appActive: true, reviewingOffer: false, currentID: first, role: .opinion,
+      originalSection: [first, middle, last], sections: today.sections, rows: tailRows) == nil)
+    let firstRow = try #require(today.sections.first { $0.role == .opinion }?.rows.first)
+    #expect(TodayQuickLookPreload.candidate(
+      todayVisible: true, appActive: true, reviewingOffer: false, currentID: firstRow.id, role: .opinion,
+      originalSection: [firstRow.id], sections: [.init(role: .opinion, rows: [firstRow])],
+      rows: queue.rows.filter { $0.id == firstRow.id }) == nil)
+    let unreadBefore = try await database.read { db in
+      try ArtifactScreenRead.fetchAll(db).first { $0.contentPieceID == middle }?.providerIsUnread
+    }
+    #expect(unreadBefore == true)
+    let before = try await database.read { db in
+      (try TodayAttention.all.fetchAll(db).count, try EditionEntry.all.fetchAll(db).count,
+        try GmailDispositionLogEntry.all.fetchAll(db).count)
+    }
+    let calls = Mutex<[String]>([])
+    try await withDependencies {
+      $0.gmailReadStateClient = GmailReadStateClient(
+        markRead: { _ in calls.withLock { $0.append("read") } },
+        markUnread: { _ in calls.withLock { $0.append("unread") } })
+      $0.gmailDispositionClient = GmailDispositionClient(
+        archive: { _ in calls.withLock { $0.append("archive") } },
+        trash: { _ in calls.withLock { $0.append("trash") } },
+        reAddInbox: { _ in calls.withLock { $0.append("inbox") } },
+        untrash: { _ in calls.withLock { $0.append("untrash") } })
+    } operation: {
+      let held = try await TodayQuickLookPreloadLifecycle.read(middle)
+      let missing = try await TodayQuickLookPreloadLifecycle.read(UUID())
+      #expect(held != nil)
+      #expect(missing == nil)
+    }
+    #expect(calls.withLock { $0.isEmpty })
+    let after = try await database.read { db in
+      (try TodayAttention.all.fetchAll(db).count, try EditionEntry.all.fetchAll(db).count,
+        try GmailDispositionLogEntry.all.fetchAll(db).count)
+    }
+    #expect(before.0 == after.0 && before.1 == after.1 && before.2 == after.2)
+    let unreadAfter = try await database.read { db in
+      try ArtifactScreenRead.fetchAll(db).first { $0.contentPieceID == middle }?.providerIsUnread
+    }
+    #expect(unreadAfter == unreadBefore)
+  }
+
+  @Test("A row without held HTML cannot be loaded ahead")
+  func preloadWithoutHTML() async throws {
+    let id = try await seed("preload-empty", treatment: .personal, receivedAt: 700_000, rawHTML: nil)
+    let request = try await TodayQuickLookPreloadLifecycle.read(id)
+    #expect(request == nil)
+  }
+
   @Test("Archive advances, Undo stays, and the refreshed order falls back before closing")
   func archiveUndoAndFreshOrdering() async throws {
     let firstID = try await seed("archive-a", treatment: .personal, receivedAt: 100_003)
@@ -305,7 +388,9 @@ struct TodayQuickLookSessionModelTests {
     receivedAt: TimeInterval,
     creator: String? = nil,
     locator: String? = nil,
-    listID: String? = nil
+    listID: String? = nil,
+    rawHTML: String? = "Readable body.",
+    unread: Bool? = nil
   ) async throws -> ContentPiece.ID {
     let pieceID = UUID()
     let provenance = QuickLookGmailProvenance(
@@ -327,7 +412,7 @@ struct TodayQuickLookSessionModelTests {
         Artifact.Draft(
           id: UUID(), transport: .gmail, providerID: "gmail:jon@example.com:message:\(suffix)",
           canonicalURL: locator, acquiredAt: Date(timeIntervalSince1970: receivedAt),
-          rawSourceText: "Readable body.", providerProvenance: provenanceJSON, contentPieceID: pieceID)
+          rawSourceText: rawHTML, providerProvenance: provenanceJSON, providerIsUnread: unread, contentPieceID: pieceID)
       }.execute(db)
     }
     return pieceID

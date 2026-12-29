@@ -7,7 +7,7 @@ struct TodayQuickLookSheet: View {
   @Bindable var todayModel: TodayModel
   @Bindable var model: TodayReadingQueueModel
   @Bindable var tailModel: EditionModel
-  let originalWebViewStore: TodayOriginalWebViewStore
+  let webViews: TodayQuickLookWebViews
   let didChangeQueue: @MainActor () async -> Void
   let didLeaveRow: @MainActor (ContentPiece.ID) -> Void
   let processFromHere: @MainActor (TodayQuickLookSessionModel) -> Void
@@ -23,6 +23,7 @@ struct TodayQuickLookSheet: View {
 
   var body: some View {
     NavigationStack {
+      if webViews.displayID == session.currentRow.id {
       ReaderView(
         contentPieceID: session.currentRow.id,
         editionContext: makeEditionReaderContext(
@@ -48,8 +49,10 @@ struct TodayQuickLookSheet: View {
         ),
         dispositionQueue: model.dispositionQueue,
         isReachableStreamPiece: session.currentRow.isFollowedStreamPiece,
-        originalWebViewStore: originalWebViewStore
+        originalWebViewStore: webViews.visible
       )
+      // Inside `.id`, so it runs for each email. Outside, an advance would not run it again.
+      .onAppear { [id = session.currentRow.id] in webViews.readerAppeared(id) }
       .id(session.currentRow.id)
       .toolbar {
         ToolbarItem(placement: .topBarLeading) {
@@ -67,10 +70,11 @@ struct TodayQuickLookSheet: View {
 
         TodayUndoDispositionButton(queueModel: model, didChangeQueue: didChangeQueue)
       }
+      }
     }
-    .onAppear { originalWebViewStore.sheetAppeared() }
-    .onChange(of: session.currentRow.id) { _, id in
-      originalWebViewStore.beginQuickLook(id: id, isTap: false)
+    .onAppear { webViews.visible.sheetAppeared() }
+    .onChange(of: webViews.displayID) { _, id in
+      if id != nil { webViews.visible.sheetAppeared() }
     }
     .onChange(of: sectionSnapshots) { _, _ in reconcileSession() }
     .onChange(of: model.rows.map(\.id)) { _, _ in reconcileSession() }

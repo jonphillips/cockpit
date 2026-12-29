@@ -1815,7 +1815,7 @@ The email's HTML was also being cleaned up on the main thread during it, after t
 **Still out.** Loading more than one email ahead. Loading ahead in Process or anywhere but Today.
 
 **Amends.** §25 (the zoom transition; one email's images may load before it's opened) and §42 ("a fresh quick look" no
-longer has an opening zoom to leave out). Brief: `docs/efforts/quick-look-speed.md` (two dispatches).
+longer has an opening zoom to leave out). Brief: `docs/efforts/archive/quick-look-speed.md` (two dispatches).
 
 ---
 

@@ -3,7 +3,7 @@
 Status: Dispatched
 Summary: Tapping an email in Today opens it with no animation, its HTML is cleaned up off the main thread and starts loading on the tap, and an optimized "Cockpit Daily" scheme becomes the build Jon runs (Dispatch 1). The next email, images included, is then loaded ahead in a hidden web view (Dispatch 2). No schema, sync, or sharing change.
 
-Implements: [DECISIONS.md](../DECISIONS.md) §44, which amends §25 and §42. Read all three. The rest of §25 holds: held HTML,
+Implements: [DECISIONS.md](../../DECISIONS.md) §44, which amends §25 and §42. Read all three. The rest of §25 holds: held HTML,
 JavaScript off, no navigation, a non-persistent data store, trackers stripped before load. If a change here seems to
 need any of that to move, stop and raise a `question-for-architect`.
 
@@ -97,7 +97,9 @@ current text size, the two trade places. Otherwise the on-screen store loads it 
 **Trade the views. Don't rely on a warm cache:** each store has its own non-persistent data store, so an image fetched by one
 isn't cached for the other.
 
-- Give the spare the reader's last known width and a page-sized height, so its layout and fit zoom match what will show.
+- Give the spare the width the reader will use for that email (a letter keeps the reading measure) and the email's own
+  measured height, so its layout and fit zoom match what will show. Not a page-sized height: a web view never reports a
+  content height below its own, so a short email would keep blank space under it (amended in review, #187).
 - Remove `loading="lazy"` from images in the HTML pass (for every email). A web view that isn't on screen may never load them, and
   the reader shows the page at full height, so lazy loading gains nothing.
 - On a memory warning, or when the app goes to the background, drop the spare's page.

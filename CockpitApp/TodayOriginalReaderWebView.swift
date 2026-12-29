@@ -37,6 +37,9 @@ final class TodayOriginalWebViewStore {
   /// The email whose page has committed. A Reader shows the web view only for its own email, so a
   /// store shared across emails never shows the previous one.
   private(set) var visiblePageID: ContentPiece.ID?
+  private(set) var finishedPageID: ContentPiece.ID?
+  private(set) var finishedRequest: QuickLookHTMLRequest?
+  var isOnScreen = true
   private static let processPool = WKProcessPool()
   @ObservationIgnored private var contentSizeObservation: NSKeyValueObservation?
   @ObservationIgnored private var loadedHTML: String?
@@ -75,7 +78,20 @@ final class TodayOriginalWebViewStore {
     }
     navigationCoordinator.didFinish = { [weak self] navigation in
       guard let self, self.navigation === navigation else { return }
+      self.finishedPageID = self.currentID
+      self.finishedRequest = self.requested
       self.finishPageInterval()
+    }
+    navigationCoordinator.didTerminate = { [weak self] in
+      guard let self else { return }
+      let id = self.currentID
+      let request = self.requested
+      self.clearPage()
+      if self.isOnScreen, let id, let request {
+        self.load(id: id, rawHTML: request.rawHTML, adjustmentStep: request.adjustmentStep)
+      } else if self.isOnScreen, let id {
+        self.beginQuickLook(id: id, isTap: false)
+      }
     }
     contentSizeObservation = webView.scrollView.observe(\.contentSize, options: [.initial, .new]) {
       [weak self] _, _ in
@@ -86,9 +102,37 @@ final class TodayOriginalWebViewStore {
     }
   }
 
+  var adjustmentStep: Int { requested?.adjustmentStep ?? 0 }
+
   func reportViewportWidth(_ width: CGFloat) {
     guard width > 0, viewportWidth != width else { return }
     viewportWidth = width
+  }
+
+  private(set) var pageWidth: CGFloat = 0
+
+  func reportPageWidth(_ width: CGFloat) {
+    guard width > 0 else { return }
+    pageWidth = width
+  }
+
+  func clearPage() {
+    generation = UUID()
+    tapLoader.cancel()
+    preparation.invalidate()
+    cancelTapIntervals()
+    currentID = nil
+    requested = nil
+    visiblePageID = nil
+    finishedPageID = nil
+    finishedRequest = nil
+    navigation = nil
+    loadedHTML = nil
+    loadedRawHTML = nil
+    contentHeight = 44
+    webView.stopLoading()
+    navigationCoordinator.loadAllowance.expectLoad()
+    webView.loadHTMLString("", baseURL: nil)
   }
 }
 
@@ -110,6 +154,8 @@ extension TodayOriginalWebViewStore {
     generation = UUID()
     preparation.invalidate()
     requested = nil
+    finishedPageID = nil
+    finishedRequest = nil
     currentID = id
     visiblePageID = nil
     webView.stopLoading()
@@ -117,6 +163,8 @@ extension TodayOriginalWebViewStore {
     tapLoader.start(id: id) { [weak self] request in
       guard let self else { return }
       guard let request else {
+        // No page to wait for, so the next email may load ahead.
+        self.finishedPageID = id
         self.cancelPageInterval()
         return
       }
@@ -168,8 +216,12 @@ extension TodayOriginalWebViewStore {
     guard requested != request else { return }
     let sameMessage = loadedRawHTML == rawHTML && visiblePageID == id
     if !sameMessage { visiblePageID = nil }
+    navigation = nil
+    webView.stopLoading()
     prepareForLoading(rawHTML: rawHTML)
     requested = request
+    finishedPageID = nil
+    finishedRequest = nil
     generation = UUID()
     let token = generation
     let signpost = QuickLookSignposts.signposter.beginInterval("Prepare", id: QuickLookSignposts.signposter.makeSignpostID())
@@ -192,7 +244,7 @@ extension TodayOriginalWebViewStore {
         webView.scrollView.setContentOffset(.zero, animated: false)
         contentHeight = 44
       }
-      navigationCoordinator.allowNextInitialLoad = true
+      navigationCoordinator.loadAllowance.expectLoad()
       loadedHTML = sanitized.html
       loadedRawHTML = rawHTML
       navigation = webView.loadHTMLString(sanitized.html, baseURL: nil)
@@ -209,57 +261,3 @@ extension TodayOriginalWebViewStore {
   }
 }
 
-@MainActor
-private final class TodayOriginalWebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
-  var allowNextInitialLoad = false
-  var didCommit: ((WKNavigation?) -> Void)?
-  var didFinish: ((WKNavigation?) -> Void)?
-
-  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-    didCommit?(navigation)
-  }
-
-  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-    didFinish?(navigation)
-  }
-
-  func webView(
-    _ webView: WKWebView,
-    decidePolicyFor navigationAction: WKNavigationAction,
-    decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
-  ) {
-    // loadHTMLString uses .other. Once it is admitted, only a user tap on an approved external
-    // scheme may leave the app; the web view itself never follows links.
-    let isInitialLoad = allowNextInitialLoad && navigationAction.navigationType == .other
-    allowNextInitialLoad = false
-    if isInitialLoad {
-      decisionHandler(.allow)
-    } else {
-      openExternally(navigationAction.request.url, isUserActivated: navigationAction.navigationType == .linkActivated)
-      decisionHandler(.cancel)
-    }
-  }
-
-  func webView(
-    _ webView: WKWebView,
-    createWebViewWith configuration: WKWebViewConfiguration,
-    for navigationAction: WKNavigationAction,
-    windowFeatures: WKWindowFeatures
-  ) -> WKWebView? {
-    openExternally(navigationAction.request.url, isUserActivated: navigationAction.navigationType == .linkActivated)
-    return nil
-  }
-
-  private func openExternally(_ url: URL?, isUserActivated: Bool) {
-    guard let url = EmailLinkPolicy.externalURL(for: url, isUserActivated: isUserActivated) else { return }
-    UIApplication.shared.open(url)
-  }
-}
-
-struct TodayOriginalWebView: UIViewRepresentable {
-  let webView: WKWebView
-
-  func makeUIView(context: Context) -> WKWebView { webView }
-
-  func updateUIView(_ webView: WKWebView, context: Context) {}
-}
