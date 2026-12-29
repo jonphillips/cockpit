@@ -21,7 +21,8 @@ struct TodayQuickLookSessionModelTests {
   @Test("Preload follows the visible section order and never opens a message")
   func preloadSelectionAndReadOnlyLoad() async throws {
     let first = try await seed("preload-a", treatment: .newsletter, receivedAt: 700_003, locator: "preload-a")
-    let middle = try await seed("preload-b", treatment: .newsletter, receivedAt: 700_002, locator: "preload-b")
+    let middle = try await seed(
+      "preload-b", treatment: .newsletter, receivedAt: 700_002, locator: "preload-b", unread: true)
     let last = try await seed("preload-c", treatment: .newsletter, receivedAt: 700_001, locator: "preload-c")
     try await route(["preload-a", "preload-b", "preload-c"], to: .opinion)
     let (today, queue) = try await models()
@@ -52,6 +53,15 @@ struct TodayQuickLookSessionModelTests {
     #expect(TodayQuickLookPreload.candidate(
       todayVisible: true, appActive: true, reviewingOffer: false, currentID: first, role: .opinion,
       originalSection: [first, middle, last], sections: today.sections, rows: tailRows) == nil)
+    let firstRow = try #require(today.sections.first { $0.role == .opinion }?.rows.first)
+    #expect(TodayQuickLookPreload.candidate(
+      todayVisible: true, appActive: true, reviewingOffer: false, currentID: firstRow.id, role: .opinion,
+      originalSection: [firstRow.id], sections: [.init(role: .opinion, rows: [firstRow])],
+      rows: queue.rows.filter { $0.id == firstRow.id }) == nil)
+    let unreadBefore = try await database.read { db in
+      try ArtifactScreenRead.fetchAll(db).first { $0.contentPieceID == middle }?.providerIsUnread
+    }
+    #expect(unreadBefore == true)
     let before = try await database.read { db in
       (try TodayAttention.all.fetchAll(db).count, try EditionEntry.all.fetchAll(db).count,
         try GmailDispositionLogEntry.all.fetchAll(db).count)
@@ -67,8 +77,8 @@ struct TodayQuickLookSessionModelTests {
         reAddInbox: { _ in calls.withLock { $0.append("inbox") } },
         untrash: { _ in calls.withLock { $0.append("untrash") } })
     } operation: {
-      let held = try await QuickLookHTMLRequest.load(for: middle)
-      let missing = try await QuickLookHTMLRequest.load(for: UUID())
+      let held = try await TodayQuickLookPreloadLifecycle.read(middle)
+      let missing = try await TodayQuickLookPreloadLifecycle.read(UUID())
       #expect(held != nil)
       #expect(missing == nil)
     }
@@ -78,12 +88,16 @@ struct TodayQuickLookSessionModelTests {
         try GmailDispositionLogEntry.all.fetchAll(db).count)
     }
     #expect(before.0 == after.0 && before.1 == after.1 && before.2 == after.2)
+    let unreadAfter = try await database.read { db in
+      try ArtifactScreenRead.fetchAll(db).first { $0.contentPieceID == middle }?.providerIsUnread
+    }
+    #expect(unreadAfter == unreadBefore)
   }
 
   @Test("A row without held HTML cannot be loaded ahead")
   func preloadWithoutHTML() async throws {
     let id = try await seed("preload-empty", treatment: .personal, receivedAt: 700_000, rawHTML: nil)
-    let request = try await QuickLookHTMLRequest.load(for: id)
+    let request = try await TodayQuickLookPreloadLifecycle.read(id)
     #expect(request == nil)
   }
 
@@ -375,7 +389,8 @@ struct TodayQuickLookSessionModelTests {
     creator: String? = nil,
     locator: String? = nil,
     listID: String? = nil,
-    rawHTML: String? = "Readable body."
+    rawHTML: String? = "Readable body.",
+    unread: Bool? = nil
   ) async throws -> ContentPiece.ID {
     let pieceID = UUID()
     let provenance = QuickLookGmailProvenance(
@@ -397,7 +412,7 @@ struct TodayQuickLookSessionModelTests {
         Artifact.Draft(
           id: UUID(), transport: .gmail, providerID: "gmail:jon@example.com:message:\(suffix)",
           canonicalURL: locator, acquiredAt: Date(timeIntervalSince1970: receivedAt),
-          rawSourceText: rawHTML, providerProvenance: provenanceJSON, contentPieceID: pieceID)
+          rawSourceText: rawHTML, providerProvenance: provenanceJSON, providerIsUnread: unread, contentPieceID: pieceID)
       }.execute(db)
     }
     return pieceID

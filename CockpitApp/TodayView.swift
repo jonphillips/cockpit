@@ -90,11 +90,12 @@ struct TodayView: View {
       Task { await didChangeQueue() }
     }
     .onChange(of: quickLookSession?.currentRow.id) { _, id in
-      if let id, quickLookWebViews.displayID != id {
+      if let id, quickLookWebViews.displayID != id, !quickLookWebViews.isOpening(id) {
         quickLookWebViews.open(id, isTap: false)
       }
     }
     .onChange(of: preloadState, initial: true) { _, state in
+      if state.holdForAdvance { return }
       quickLookWebViews.updateCandidate(state.id, visiblePageFinished: state.canLoad)
     }
     .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in

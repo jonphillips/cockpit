@@ -89,6 +89,8 @@ final class TodayOriginalWebViewStore {
       self.clearPage()
       if self.isOnScreen, let id, let request {
         self.load(id: id, rawHTML: request.rawHTML, adjustmentStep: request.adjustmentStep)
+      } else if self.isOnScreen, let id {
+        self.beginQuickLook(id: id, isTap: false)
       }
     }
     contentSizeObservation = webView.scrollView.observe(\.contentSize, options: [.initial, .new]) {
@@ -103,6 +105,13 @@ final class TodayOriginalWebViewStore {
   func reportViewportWidth(_ width: CGFloat) {
     guard width > 0, viewportWidth != width else { return }
     viewportWidth = width
+  }
+
+  private(set) var pageWidth: CGFloat = 0
+
+  func reportPageWidth(_ width: CGFloat) {
+    guard width > 0 else { return }
+    pageWidth = width
   }
 
   func clearPage() {

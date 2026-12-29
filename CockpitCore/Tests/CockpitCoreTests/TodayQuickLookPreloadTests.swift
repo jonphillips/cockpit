@@ -6,10 +6,31 @@ struct TodayQuickLookPreloadTests {
   @Test func waitsForTheVisiblePageAndRefillsForTheNextCandidate() {
     let next = UUID(81_001)
     let following = UUID(81_002)
-    #expect(TodayQuickLookPreload.target(next, visiblePageFinished: false) == nil)
-    #expect(TodayQuickLookPreload.target(next, visiblePageFinished: true) == next)
-    #expect(TodayQuickLookPreload.target(following, visiblePageFinished: true) == following)
-    #expect(TodayQuickLookPreload.target(nil, visiblePageFinished: true) == nil)
+    var lifecycle = TodayQuickLookPreloadLifecycle()
+    let waiting = lifecycle.update(next, visiblePageFinished: false)
+    let loading = lifecycle.update(next, visiblePageFinished: true)
+    let unchanged = lifecycle.update(next, visiblePageFinished: true)
+    #expect(waiting == .keep)
+    #expect(loading == .load(next))
+    #expect(unchanged == .keep)
+    let request = QuickLookHTMLRequest(rawHTML: "Mail", adjustmentStep: 0)
+    let early = lifecycle.trade(
+      id: next, request: request, loadedID: next, loadedRequest: request, finished: false)
+    let traded = lifecycle.trade(
+      id: next, request: request, loadedID: next, loadedRequest: request, finished: true)
+    #expect(!early)
+    #expect(traded)
+    #expect(!lifecycle.isCurrent(next))
+    let waitingForPage = lifecycle.update(following, visiblePageFinished: false)
+    let refill = lifecycle.update(following, visiblePageFinished: true)
+    #expect(waitingForPage == .keep)
+    #expect(refill == .load(following))
+    lifecycle.discard()
+    #expect(!lifecycle.isCurrent(following))
+    let afterWarning = lifecycle.update(following, visiblePageFinished: true)
+    let cleared = lifecycle.update(nil, visiblePageFinished: true)
+    #expect(afterWarning == .load(following))
+    #expect(cleared == .clear)
   }
 
   @Test func tradesOnlyTheFinishedMatchingRequest() {

@@ -45,3 +45,42 @@ public enum TodayQuickLookPreload {
     finished && loadedID == id && loadedRequest == request
   }
 }
+
+/// Plans the spare's work. The caller performs each effect on its web view.
+public struct TodayQuickLookPreloadLifecycle: Sendable {
+  public enum Effect: Equatable, Sendable {
+    case keep
+    case clear
+    case load(ContentPiece.ID)
+  }
+
+  private var candidateID: ContentPiece.ID?
+
+  public init() {}
+
+  public mutating func update(_ id: ContentPiece.ID?, visiblePageFinished: Bool) -> Effect {
+    let target = TodayQuickLookPreload.target(id, visiblePageFinished: visiblePageFinished)
+    guard target != candidateID else { return .keep }
+    candidateID = target
+    return target.map(Effect.load) ?? .clear
+  }
+
+  public func isCurrent(_ id: ContentPiece.ID) -> Bool { candidateID == id }
+
+  public mutating func discard() { candidateID = nil }
+
+  public mutating func trade(
+    id: ContentPiece.ID, request: QuickLookHTMLRequest, loadedID: ContentPiece.ID?,
+    loadedRequest: QuickLookHTMLRequest?, finished: Bool
+  ) -> Bool {
+    guard TodayQuickLookPreload.canTrade(
+      loadedID: loadedID, loadedRequest: loadedRequest, finished: finished, id: id, request: request
+    ) else { return false }
+    candidateID = nil
+    return true
+  }
+
+  public static func read(_ id: ContentPiece.ID) async throws -> QuickLookHTMLRequest? {
+    try await QuickLookHTMLRequest.load(for: id)
+  }
+}

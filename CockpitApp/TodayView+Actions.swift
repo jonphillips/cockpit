@@ -5,7 +5,7 @@ extension TodayView {
   var spareHost: some View {
     GeometryReader { geometry in
       TodayOriginalWebView(webView: quickLookWebViews.spare.webView)
-        .frame(width: quickLookWebViews.visible.viewportWidth > 0 ? quickLookWebViews.visible.viewportWidth : geometry.size.width, height: max(1, geometry.size.height))
+        .frame(width: quickLookWebViews.visible.pageWidth > 0 ? quickLookWebViews.visible.pageWidth : geometry.size.width, height: max(1, geometry.size.height))
         .opacity(0.001)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -15,6 +15,7 @@ extension TodayView {
   struct PreloadState: Equatable {
     let id: ContentPiece.ID?
     let canLoad: Bool
+    let holdForAdvance: Bool
   }
 
   var preloadState: PreloadState {
@@ -30,7 +31,11 @@ extension TodayView {
       rows: queueModel.rows)
     return PreloadState(
       id: id,
-      canLoad: session == nil || quickLookWebViews.visible.finishedPageID == session?.currentRow.id)
+      canLoad: session == nil || quickLookWebViews.visible.finishedPageID == session?.currentRow.id,
+      holdForAdvance: shellModel.selection == .today && scenePhase == .active && offerReviewRole == nil
+        && session.map { session in
+          !model.sections.contains { $0.role == session.role && $0.rows.contains { $0.id == session.currentRow.id } }
+        } == true)
   }
   @ViewBuilder
   var bottomBanner: some View {
@@ -157,6 +162,7 @@ extension TodayView {
 
   func quickLookDismissed() {
     quickLookWebViews.close()
+    defer { quickLookWebViews.clearOpened() }
     guard let session = quickLookSessionForDismiss else { return }
     quickLookSessionForDismiss = nil
     guard let contentPieceID = session.close() else { return }
@@ -164,6 +170,7 @@ extension TodayView {
   }
 
   func applyQuickLookLeave(_ contentPieceID: ContentPiece.ID) {
+    guard quickLookWebViews.takeLeave(contentPieceID) else { return }
     Task {
       await queueModel.applySeriesTrashOnQuickLookLeave(contentPieceID)
       await didChangeQueue()

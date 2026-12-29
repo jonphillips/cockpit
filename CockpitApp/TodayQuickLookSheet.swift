@@ -52,6 +52,7 @@ struct TodayQuickLookSheet: View {
         originalWebViewStore: webViews.visible
       )
       .id(session.currentRow.id)
+      .onAppear { [id = session.currentRow.id] in webViews.readerAppeared(id) }
       .toolbar {
         ToolbarItem(placement: .topBarLeading) {
           Button("Done") { dismiss() }
@@ -71,6 +72,9 @@ struct TodayQuickLookSheet: View {
       }
     }
     .onAppear { webViews.visible.sheetAppeared() }
+    .onChange(of: webViews.displayID) { _, id in
+      if id != nil { webViews.visible.sheetAppeared() }
+    }
     .onChange(of: sectionSnapshots) { _, _ in reconcileSession() }
     .onChange(of: model.rows.map(\.id)) { _, _ in reconcileSession() }
   }
