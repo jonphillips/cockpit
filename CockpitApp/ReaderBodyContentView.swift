@@ -60,17 +60,20 @@ struct ReaderBodyView: View {
   var body: some View {
     switch presentation {
     case let .html(rawHTML):
-      TodayOriginalWebView(webView: originalWebViewStore.webView)
-        .opacity(isPageVisible ? 1 : 0)
-        .overlay {
-          if originalWebViewStore.stoppedPageID == contentPieceID {
-            ContentUnavailableView("This email is too large to show here.", systemImage: "envelope")
-              .frame(maxWidth: .infinity, maxHeight: .infinity)
-              .background(Color(uiColor: .systemBackground))
-          }
+      VStack(spacing: 0) {
+        if originalWebViewStore.stoppedPageID == contentPieceID {
+          // Its own height, so larger text isn't clipped.
+          ContentUnavailableView("This email is too large to show here.", systemImage: "envelope")
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+            .background(Color(uiColor: .systemBackground))
+        } else {
+          TodayOriginalWebView(webView: originalWebViewStore.webView)
+            .opacity(originalWebViewStore.visiblePageID == contentPieceID ? 1 : 0)
+            .frame(height: originalWebViewStore.contentHeight)
         }
+      }
         .frame(maxWidth: .infinity)
-        .frame(height: originalWebViewStore.stoppedPageID == contentPieceID ? 140 : originalWebViewStore.contentHeight)
         .clipShape(.rect(cornerRadius: emailKind.map {
           if case .designed = $0 { return 0 }
           return 12
@@ -144,10 +147,6 @@ struct ReaderBodyView: View {
 }
 
 extension ReaderBodyView {
-  private var isPageVisible: Bool {
-    originalWebViewStore.visiblePageID == contentPieceID || originalWebViewStore.stoppedPageID == contentPieceID
-  }
-
   private func configureEmailAppearance() {
     guard case .html = presentation, let emailKind else {
       originalWebViewStore.webView.overrideUserInterfaceStyle = .unspecified
