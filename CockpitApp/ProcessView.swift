@@ -110,7 +110,11 @@ private struct ProcessQueueDetail: View {
       }
     }
     .onChange(of: model.selectedContentPieceID) { _, id in
-      if id == nil { originalWebViewStore.clearPage() }
+      if let stopped = originalWebViewStore.stoppedPageID, stopped != id {
+        originalWebViewStore.clearPage()
+      } else if id == nil {
+        originalWebViewStore.clearPage()
+      }
     }
   }
 
