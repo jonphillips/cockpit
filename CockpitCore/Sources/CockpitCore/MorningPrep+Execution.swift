@@ -54,7 +54,11 @@ extension MorningPrep {
     if request.trigger.appliesPolicies {
       run.policiesStartedAt = now()
       persist(run)
-      await client.applyPolicies()
+      if let apply = client.applyPoliciesWithResult {
+        run.policyResult = await apply()
+      } else {
+        await client.applyPolicies()
+      }
       run.policiesEndedAt = now()
       persist(run)
     }

@@ -17,19 +17,30 @@ extension GmailInboxAPI {
       == GmailInboxIngestor.canonicalAccountID(accountID)
     else { throw GmailInboxError.accountChanged }
 
-    let primaryInboxIDs = try await primaryInboxMessageIDs()
-    let promotionsInboxIDs = try await promotionsInboxMessageIDs(since: promotionsSince)
-    let membership = Self.changedInboxMembership(
-      changedIDs: history.messageIDs, primaryInboxIDs: primaryInboxIDs,
-      promotionsInboxIDs: promotionsInboxIDs)
-    let changes = history.messageIDs.compactMap { id in
+    let primary = try await primaryInboxListing()
+    let promotions = try await promotionsInboxListing(since: promotionsSince)
+    return Self.changeSet(
+      accountID: resolvedProfile.emailAddress, historyID: resolvedProfile.historyID,
+      pageCount: history.pageCount, changedIDs: history.messageIDs, primary: primary, promotions: promotions)
+  }
+
+  static func listing(_ page: GmailMessageList) -> (ids: Set<String>, truncated: Bool) {
+    (Set(page.messages?.map(\.id) ?? []), page.nextPageToken != nil)
+  }
+
+  static func changeSet(
+    accountID: String, historyID: String?, pageCount: Int, changedIDs: [String],
+    primary: (ids: Set<String>, truncated: Bool), promotions: (ids: Set<String>, truncated: Bool)
+  ) -> GmailInboxChangeSet {
+    let membership = changedInboxMembership(
+      changedIDs: changedIDs, primaryInboxIDs: primary.ids, promotionsInboxIDs: promotions.ids)
+    let changes = changedIDs.compactMap { id in
       membership[id].map { GmailInboxChange(id: id, category: $0) }
     }
+    let missing = departedChangedIDs(changedIDs: changedIDs, heldInboxIDs: primary.ids.union(promotions.ids))
+    let truncated = primary.truncated || promotions.truncated
     return GmailInboxChangeSet(
-      accountID: resolvedProfile.emailAddress, historyID: resolvedProfile.historyID,
-      pageCount: history.pageCount, changes: changes,
-      departedMessageIDs: Self.departedChangedIDs(
-        changedIDs: history.messageIDs, heldInboxIDs: Set(primaryInboxIDs).union(promotionsInboxIDs))
-    )
+      accountID: accountID, historyID: historyID, pageCount: pageCount, changes: changes,
+      departedMessageIDs: truncated ? [] : missing, unlistedMessageIDs: truncated ? missing : [])
   }
 }

@@ -59,8 +59,11 @@ private func runDetails(_ run: MorningPrepRun, records: [MorningPrepRun], isLive
           LabeledContent("Mail writes", value: writeDescription(writes))
         }
       }
+      if let failed = run.policyResult?.failed, failed > 0 {
+        LabeledContent("Policies detail", value: "Couldn't trash \(failed)")
+      }
       if let start = run.policiesStartedAt {
-        LabeledContent("Policies", value: stageDescription("Applied", start: start, end: run.policiesEndedAt, isLive: isLive))
+        LabeledContent("Policies", value: stageDescription(policiesDescription(run.policyResult), start: start, end: run.policiesEndedAt, isLive: isLive))
       }
       LabeledContent("Feeds", value: stageDescription(feedsDescription(run.feeds), start: run.feedsStartedAt, end: run.feedsEndedAt, isLive: isLive))
       if let writes = run.feedsBreakdown {
@@ -154,6 +157,14 @@ private func mailDescription(_ result: MorningPrepMailResult?) -> String {
   case let .failed(message): "Failed · \(message)"
   case .outOfTime: "Out of time"
   case nil: "Didn't finish"
+  }
+}
+
+private func policiesDescription(_ result: GmailPolicyResult?) -> String {
+  switch result?.stop {
+  case nil: "Applied"
+  case .authorization, .notConfigured: "Not finished · sign in to Gmail"
+  case .cancelled, .unavailable: "Didn't finish"
   }
 }
 

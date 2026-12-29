@@ -55,45 +55,60 @@ extension GmailInboxIngestor {
   }
 
   func reconcileResyncDepartures(
-    _ changes: GmailInboxChangeSet, at date: Date, database: any DatabaseWriter
-  ) async -> (reads: Int, cleared: Int) {
+    _ changes: GmailInboxChangeSet, at date: Date, database: any DatabaseWriter,
+    unlistedOnly: Bool = false
+  ) async -> (reads: Int, cleared: Int, failures: [GmailInboxMessageFailure]) {
     let listed = Set(changes.changes.map { Self.stableProviderID(accountID: changes.accountID, messageID: $0.id) })
+    let unlisted = Set(changes.unlistedMessageIDs.map { Self.stableProviderID(accountID: changes.accountID, messageID: $0) })
     // Only this account's mail: another account's message would read as a 404 here.
     let accountPrefix = Self.stableProviderID(accountID: changes.accountID, messageID: "")
-    let targets = (try? await database.read { db -> [(String, String)] in
-      let todayIDs = Set(try TodayRequest().fetch(db).rows.map(\.id))
-      guard !todayIDs.isEmpty else { return [] }
-      let optionalIDs: [ContentPiece.ID?] = todayIDs.map { $0 }
-      return try Artifact.where {
-        $0.transport.eq(StreamTransport.gmail) && $0.contentPieceID.in(optionalIDs)
-      }.select { GmailUnreadRefreshTarget.Columns(id: $0.id, providerID: $0.providerID) }
-        .fetchAll(db).compactMap { row in
-          guard let providerID = row.providerID, providerID.hasPrefix(accountPrefix),
-            let messageID = GmailReadStateService.messageID(from: row.providerID) else { return nil }
-          return (providerID, messageID)
-        }
-    }) ?? []
+    let targets: [(Artifact.ID, String, String)]
+    do {
+      targets = try await database.read { db in
+        let todayIDs = Set(try TodayRequest().fetch(db).rows.map(\.id))
+        guard !todayIDs.isEmpty else { return [] }
+        let optionalIDs: [ContentPiece.ID?] = todayIDs.map { $0 }
+        return try Artifact.where {
+          $0.transport.eq(StreamTransport.gmail) && $0.contentPieceID.in(optionalIDs)
+        }.select { GmailUnreadRefreshTarget.Columns(id: $0.id, providerID: $0.providerID) }
+          .fetchAll(db).compactMap { row in
+            guard let providerID = row.providerID, providerID.hasPrefix(accountPrefix),
+              !listed.contains(providerID), !unlistedOnly || unlisted.contains(providerID),
+              let messageID = GmailReadStateService.messageID(from: providerID) else { return nil }
+            return (row.id, providerID, messageID)
+          }
+      }
+    } catch {
+      return (0, 0, [.init(messageID: "departure-list", description: error.localizedDescription)])
+    }
     var reads = 0
-    var departed: [String] = []
-    for (providerID, messageID) in targets where !listed.contains(providerID) {
+    var cleared = 0
+    var failures: [GmailInboxMessageFailure] = []
+    for (artifactID, providerID, messageID) in targets {
+      if Task.isCancelled { break }
       do {
-        let labels = try await client.readLabels(messageID)
-        reads += 1
-        guard !labels.isInInbox else { continue }
-        departed.append(providerID)
-      } catch let error as GmailInboxError where error.status == 404 {
-        reads += 1
-        departed.append(providerID)
+        let labels: GmailInboxLabels?
+        do {
+          labels = try await client.readLabels(messageID)
+          reads += 1
+        } catch let error as GmailInboxError where error.status == 404 {
+          reads += 1
+          labels = nil
+        }
+        if let labels, labels.isInInbox {
+          try await database.write { db in
+            try Artifact.find(artifactID).update { $0.providerIsUnread = #bind(labels.isUnread) }.execute(db)
+          }
+        } else {
+          cleared += try await database.write { db in
+            try TodayAttentionOperations.clearDeparted(providerIDs: [providerID], at: date, in: db)
+          }
+        }
       } catch {
-        // Departure checks are best-effort; an inconclusive read leaves the row alone.
+        failures.append(.init(messageID: messageID, description: error.localizedDescription))
       }
     }
-    guard !Task.isCancelled, !departed.isEmpty else { return (reads, 0) }
-    let departedProviderIDs = departed
-    let cleared = (try? await database.write { db in
-      try TodayAttentionOperations.clearDeparted(providerIDs: departedProviderIDs, at: date, in: db)
-    }) ?? 0
-    return (reads, cleared)
+    return (reads, cleared, failures)
   }
 }
 
@@ -104,10 +119,6 @@ extension GmailInboxIngestor {
     let providerID: String?
   }
 
-  /// Reconciles Gmail-side departures: any Primary message that left the Inbox since the cursor
-  /// (archived/trashed/re-categorized in Gmail) is cleared from Today, so the surface reflects the
-  /// provider instead of growing without bound. Best-effort and idempotent — it clears Today attention
-  /// only and never fails an otherwise-successful read.
   /// Advances the history cursor — itself a committed local write — only after every message in the
   /// range is durable. Keeping the old cursor on even one failure makes the next history request retry
   /// that message without inventing a parallel retry queue.
@@ -172,15 +183,24 @@ extension GmailInboxIngestor {
     }
   }
 
+  /// Reconciles Gmail-side departures: any Primary message that left the Inbox since the cursor
+  /// (archived/trashed/re-categorized in Gmail) is cleared from Today, so the surface reflects the
+  /// provider instead of growing without bound. Idempotent, and it clears Today attention only. A write
+  /// that fails is returned so the cursor holds: Gmail doesn't repeat a departure once it moves.
   static func reconcileDepartures(
     in snapshot: GmailInboxSnapshot, at date: Date, database: any DatabaseWriter
-  ) async {
-    guard !snapshot.departedMessageIDs.isEmpty else { return }
+  ) async -> [GmailInboxMessageFailure] {
+    guard !snapshot.departedMessageIDs.isEmpty else { return [] }
     let providerIDs = snapshot.departedMessageIDs.map {
       stableProviderID(accountID: snapshot.accountID, messageID: $0)
     }
-    _ = try? await database.write { db in
-      try TodayAttentionOperations.clearDeparted(providerIDs: providerIDs, at: date, in: db)
+    do {
+      _ = try await database.write { db in
+        try TodayAttentionOperations.clearDeparted(providerIDs: providerIDs, at: date, in: db)
+      }
+      return []
+    } catch {
+      return snapshot.departedMessageIDs.map { .init(messageID: $0, description: error.localizedDescription) }
     }
   }
 

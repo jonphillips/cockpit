@@ -784,7 +784,31 @@ struct EditionTests {
     #expect(try await entry(dayIndex: 0, piece: pieceID) != nil)
   }
 
-  @Test("Recompose discards today's Edition and re-drives it (explicit reconsider, contract §3)")
+  @Test("A Reader left open across a recompose acts on the piece's new entry, or on none")
+  func openReaderFollowsARecompose() async throws {
+    let streamID = UUID(4611)
+    try await seedStream(id: streamID, essential: false)
+    let pieceID = UUID(4711)
+    try await seedPiece(id: pieceID, streamID: streamID, createdAt: base)
+    let model = withDependencies { $0.modelClient = editionStub() } operation: { EditionModel() }
+    await model.composeIfNeeded()
+    let opened = try #require(model.entry(for: pieceID))
+
+    await model.recompose()
+    let replaced = try #require(model.entry(for: pieceID))
+    #expect(replaced.id != opened.id)
+    await model.dismiss(replaced.id)
+    #expect(model.errorMessage == nil)
+    expectNoDifference(model.entry(for: pieceID)?.entryState, .dismissed)
+
+    let declineAll = editionStub(default: StubOutcome(admit: false, substantive: false))
+    let declining = withDependencies { $0.modelClient = declineAll } operation: { EditionModel() }
+    await declining.recompose()
+    #expect(declining.errorMessage == nil)
+    #expect(declining.entry(for: pieceID) == nil)
+  }
+
+  @Test("Recompose replaces today's entries and re-drives it (explicit reconsider, contract §3)")
   func recomposeRebuildsToday() async throws {
     let streamID = UUID(4601)
     try await seedStream(id: streamID, essential: false)

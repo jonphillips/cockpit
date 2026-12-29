@@ -386,7 +386,7 @@ struct GmailIngestionTests {
     #expect(!attentionIDs.contains(pieceIDs["still"]!))
     #expect(!attentionIDs.contains(pieceIDs["error"]!))
     #expect(!attentionIDs.contains(pieceIDs["disposed"]!))
-    #expect(historyID == "cursor-new")
+    #expect(historyID == "cursor-old")
     #expect(report.progress.messagesWritten == 2)
   }
 

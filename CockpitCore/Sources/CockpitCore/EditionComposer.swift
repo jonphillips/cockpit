@@ -70,85 +70,127 @@ public struct EditionComposer: Sendable {
   public func composeIfNeeded(
     now: Date, in database: any DatabaseWriter
   ) async throws -> Result {
+    try await compose(now: now, force: false, in: database)
+  }
+
+  private func compose(
+    now: Date, force: Bool, in database: any DatabaseWriter
+  ) async throws -> Result {
     let editionID = EditionDay.editionID(for: now)
     await reportProgress(.preparing)
-
-    let plan = try await database.write { db -> EditionPlan? in
-      if let existing = try Edition.find(editionID).fetchOne(db) {
-        // A `composing` row with no open/closed state is a crash between Phase 1 and Phase 3 — the
-        // model call or the entry write died. Clear the partial materialisation and re-drive rather
-        // than leave the day blocked by an empty, permanently-`composing` Edition. (The prior
-        // Edition was already finalised by the crashed run and is closed, so it is not re-finalised.)
-        guard existing.state == .composing else { return nil }
-        try EditionEntry.where { $0.editionID.eq(editionID) }.delete().execute(db)
-        try Edition.find(editionID).delete().execute(db)
-      }
-      let previous = try Edition
-        .where { $0.id.neq(editionID) }
-        .order { $0.date.desc() }
-        .fetchOne(db)
-      if let previous, previous.state != .closed {
-        try EditionOperations.finalize(previous, in: db)
-      }
-      let plan = try self.planner.buildPlan(
-        previousEditionID: previous?.id, since: previous?.date, in: db)
-      guard !plan.candidates.isEmpty else { return plan }
-      try Edition.insert {
-        Edition.Draft(
-          Edition(
-            id: editionID, date: EditionDay.start(of: now), state: .composing,
-            targetSize: self.targetSize, promptVersion: JudgmentEngine.promptVersion,
-            modelName: JudgmentModel.displayName))
-      }.execute(db)
-      return plan
+    let preparation = try await database.write { db in
+      try prepare(now: now, force: force, in: db)
+    }
+    let plan: EditionPlan
+    let initialStates: [EditionEntry.ID: EditionEntryState]
+    let created: Bool
+    switch preparation {
+    case .alreadyComposed: return .alreadyComposed(editionID)
+    case .empty: return .nothingToCompose
+    case let .ready(prepared, states, isNew): (plan, initialStates, created) = (prepared, states, isNew)
     }
 
-    guard let plan else { return .alreadyComposed(editionID) }
-    guard !plan.candidates.isEmpty else { return .nothingToCompose }
-
-    // Phase 2 (no database): the single judgment pass, off the main actor.
     await reportProgress(.classifyingCandidates)
     let run = await engine.judge(
       candidates: plan.candidates, personalKnowledge: plan.personalKnowledge,
       currentContext: currentContext, targetSize: targetSize,
       onEditorialPassStart: { await reportProgress(.selectingEdition) })
-
-    // If an uncooperative model only returns after the visible deadline, cancellation still
-    // prevents that late result from materialising an Edition after the UI offered a retry.
-    try Task.checkCancellation()
-
+    if Task.isCancelled {
+      throw CancellationError()
+    }
     Self.logCompositionLatency(run, candidates: plan.candidates.count, targetSize: targetSize)
-
-    // A wholesale judgment failure — a transport error (the whole batch times out at once), or a
-    // response that decoded for no candidate — is not a legitimate zero-entry Edition; it is a
-    // composition that did not happen. Opening it would strand the day behind an empty Edition that
-    // `composeIfNeeded` will never retry (it is a no-op once a non-`composing` Edition exists). Roll
-    // the `composing` row back so the next attempt re-drives, and surface the failure rather than
-    // silently opening nothing. A per-piece fail-closed *among* valid outcomes is the S2 contract and
-    // still commits — some material stands, so the Edition genuinely happened.
     guard run.outcomes.contains(where: { $0.errorDescription == nil }) else {
-      try await database.write { db in
+      if created { await discardUnfinished(editionID, in: database) }
+      throw CompositionError.judgmentFailed(run.outcomes.first?.errorDescription ?? "unknown error")
+    }
+    await reportProgress(.saving)
+    if Task.isCancelled {
+      throw CancellationError()
+    }
+    try await database.write { db in
+      try Task.checkCancellation()
+      try save(run, plan: plan, initialStates: initialStates, editionID: editionID, now: now, in: db)
+    }
+    return .composed(editionID)
+  }
+
+}
+
+extension EditionComposer {
+  private func discardUnfinished(_ id: Edition.ID, in database: any DatabaseWriter) async {
+    // Cleanup must still run when the composition task has been cancelled.
+    await Task {
+      try? await database.write { db in
+        guard try Edition.find(id).fetchOne(db)?.state == .composing else { return }
+        try EditionEntry.where { $0.editionID.eq(id) }.delete().execute(db)
+        try Edition.find(id).delete().execute(db)
+      }
+    }.value
+  }
+
+  private func prepare(now: Date, force: Bool, in db: Database) throws -> CompositionPreparation {
+    let editionID = EditionDay.editionID(for: now)
+    let existing = try Edition.find(editionID).fetchOne(db)
+    if let existing, existing.state != .composing, !force {
+      return .alreadyComposed
+    }
+    let previous = try Edition
+      .where { $0.id.neq(editionID) }
+      .order { $0.date.desc() }
+      .fetchOne(db)
+    if let previous, previous.state != .closed {
+      try EditionOperations.finalize(previous, in: db)
+    }
+    let plan = try self.planner.buildPlan(
+      previousEditionID: previous?.id, since: previous?.date,
+      ignoringEditionID: editionID, in: db)
+    guard !plan.candidates.isEmpty else {
+      if existing != nil {
         try EditionEntry.where { $0.editionID.eq(editionID) }.delete().execute(db)
         try Edition.find(editionID).delete().execute(db)
       }
-      throw CompositionError.judgmentFailed(run.outcomes.first?.errorDescription ?? "unknown error")
+      return .empty
     }
-
-    // Phase 3 (write): back-write classifications, materialise entries, record cost, open.
-    await reportProgress(.saving)
-    let outcomesByID = Dictionary(
-      uniqueKeysWithValues: run.outcomes.map { ($0.contentPieceID, $0) })
-    try await database.write { db in
-      try self.writer.write(
-        editionID: editionID, plan: plan, outcomesByID: outcomesByID, in: db)
-      try Edition.find(editionID).update {
-        $0.estimatedCostUSD = #bind(run.estimatedCost.map { NSDecimalNumber(decimal: $0).doubleValue })
-        $0.modelName = #bind(run.modelName)
-        $0.composedAt = #bind(now)
-        $0.state = #bind(EditionState.open)
+    let entries = try EditionEntry.where { $0.editionID.eq(editionID) }.fetchAll(db)
+    if existing == nil {
+      try Edition.insert {
+        Edition.Draft(Edition(
+          id: editionID, date: EditionDay.start(of: now), state: .composing,
+          targetSize: self.targetSize, promptVersion: JudgmentEngine.promptVersion,
+          modelName: JudgmentModel.displayName))
       }.execute(db)
     }
-    return .composed(editionID)
+    return .ready(plan, Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0.entryState) }), existing == nil)
+  }
+
+  private func save(
+    _ run: JudgmentRun, plan: EditionPlan, initialStates: [EditionEntry.ID: EditionEntryState],
+    editionID: Edition.ID, now: Date, in db: Database
+  ) throws {
+    let outcomesByID = Dictionary(uniqueKeysWithValues: run.outcomes.map { ($0.contentPieceID, $0) })
+    // Preserve resolutions made while judgment was running. Earlier resolutions are
+    // deliberately reconsidered by an explicit recompose.
+    let current = try EditionEntry.where { $0.editionID.eq(editionID) }.fetchAll(db)
+    var preservedPieces: Set<ContentPiece.ID> = []
+    for entry in current {
+      if initialStates[entry.id] != entry.entryState,
+        [.dismissed, .resolved, .aged].contains(entry.entryState)
+      {
+        preservedPieces.insert(entry.contentPieceID)
+      } else {
+        try EditionEntry.find(entry.id).delete().execute(db)
+      }
+    }
+    try self.writer.write(
+      editionID: editionID, plan: plan, outcomesByID: outcomesByID, preserving: preservedPieces, in: db)
+    try Edition.find(editionID).update {
+      $0.estimatedCostUSD = #bind(run.estimatedCost.map { NSDecimalNumber(decimal: $0).doubleValue })
+      $0.promptVersion = #bind(JudgmentEngine.promptVersion)
+      $0.modelName = #bind(run.modelName)
+      $0.targetSize = #bind(self.targetSize)
+      $0.composedAt = #bind(now)
+      $0.state = #bind(EditionState.open)
+    }.execute(db)
   }
 
   /// S6 measurement (DECISIONS §23): the per-pass latency split decides whether the residual budget
@@ -174,18 +216,19 @@ public struct EditionComposer: Sendable {
   }
 
   /// Explicit recomposition (IMPLEMENTATION-CONTRACT §3: re-judgment on an explicit "reconsider").
-  /// Discards today's materialised Edition — its entries included — and re-drives composition from
-  /// scratch. Distinct from `composeIfNeeded`, the once-daily materialiser that is a no-op once today
+  /// Judges from scratch, then replaces today's entries in one write; until that write, and if it
+  /// never comes, today's Edition stands. Distinct from `composeIfNeeded`, the once-daily materialiser that is a no-op once today
   /// exists: this is the deliberate retry path for an Edition the user wants rebuilt (an empty one, or
   /// one that predates a Personal Knowledge change). Carryover recomputes from the prior Edition
   /// exactly as if today had not yet composed.
   @discardableResult
   public func recompose(now: Date, in database: any DatabaseWriter) async throws -> Result {
-    let editionID = EditionDay.editionID(for: now)
-    try await database.write { db in
-      try EditionEntry.where { $0.editionID.eq(editionID) }.delete().execute(db)
-      try Edition.find(editionID).delete().execute(db)
-    }
-    return try await composeIfNeeded(now: now, in: database)
+    try await compose(now: now, force: true, in: database)
   }
+}
+
+private enum CompositionPreparation: Sendable {
+  case alreadyComposed
+  case empty
+  case ready(EditionPlan, [EditionEntry.ID: EditionEntryState], Bool)
 }

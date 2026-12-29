@@ -22,9 +22,22 @@ enum MorningPrepWiring {
       lastMailSync: { try await GmailAutoSyncPolicy.lastSyncedAt(in: database) },
       syncMail: { try await syncMail(in: database) },
       syncMailWithProgress: { progress in try await syncMail(in: database, progress: progress) },
-      applyPolicies: {
-        _ = try? await GmailDispositionPolicyService(client: dispositionClient)
-          .applyEnabledPolicies(in: database)
+      applyPoliciesWithResult: {
+        // The live client gets a token per message, so a signed-out account would otherwise count
+        // every matching message as one that couldn't be trashed.
+        do { _ = try await GmailDispositionWiring.refreshedAccessToken() } catch {
+          var result = GmailPolicyResult()
+          result.stop = .authorization
+          return result
+        }
+        do {
+          return try await GmailDispositionPolicyService(client: dispositionClient)
+            .runEnabledPolicies(in: database).result
+        } catch {
+          var result = GmailPolicyResult()
+          result.stop = .unavailable
+          return result
+        }
       },
       lastFeedPoll: {
         let runs = MorningPrepRecordStore.live().records

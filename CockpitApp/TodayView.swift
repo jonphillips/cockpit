@@ -115,7 +115,7 @@ struct TodayView: View {
       }
       Button("Cancel", role: .cancel) {}
     } message: {
-      Text("This discards today's screened tail and judges its candidates again from scratch.")
+      Text("This judges today's candidates again from scratch. Today's tail stays until the new one is ready.")
     }
     .safeAreaInset(edge: .bottom) { bottomBanner }
   }

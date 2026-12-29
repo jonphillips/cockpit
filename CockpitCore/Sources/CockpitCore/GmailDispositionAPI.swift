@@ -77,7 +77,7 @@ struct GmailDispositionAPI {
 
 /// Mirrors the read path's error handling: a `usageLimits` 403 is retryable throttling, a scope/config
 /// 403 is fatal, and the surfaced message names the real reason.
-private struct GmailDispositionError: LocalizedError {
+struct GmailDispositionError: LocalizedError {
   let status: Int
   let reason: String?
   let message: String?

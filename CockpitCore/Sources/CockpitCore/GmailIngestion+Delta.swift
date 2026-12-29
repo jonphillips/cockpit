@@ -48,7 +48,7 @@ extension GmailInboxIngestor {
       changes, held: held, initialProgress: reportProgress, acquiredAt: acquiredAt, database: database)
     try Task.checkCancellation()
     let pieces = batch.pieces
-    let failures = batch.failures
+    var failures = batch.failures
     reportProgress = batch.progress
 
     let snapshot = GmailInboxSnapshot(
@@ -58,13 +58,14 @@ extension GmailInboxIngestor {
     if let treatmentProcessor {
       _ = try? await treatmentProcessor.process(emailContentPieceIDs: pieces.map(\.id), in: database)
     }
-    if didResync {
-      let departures = await reconcileResyncDepartures(changes, at: acquiredAt, database: database)
-      reportProgress.labelsOnlyReads += departures.reads
-      reportProgress.messagesWritten += departures.cleared
+    let departures = await reconcileDeltaDepartures(
+      changes, snapshot: snapshot, didResync: didResync, at: acquiredAt, database: database)
+    failures.append(contentsOf: departures.failures)
+    reportProgress.labelsOnlyReads += departures.reads
+    reportProgress.messagesWritten += departures.cleared
+    reportProgress.failures += departures.failures.count
+    if departures.reads > 0 || departures.cleared > 0 || !departures.failures.isEmpty {
       await progress?(reportProgress)
-    } else {
-      await Self.reconcileDepartures(in: snapshot, at: acquiredAt, database: database)
     }
     try Task.checkCancellation()
     var refreshedAt = cursor.readStateRefreshCompletedAt
@@ -76,7 +77,21 @@ extension GmailInboxIngestor {
       readStateRefreshCompletedAt: refreshedAt,
       promotionsSince: promotionsSince, database: database)
     return GmailInboxIngestReport(
-      snapshot: snapshot, contentPieces: pieces, progress: reportProgress)
+      snapshot: snapshot.withFailures(failures),
+      contentPieces: pieces, progress: reportProgress)
+  }
+
+  private func reconcileDeltaDepartures(
+    _ changes: GmailInboxChangeSet, snapshot: GmailInboxSnapshot, didResync: Bool,
+    at date: Date, database: any DatabaseWriter
+  ) async -> (reads: Int, cleared: Int, failures: [GmailInboxMessageFailure]) {
+    var result: (reads: Int, cleared: Int, failures: [GmailInboxMessageFailure]) = (0, 0, [])
+    if didResync || !changes.unlistedMessageIDs.isEmpty {
+      result = await reconcileResyncDepartures(
+        changes, at: date, database: database, unlistedOnly: !didResync)
+    }
+    result.failures.append(contentsOf: await Self.reconcileDepartures(in: snapshot, at: date, database: database))
+    return result
   }
 
   private func loadChangeSet(
