@@ -20,6 +20,7 @@ gates stay, feel gates lapse into daily use, and files are the architect's (jon-
 - **offer-watch S-w2 filter trial (on or after 2026-12-13):** The architect runs `offerwatch report --days 14` on the mini and hands you `report.md` → fill in the `wanted?` column. The architect decides against the bar in the brief and records the counts (no mail text) in `docs/eval-log.md`. S-w3 opens only if it passes. ([brief](efforts/offer-watch.md) § Gate)
 - **quick-look-speed Dispatch 1:** (risk) iPad in Xcode, run Cockpit Daily → Cockpit opens with data intact; tap five Today emails → no circle or zoom and no previous email first; Settings › Offer alerts → Sandbox. ([brief](efforts/archive/quick-look-speed.md))
 - **quick-look-speed Dispatch 2:** (risk) On iPad, open the first Today email, wait a few seconds, and Archive it. Verify the next email appears complete with images; in Gmail, verify an unopened preloaded email remains unread. ([brief](efforts/archive/quick-look-speed.md))
+- **bugs-that-bite-today Dispatch 1:** (risk) iPad: with a tail showing, enable Airplane Mode and tap Recompose Tail → an error appears and the tail remains. ([brief](efforts/bugs-that-bite-today.md))
 
 ## Held and setup
 

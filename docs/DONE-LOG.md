@@ -6,6 +6,13 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-29 — Mail and the Edition stop losing things (`effort/bugs-that-bite-today`)
+
+- **Result:** Preserved Editions during recomposition, continued Trash policies past individual failures, and retried uncertain Gmail departures.
+- **Verification:** Ran against 6eddb9f (pushed to origin/effort/bugs-that-bite-today). Passed: swift test --package-path CockpitCore; scripts/check-drift.sh; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache. Failed: none. 541 CockpitCore tests passed; live Gmail beyond 500 messages remains unverified.
+- **Waits:** 6 polls (0 short), 0.7M of 7.5M input
+- **Owed:** bugs-that-bite-today Dispatch 1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-29 — The next email is already there (`effort/quick-look-speed`)
 
 - **Result:** Today loads one email in a spare web view and trades completed matching pages. Loading ahead leaves read state and provider state untouched.
