@@ -27,8 +27,8 @@ final class TodayOriginalWebViewStore {
   var isOnScreen = true
   private static let processPool = WKProcessPool()
   @ObservationIgnored private var contentSizeObservation: NSKeyValueObservation?
-  @ObservationIgnored private var recovery = EmailPageRecovery()
-  private(set) var stoppedPageID: ContentPiece.ID?
+  @ObservationIgnored var recovery = EmailPageRecovery()
+  var stoppedPageID: ContentPiece.ID?
   @ObservationIgnored private var loadedRawHTML: String?
   @ObservationIgnored private let navigationCoordinator: TodayOriginalWebViewCoordinator
   @ObservationIgnored let webView: WKWebView
@@ -70,6 +70,7 @@ final class TodayOriginalWebViewStore {
     }
     navigationCoordinator.didTerminate = { [weak self] in
       guard let self else { return }
+      guard self.stoppedPageID == nil else { return }
       let id = self.currentID
       let request = self.requested
       let action = id.map { self.recovery.terminated($0, appActive: UIApplication.shared.applicationState == .active) }

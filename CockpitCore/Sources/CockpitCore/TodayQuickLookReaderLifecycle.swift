@@ -4,6 +4,12 @@ import Foundation
 public struct TodayQuickLookReaderLifecycle: Sendable {
   public private(set) var displayID: ContentPiece.ID?
   public private(set) var openingID: ContentPiece.ID?
+  public enum OpeningResult: Equatable, Sendable {
+    case trade
+    case loadVisible
+    case obsolete
+  }
+
   private var opening = UUID()
   private var appeared: Set<ContentPiece.ID> = []
 
@@ -23,6 +29,22 @@ public struct TodayQuickLookReaderLifecycle: Sendable {
     displayID = id
     openingID = nil
   }
+
+  public mutating func completeOpening(
+    _ id: ContentPiece.ID, token: UUID, request: QuickLookHTMLRequest?,
+    loadedID: ContentPiece.ID?, loadedRequest: QuickLookHTMLRequest?, finished: Bool,
+    preload: inout TodayQuickLookPreloadLifecycle
+  ) -> OpeningResult {
+    guard isCurrent(token), openingID == id else { return .obsolete }
+    let traded = request.map {
+      preload.trade(id: id, request: $0, loadedID: loadedID, loadedRequest: loadedRequest, finished: finished)
+    } ?? false
+    if !traded { preload.discard() }
+    show(id, token: token)
+    return traded ? .trade : .loadVisible
+  }
+
+  public func canUpdatePreload() -> Bool { openingID == nil }
 
   public mutating func close() -> Bool {
     let wasOpening = openingID != nil

@@ -25,21 +25,21 @@ final class TodayQuickLookWebViews {
       spare.beginQuickLook(id: id, isTap: isTap)
       Task {
         let request = try? await QuickLookHTMLRequest.load(for: id)
-        guard reader.isCurrent(token) else { return }
-        if let request, lifecycle.trade(
-          id: id, request: request, loadedID: spare.finishedPageID,
-          loadedRequest: spare.finishedRequest, finished: spare.finishedPageID != nil
-        ) {
+        let result = reader.completeOpening(
+          id, token: token, request: request, loadedID: spare.finishedPageID,
+          loadedRequest: spare.finishedRequest, finished: spare.finishedPageID != nil, preload: &lifecycle)
+        switch result {
+        case .obsolete:
+          return
+        case .trade:
           swap(&visible, &spare)
           visible.isOnScreen = true
           spare.isOnScreen = false
           spare.clearPage()
-        } else {
+        case .loadVisible:
           spare.clearPage()
-          lifecycle.discard()
           visible.beginQuickLook(id: id, isTap: isTap)
         }
-        reader.show(id, token: token)
       }
     } else {
       visible.beginQuickLook(id: id, isTap: isTap)
@@ -62,7 +62,7 @@ final class TodayQuickLookWebViews {
 
   /// Called when Today, the session, or the visible page changes.
   func updateCandidate(_ id: ContentPiece.ID?, visiblePageFinished: Bool) {
-    guard reader.openingID == nil else { return }
+    guard reader.canUpdatePreload() else { return }
     let effect = lifecycle.update(id, visiblePageFinished: visiblePageFinished)
     guard effect != .keep else { return }
     generation = UUID()

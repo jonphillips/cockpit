@@ -58,4 +58,46 @@ struct TodayQuickLookReaderLifecycleTests {
     #expect(reader.displayID == nil)
     #expect(reader.openingID == nil)
   }
+  @Test func pendingOpeningsCannotTradeOrPreloadAndClosingDiscardsTheSpare() {
+    let first = UUID(82_007)
+    let second = UUID(82_008)
+    let request = QuickLookHTMLRequest(rawHTML: "Mail", adjustmentStep: 0)
+    var reader = TodayQuickLookReaderLifecycle()
+    var preload = TodayQuickLookPreloadLifecycle()
+    _ = preload.update(first, visiblePageFinished: true)
+    let old = reader.open(first)
+    let latest = reader.open(second)
+    let mayPreload = reader.canUpdatePreload()
+    let obsolete = reader.completeOpening(
+      first, token: old, request: request, loadedID: first, loadedRequest: request,
+      finished: true, preload: &preload)
+    #expect(!mayPreload && obsolete == .obsolete)
+    #expect(preload.isCurrent(first))
+    let needsVisible = reader.completeOpening(
+      second, token: latest, request: request, loadedID: first, loadedRequest: request,
+      finished: true, preload: &preload)
+    #expect(needsVisible == .loadVisible)
+    #expect(!preload.isCurrent(first))
+    #expect(reader.canUpdatePreload())
+
+    _ = preload.update(first, visiblePageFinished: true)
+    let opening = reader.open(first)
+    let traded = reader.completeOpening(
+      first, token: opening, request: request, loadedID: first, loadedRequest: request,
+      finished: true, preload: &preload)
+    #expect(traded == .trade)
+    #expect(!preload.isCurrent(first))
+
+    _ = preload.update(second, visiblePageFinished: true)
+    let pending = reader.open(second)
+    let discard = reader.close()
+    if discard { preload.discard() }
+    let late = reader.completeOpening(
+      second, token: pending, request: request, loadedID: second, loadedRequest: request,
+      finished: true, preload: &preload)
+    let leave = reader.takeLeave(second)
+    #expect(discard && late == .obsolete && !leave)
+    #expect(!preload.isCurrent(second))
+  }
+
 }

@@ -60,50 +60,53 @@ struct ReaderBodyView: View {
   var body: some View {
     switch presentation {
     case let .html(rawHTML):
-      if originalWebViewStore.stoppedPageID == contentPieceID {
-        ContentUnavailableView("This email is too large to show here.", systemImage: "envelope")
-      } else {
-        TodayOriginalWebView(webView: originalWebViewStore.webView)
-          .opacity(originalWebViewStore.visiblePageID == contentPieceID ? 1 : 0)
-          .frame(maxWidth: .infinity)
-          .frame(height: originalWebViewStore.contentHeight)
-          .clipShape(.rect(cornerRadius: emailKind.map {
-            if case .designed = $0 { return 0 }
-            return 12
-          } ?? 12))
-          .frame(maxWidth: emailKind.map { kind in
-            if case .letter = kind { return Theme.readingMeasure * CGFloat(emailZoom) }
-            return .infinity
-          } ?? .infinity)
-          .background(emailBackground)
-          .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.width } action: {
-            originalWebViewStore.reportViewportWidth($0)
+      TodayOriginalWebView(webView: originalWebViewStore.webView)
+        .opacity(isPageVisible ? 1 : 0)
+        .overlay {
+          if originalWebViewStore.stoppedPageID == contentPieceID {
+            ContentUnavailableView("This email is too large to show here.", systemImage: "envelope")
           }
-          .simultaneousGesture(
-            MagnifyGesture().onEnded { value in magnify(value.magnification) }
-          )
-          .onAppear {
-            originalWebViewStore.prepareForLoading(rawHTML: rawHTML)
-            loadHTMLIfReady(rawHTML, step: zoomAdjustmentStep)
-          }
-          .onAppear { configureEmailAppearance() }
-          .onChange(of: colorScheme) { _, _ in configureEmailAppearance() }
-          .onChange(of: emailKind) { _, _ in configureEmailAppearance() }
-          .onChange(of: originalWebViewStore.emailPresentationKind) { _, _ in configureEmailAppearance() }
-          .onChange(of: originalWebViewStore.supportsDarkAppearance) { _, _ in configureEmailAppearance() }
-          .onChange(of: originalWebViewStore.paintsOwnBackground) { _, _ in configureEmailAppearance() }
-          .onChange(of: rawHTML) { _, newValue in
-            originalWebViewStore.prepareForLoading(rawHTML: newValue)
-            configureEmailAppearance()
-            loadHTMLIfReady(newValue, step: zoomAdjustmentStep)
-          }
-          .onChange(of: zoomAdjustmentStep) { _, newValue in
-            loadHTMLIfReady(rawHTML, step: newValue)
-          }
-          .onChange(of: isZoomPreferenceLoaded) { _, isLoaded in
-            if isLoaded { originalWebViewStore.load(id: contentPieceID, rawHTML: rawHTML, adjustmentStep: zoomAdjustmentStep) }
-          }
-      }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: originalWebViewStore.stoppedPageID == contentPieceID ? 140 : originalWebViewStore.contentHeight)
+        .clipShape(.rect(cornerRadius: emailKind.map {
+          if case .designed = $0 { return 0 }
+          return 12
+        } ?? 12))
+        .frame(maxWidth: emailKind.map { kind in
+          if case .letter = kind { return Theme.readingMeasure * CGFloat(emailZoom) }
+          return .infinity
+        } ?? .infinity)
+        .background(emailBackground)
+        .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.width } action: {
+          originalWebViewStore.reportViewportWidth($0)
+        }
+        .simultaneousGesture(
+          MagnifyGesture().onEnded { value in magnify(value.magnification) }
+        )
+        .onAppear {
+          originalWebViewStore.reopenStoppedPage(
+            id: contentPieceID, rawHTML: rawHTML, adjustmentStep: zoomAdjustmentStep)
+          originalWebViewStore.prepareForLoading(rawHTML: rawHTML)
+          loadHTMLIfReady(rawHTML, step: zoomAdjustmentStep)
+        }
+        .onAppear { configureEmailAppearance() }
+        .onChange(of: colorScheme) { _, _ in configureEmailAppearance() }
+        .onChange(of: emailKind) { _, _ in configureEmailAppearance() }
+        .onChange(of: originalWebViewStore.emailPresentationKind) { _, _ in configureEmailAppearance() }
+        .onChange(of: originalWebViewStore.supportsDarkAppearance) { _, _ in configureEmailAppearance() }
+        .onChange(of: originalWebViewStore.paintsOwnBackground) { _, _ in configureEmailAppearance() }
+        .onChange(of: rawHTML) { _, newValue in
+          originalWebViewStore.prepareForLoading(rawHTML: newValue)
+          configureEmailAppearance()
+          loadHTMLIfReady(newValue, step: zoomAdjustmentStep)
+        }
+        .onChange(of: zoomAdjustmentStep) { _, newValue in
+          loadHTMLIfReady(rawHTML, step: newValue)
+        }
+        .onChange(of: isZoomPreferenceLoaded) { _, isLoaded in
+          if isLoaded { originalWebViewStore.load(id: contentPieceID, rawHTML: rawHTML, adjustmentStep: zoomAdjustmentStep) }
+        }
 
     case let .inline(text, isTruncated):
       Text(text)
@@ -136,6 +139,13 @@ struct ReaderBodyView: View {
     guard let emailKind else { return .clear }
     if case .designed = emailKind { return Theme.ground }
     return .white
+  }
+
+}
+
+extension ReaderBodyView {
+  private var isPageVisible: Bool {
+    originalWebViewStore.visiblePageID == contentPieceID || originalWebViewStore.stoppedPageID == contentPieceID
   }
 
   private func configureEmailAppearance() {
