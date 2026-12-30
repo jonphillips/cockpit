@@ -9,7 +9,7 @@ History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), t
 ## 2026-12-30 — Safe to sync: no doubles, and mail that comes back · Dispatch 4 (`effort/before-sync`)
 
 - **Result:** Derived Stream and offer Find identities, reconciled concurrent corrections, and restored returned Gmail messages without overriding Clear or triggering Trash.
-- **Verification:** Ran against 7bf086f (pushed to origin/effort/before-sync). Passed: swift test --package-path CockpitCore; scripts/check-drift.sh; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache. Failed: none. 637 Swift tests passed; app builds and strict lint passed. Real iCloud and Gmail behavior remain unverified.
+- **Verification:** Ran against bd9e40e (pushed to origin/effort/before-sync). Passed: swift test --package-path CockpitCore; scripts/check-drift.sh; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache. Failed: none. 645 Swift tests passed; app builds and strict lint passed. Real iCloud and Gmail behavior remain unverified.
 - **Waits:** 4 polls (0 short), 0.5M of 6.3M input
 - **Owed:** before-sync Dispatch 4's device gate, in [device-passes.md](device-passes.md).
 
