@@ -24,6 +24,7 @@ struct HuntDispatchTests {
     let send = await ipad.startSendBehindAWrite()
     try await ipad.database.write { try DestinationOperations.saveForLater(piece(1), at: t0, in: $0) }
     try await send.value
+    #expect(ipad.hasCloudRecord(piece(1), "laterMemberships"))
     for _ in 1...3 { try await ipad.sync() }
 
     let local = try await ipad.database.read { try LaterMembership.find(piece(1)).fetchOne($0) }
