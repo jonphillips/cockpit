@@ -107,6 +107,29 @@ struct BeforeSyncTests {
     #expect(row.isSubstantivePrimaryCorrected)
   }
 
+  @Test(arguments: [nil, true] as [Bool?])
+  func aCorrectionOutlivesAnArrivingRow(arriving: Bool?) async throws {
+    let ipad = try HuntDevice()
+    try await ipad.launch()
+    try await ipad.poll()
+    let id = try await ipad.onlyPieceID()
+    let iphone = try HuntDevice(cloudOf: ipad)
+    try await iphone.launch()
+    try await iphone.poll()
+    try await iphone.database.write {
+      try EditionOperations.correctIsSubstantivePrimary(for: id, to: false, in: $0)
+    }
+    try await ipad.database.write { db in
+      try ContentPiece.find(id).update { $0.isSubstantivePrimary = #bind(arriving) }.execute(db)
+      try DestinationOperations.saveForLater(id, at: t0, in: db)
+    }
+    try await ipad.sync()
+    try await iphone.fetch()
+    let row = try #require(try await iphone.database.read { try ContentPiece.find(id).fetchOne($0) })
+    #expect(row.isSubstantivePrimary == false)
+    #expect(row.isSubstantivePrimaryCorrected)
+  }
+
   @Test func sharedColumnsMatchLocalColumns() async throws {
     let device = try HuntDevice()
     try await device.database.read { db in

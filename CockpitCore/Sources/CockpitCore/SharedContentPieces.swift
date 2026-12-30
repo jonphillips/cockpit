@@ -58,7 +58,9 @@ enum SharedContentPieceTriggers {
     let gmail = "EXISTS (SELECT 1 FROM artifacts WHERE contentPieceID = new.contentPieceID AND transport = 'gmail')"
     let value = columns.map { column -> String in
       switch column {
-      case "summary", "subjects", "isSubstantivePrimary", "bodyCompleteness":
+      case "isSubstantivePrimary", "isSubstantivePrimaryCorrected":
+        return "CASE WHEN (contentPieces.isSubstantivePrimaryCorrected AND NOT new.isSubstantivePrimaryCorrected) OR new.\"\(column)\" IS NULL THEN contentPieces.\"\(column)\" ELSE new.\"\(column)\" END"
+      case "summary", "subjects", "bodyCompleteness":
         let blank = ["summary", "subjects"].contains(column) ? " OR new.\(column) = ''" : ""
         let emptyArray = column == "subjects" ? " OR new.subjects = '[]'" : ""
         return "CASE WHEN new.\"\(column)\" IS NULL\(blank)\(emptyArray) THEN contentPieces.\"\(column)\" ELSE new.\"\(column)\" END"
