@@ -18,13 +18,25 @@ struct HuntDispatchTests {
     try await ipad.seedFeedPiece(1)
     try await ipad.database.write { try DestinationOperations.saveForLater(piece(1), at: t0, in: $0) }
     try await ipad.sync()
-    try await ipad.slowInserts(into: "laterMemberships")
-
-    try await ipad.database.write { try DestinationOperations.removeFromLater(piece(1), in: $0) }
-    let send = await ipad.startSendBehindAWrite()
-    try await ipad.database.write { try DestinationOperations.saveForLater(piece(1), at: t0, in: $0) }
-    try await send.value
+    try await ipad.database.write { db in
+      // Restore after the send reads its queued delete, before it cleans up metadata.
+      try db.execute(sql: "CREATE TEMP TABLE restoredLater AS SELECT * FROM laterMemberships")
+      try DestinationOperations.removeFromLater(piece(1), in: db)
+      try db.execute(sql: """
+        CREATE TEMP TRIGGER restoreLater AFTER DELETE ON sqlitedata_icloud_pendingRecordZoneChanges
+        BEGIN
+          INSERT INTO laterMemberships SELECT * FROM restoredLater;
+          DELETE FROM restoredLater;
+        END
+        """)
+    }
+    try await ipad.sendBatch()
     #expect(ipad.hasCloudRecord(piece(1), "laterMemberships"))
+    // The queue drain can consume the trigger's save. Queue it again for the next batch.
+    try await ipad.database.write { db in
+      try db.execute(sql: "DROP TRIGGER restoreLater")
+      try LaterMembership.find(piece(1)).update { $0.addedAt = #bind(t0.addingTimeInterval(1)) }.execute(db)
+    }
     for _ in 1...3 { try await ipad.sync() }
 
     let local = try await ipad.database.read { try LaterMembership.find(piece(1)).fetchOne($0) }
