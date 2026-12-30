@@ -32,11 +32,14 @@ struct HuntDispatchTests {
     }
     try await ipad.sendBatch()
     #expect(ipad.hasCloudRecord(piece(1), "laterMemberships"))
-    // The queue drain can consume the trigger's save. Queue it again for the next batch.
+    #expect(try await ipad.metadataCount(piece(1), "laterMemberships") == 1)
+    // The queue drain can consume the trigger's save. Deliver it without editing the row again.
     try await ipad.database.write { db in
       try db.execute(sql: "DROP TRIGGER restoreLater")
-      try LaterMembership.find(piece(1)).update { $0.addedAt = #bind(t0.addingTimeInterval(1)) }.execute(db)
     }
+    let recordID = CKRecord.ID(
+      recordName: "\(piece(1).uuidString.lowercased()):laterMemberships", zoneID: ipad.engine.defaultZone.zoneID)
+    ipad.engine.private.state.add(pendingRecordZoneChanges: [.saveRecord(recordID)])
     for _ in 1...3 { try await ipad.sync() }
 
     let local = try await ipad.database.read { try LaterMembership.find(piece(1)).fetchOne($0) }
