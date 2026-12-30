@@ -73,7 +73,6 @@ public enum ComposingDeviceOperations {
     try await fetch()
     let date = now()
     try await database.write { try finishDownload(at: date, in: $0) }
-    try CockpitStorage.applyLaunchClassifications(in: database)
   }
 
   public static func finishDownload(at date: Date, in db: Database) throws {

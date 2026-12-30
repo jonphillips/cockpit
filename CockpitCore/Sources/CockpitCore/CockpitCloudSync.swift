@@ -22,12 +22,9 @@ public final class CockpitSyncDelegate: SyncEngineDelegate {
 public enum CockpitCloudSync {
   public static let disabledOnDeviceKey = "CockpitSyncDisabledOnThisDevice"
 
-  public static func restoreExplicitEnablement() {
-    let process = ProcessInfo.processInfo
-    guard process.arguments.contains(configuration.enabledLaunchArgument)
-      || process.environment[configuration.enabledEnvironmentKey] == "1"
-      || process.environment[configuration.enabledEnvironmentKey]?.lowercased() == "true" else { return }
+  public static func enableOnThisDevice() {
     UserDefaults.standard.removeObject(forKey: disabledOnDeviceKey)
+    CloudSync.setManuallyEnabled(true, configuration: configuration)
   }
 
   public static func disableOnThisDevice() {

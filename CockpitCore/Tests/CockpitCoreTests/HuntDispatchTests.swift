@@ -11,6 +11,30 @@ import Testing
 
 @Suite(.serialized, .dependencies { $0.uuid = UUIDGenerator { UUID() } })
 struct HuntDispatchTests {
+  @Test func confirmingAnOlderOfferCanApplyItsPolicyOnTheComposingDevice() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let device = try HuntDevice()
+      let mail = try await device.ingestMail(id: "offer", subject: "Offer")
+      let find = JudgmentFind(kind: "wine", name: "Red", descriptor: "d", rationale: "r", sourceURL: nil, hints: [:])
+      try await device.database.write { db in
+        try ComposingDeviceOperations.finishDownload(at: t0, in: db)
+        try ComposingDeviceOperations.designate(name: "iPad", at: t0.addingTimeInterval(1), in: db)
+        try ContentPiece.find(mail).update { $0.emailTreatment = #bind(EmailTreatment.offer) }.execute(db)
+        try PendingFindOperations.persist([find], for: mail, in: db)
+        try PendingFindOperations.confirm(PendingFindOperations.id(kind: "wine", name: "Red", sourceURL: nil, for: mail), in: db)
+        try GmailDispositionPolicyOperations.establish(.offerWithFind, at: t0, in: db)
+      }
+      let calls = HuntCalls()
+      let policy = GmailDispositionPolicyService(client: calls.client, now: { t0.addingTimeInterval(2) })
+      _ = try await policy.applyEnabledPolicies(in: device.database)
+      #expect(calls.all.isEmpty)
+      _ = try await policy.applyEnabledPolicies(forContentPieceID: mail, in: device.database)
+      #expect(calls.all == ["trash:offer"])
+    }
+  }
+
   @Test func switchingAccountsKeepsLocalDataAndDisablesSync() async throws {
     let key = CockpitCloudSync.disabledOnDeviceKey
     let previous = UserDefaults.standard.object(forKey: key)
@@ -26,7 +50,34 @@ struct HuntDispatchTests {
         previousUser: CKRecord.ID(recordName: "old"), currentUser: CKRecord.ID(recordName: "new"))),
       syncEngine: device.engine.private)
     #expect(UserDefaults.standard.bool(forKey: key))
+    #expect(!device.engine.isRunning)
     #expect(try await device.database.read { try CockpitCore.Stream.fetchCount($0) } > 0)
+  }
+
+  @Test @MainActor func usingWithoutCloudUnblocksPreparation() async throws {
+    let key = CockpitCloudSync.disabledOnDeviceKey
+    let enabledKey = CockpitCloudSync.configuration.enabledDefaultsKey
+    let previous = UserDefaults.standard.object(forKey: key)
+    let previousEnabled = UserDefaults.standard.object(forKey: enabledKey)
+    defer {
+      if let previous { UserDefaults.standard.set(previous, forKey: key) }
+      else { UserDefaults.standard.removeObject(forKey: key) }
+      if let previousEnabled { UserDefaults.standard.set(previousEnabled, forKey: enabledKey) }
+      else { UserDefaults.standard.removeObject(forKey: enabledKey) }
+    }
+    UserDefaults.standard.removeObject(forKey: key)
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { !UserDefaults.standard.bool(forKey: key) }
+    } operation: {
+      let device = try HuntDevice()
+      let prep = downloadPrep(for: device)
+      _ = await prep.run(.init(trigger: .manualPrepare))
+      #expect(try await device.database.read { try CockpitCore.Stream.fetchCount($0) } == 0)
+      CockpitCloudSync.disableOnThisDevice()
+      _ = await prep.run(.init(trigger: .manualPrepare))
+      #expect(try await device.database.read { try CockpitCore.Stream.fetchCount($0) } > 0)
+      #expect(try await device.database.read { try ComposingDeviceOperations.state(in: $0)?.firstDownloadAt } == nil)
+    }
   }
 
   @Test func firstDownloadFailureWaitsAndOnlyIPadClaims() async throws {
@@ -129,6 +180,13 @@ struct HuntDispatchTests {
         try ComposingDeviceOperations.finishDownload(at: t0, in: db)
         try ComposingDeviceOperations.designate(name: "iPhone", at: t0.addingTimeInterval(30), in: db)
       }
+      let otherMessage = GmailInboxMessage(
+        id: "other", threadID: "other-thread", headers: [.init(name: "From", value: "Sender <sender@example.com>")],
+        bodyPlainText: "Code", labelIDs: ["INBOX"], internalDate: t0.addingTimeInterval(25))
+      let otherSnapshot = GmailInboxSnapshot(accountID: "someone@example.com", messages: [otherMessage])
+      let otherReport = try await GmailInboxIngestor(
+        client: GmailInboxClient(currentInbox: { otherSnapshot }), now: { t0 }).ingest(into: ipad.database)
+      try await ipad.markLoginCode(try #require(otherReport.contentPieces.first).id)
       try await iphone.sync()
       try await ipad.fetch()
       _ = try await policy.applyEnabledPolicies(in: iphone.database)
@@ -182,14 +240,20 @@ struct HuntDispatchTests {
       try await ipad.sync()
       let iphone = try HuntDevice(cloudOf: ipad)
       try await iphone.launch()
+      let calls = HuntCalls()
       let prep = downloadPrep(for: iphone) {
-        try? await iphone.database.write { db in try PendingFindOperations.persist([find], for: mail, in: db) }
+        do {
+          try await iphone.database.write { db in try PendingFindOperations.persist([find], for: mail, in: db) }
+          calls.add("processed")
+        } catch { calls.add("failed") }
       }
       _ = await prep.run(.init(trigger: .manualPrepare))
       #expect(try await iphone.database.read { try PendingFind.fetchCount($0) } == 0)
+      #expect(calls.all.isEmpty)
       try await iphone.fetch()
       try await iphone.database.write { try ComposingDeviceOperations.finishDownload(at: t0, in: $0) }
       _ = await prep.run(.init(trigger: .manualPrepare))
+      #expect(calls.all == ["processed"])
       try await iphone.sync()
       try await ipad.fetch()
       for device in [ipad, iphone] {

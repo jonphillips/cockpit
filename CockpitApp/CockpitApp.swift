@@ -13,7 +13,6 @@ struct CockpitApp: App {
   @UIApplicationDelegateAdaptor(CockpitAppDelegate.self) private var appDelegate
   @State private var startup: CockpitStartup
   init() {
-    CockpitCloudSync.restoreExplicitEnablement()
     prepareDependencies {
       try! $0.bootstrapDatabase()
       $0.backgroundTime = BackgroundTimeWiring.client
@@ -220,6 +219,7 @@ private struct CockpitRootView: View {
 @MainActor
 private extension CockpitRootView {
   func handleForegroundArrival() async {
+    await startup.start()
     guard scenePhase == .active else {
       await morningPrep.foregroundDidChange(isActive: false)
       return

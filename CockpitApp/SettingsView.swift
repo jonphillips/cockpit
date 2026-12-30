@@ -10,6 +10,7 @@ struct SettingsView: View {
   let morningPrep: MorningPrep
   let startup: CockpitStartup
   let offerAlerts: OfferAlertsModel
+  @AppStorage(CockpitCloudSync.disabledOnDeviceKey) private var syncHeld = false
   @FetchOne(ComposingDevice.all) private var designation: ComposingDevice?
   @FetchOne(DeviceState.all) private var deviceState: DeviceState?
   @State private var gmailAuthorizationProbe = GmailAuthorizationProbe()
@@ -19,7 +20,12 @@ struct SettingsView: View {
     @Bindable var model = model
     NavigationStack(path: $model.settingsPath) {
       List {
-        if startup.syncEnabled {
+        if syncHeld {
+          Section("iCloud") {
+            Button("Enable iCloud Sync") { Task { await startup.enableCloud() } }
+          }
+        }
+        if startup.syncEnabled && !syncHeld {
           Section("Composing") {
             Text(designation?.deviceName ?? "No composing device")
             if designation?.deviceID != deviceState?.deviceID {

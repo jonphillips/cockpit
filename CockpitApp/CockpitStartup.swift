@@ -20,7 +20,7 @@ final class CockpitStartup {
 
   func start() async {
     if let startupTask { await startupTask.value; return }
-    guard !ready else { return }
+    guard !ready || (syncEnabled && !engine.isRunning) else { return }
     let task = Task { await self.startOnce() }
     startupTask = task
     await task.value
@@ -43,12 +43,24 @@ final class CockpitStartup {
       try await ComposingDeviceOperations.downloadIfNeeded(in: database) {
         try await engine.fetchChanges()
       }
+      try CockpitStorage.applyLaunchClassifications(in: database)
       let name = deviceName
       try await database.write { db in try ComposingDeviceOperations.claimIfIPad(name: name, in: db) }
       ready = true
     } catch {
       self.error = error.localizedDescription
     }
+  }
+
+  func prepareForUnattended() async {
+    let waiting = (try? await database.read { try ComposingDeviceOperations.isWaiting(in: $0) }) ?? true
+    if !waiting { await start() }
+  }
+
+  func enableCloud() async {
+    CockpitCloudSync.enableOnThisDevice()
+    ready = false
+    await start()
   }
 
   func designate() async {
