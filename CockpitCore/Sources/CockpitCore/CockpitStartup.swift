@@ -83,7 +83,7 @@ public final class CockpitStartup {
   private func finishStartup() async {
     error = nil
     let result = await startEngine()
-    guard enabled() else { return }
+    guard enabled() else { openWithoutCloud(); return }
     guard result == .started else {
       if !ready {
         if result == .unavailable("noAccount") {
@@ -97,14 +97,23 @@ public final class CockpitStartup {
     do {
       try await ComposingDeviceOperations.downloadIfNeeded(
         in: database, fetch: fetch, isAvailable: isAvailable)
-      guard enabled() else { return }
-      try CockpitStorage.applyLaunchClassifications(in: database)
+      guard enabled() else { openWithoutCloud(); return }
       let name = deviceName
       try await database.write { try ComposingDeviceOperations.claimIfIPad(name: name, in: $0) }
       ready = true
     } catch {
+      guard enabled() else { openWithoutCloud(); return }
       if !ready { self.error = "iCloud isn't available right now." }
     }
+  }
+
+  /// Sync is off, by Jon's choice or because the account changed while starting. Nothing is left to
+  /// wait for, so the app opens on its local data.
+  private func openWithoutCloud() {
+    syncEnabled = false
+    try? CockpitStorage.applyLaunchClassifications(in: database)
+    error = nil
+    ready = true
   }
 
   public func enableCloud() async {
@@ -126,9 +135,6 @@ public final class CockpitStartup {
   public func useWithoutCloud() {
     stopEngine()
     disableSync()
-    syncEnabled = false
-    try? CockpitStorage.applyLaunchClassifications(in: database)
-    error = nil
-    ready = true
+    openWithoutCloud()
   }
 }

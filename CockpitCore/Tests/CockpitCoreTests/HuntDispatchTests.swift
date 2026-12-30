@@ -158,6 +158,29 @@ struct HuntDispatchTests {
     }
   }
 
+  @Test(arguments: [true, false]) @MainActor
+  func startupOpensWhenAnAccountChangeTurnsSyncOffMidway(duringStart: Bool) async throws {
+    let enabled = Mutex(true)
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { enabled.withLock { $0 } }
+    } operation: {
+      let device = try HuntDevice()
+      let startup = CockpitStartup(
+        deviceName: "iPad", database: device.database, enabled: { enabled.withLock { $0 } },
+        startEngine: {
+          if duringStart { enabled.withLock { $0 = false } }
+          return .started
+        },
+        fetch: { enabled.withLock { $0 = false } }, isAvailable: { false },
+        stopEngine: {}, enableSync: {}, disableSync: {})
+      await startup.start()
+      #expect(startup.ready)
+      #expect(startup.error == nil)
+      #expect(!startup.syncEnabled)
+      #expect(try await device.database.read { try ComposingDeviceOperations.state(in: $0)?.firstDownloadAt } == nil)
+    }
+  }
+
   @Test @MainActor func downloadedStartupDoesNotWaitForCloud() async throws {
     try await withDependencies {
       $0.cockpitSyncEnabled = { true }
