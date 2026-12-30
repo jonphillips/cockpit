@@ -3,10 +3,10 @@
 Status: Dispatched
 Summary: Fixes all 13 open bugs from the 2026-12-29 hunt, so Cockpit is ready for sync to be turned on. Only pieces that matter sync, and four settings travel (Dispatch 1). The Edition survives a second device (Dispatch 2). One device composes, a new device waits for its first download, and signing out of iCloud loses nothing (Dispatch 3). The same feed, correction or offer is no longer doubled, and mail that returns to the Inbox returns to Today (Dispatch 4). A gap in the shared SQLiteData copy is closed (Dispatch 5). Sync stays off throughout.
 
-Takes every line in [bugs.md](../bugs.md) as of 2026-12-29. The decisions are DECISIONS §45 and §46; this plan PR also amends the
+Takes every line in [bugs.md](../../bugs.md) as of 2026-12-29. The decisions are DECISIONS §45 and §46; this plan PR also amends the
 contract's §2 and §3, ADR-0001 D6 and ADR-0002 D9. If a step seems to need another decision, stop and raise a `question-for-architect`.
 
-**The failing tests are written.** They're in [the hunt](../reviews/2026-12-29-bug-hunt.md) § The failing tests, and all 19 still fail
+**The failing tests are written.** They're in [the hunt](../../reviews/2026-12-29-bug-hunt.md) § The failing tests, and all 19 still fail
 at b28238c. `HuntDevice` and its helpers are already in `CockpitCoreTests/HuntDevice.swift`; copy `pair` and `settle` from
 `HuntDispatchTests`. Copy only the tests a dispatch names. Some assert something this plan changed, and the dispatch says how to
 rewrite each one. Once step 1 is in, a piece that doesn't matter no longer reaches the second device, so a test that calls
@@ -255,7 +255,7 @@ A row put back in between has `_isDeleted = false` by then, loses its metadata a
 
 ## Not in this effort
 
-**Turning sync on.** What the rollout inherits from this is in [open-questions.md](../open-questions.md).
+**Turning sync on.** What the rollout inherits from this is in [open-questions.md](../../open-questions.md).
 
 **Verification:** per `docs/verification.md`. Name in the PRs as unverified: anything that needs real iCloud, including a real sign-out,
 and Dispatch 1's and 2's migrations against Jon's real rows.

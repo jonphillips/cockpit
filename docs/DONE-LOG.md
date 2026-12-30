@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-30 — Safe to sync: putting a piece back during a send (`effort/before-sync`)
+
+- **Result:** Added the Later restoration regression and control tests for the SQLiteData patch merged in jon-platform #422. The regression uses the existing timing helper, so a delayed send can miss the race.
+- **Verification:** Ran against 9eaa2de (pushed to origin/effort/before-sync). Passed: swift test --package-path CockpitCore; scripts/check-drift.sh; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache; swift test --package-path CockpitCore --filter HuntDispatchTests/puttingAPieceBackInLaterDuringASendKeepsItInICloud. Failed: none. 647 tests passed; build and lint passed. Real iCloud behavior remains unverified.
+- **Waits:** 15 polls (0 short), 1.0M of 6.9M input
+
 ## 2026-12-30 — Safe to sync: no doubles, and mail that comes back · Dispatch 4 (`effort/before-sync`)
 
 - **Result:** Derived Stream and offer Find identities, reconciled concurrent corrections, and restored returned Gmail messages without overriding Clear or triggering Trash.
