@@ -76,7 +76,7 @@ struct CockpitFetchTests {
         LibraryMembership.Draft(LibraryMembership(contentPieceID: pieceID, addedAt: now, admittedBy: "explicit"))
       }.execute(db)
       try TodayAttention.insert {
-        TodayAttention.Draft(contentPieceID: pieceID, clearedAt: now)
+        TodayAttention.Draft(contentPieceID: pieceID, clearedAt: now, reason: .cleared)
       }.execute(db)
       try GmailDispositionLogEntry.insert {
         GmailDispositionLogEntry.Draft(GmailDispositionLogEntry(

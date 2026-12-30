@@ -97,12 +97,10 @@ public final class FollowingModel {
   }
 
   private func save(_ draft: StreamDraft, original: StreamDraft? = nil) async -> Bool {
-    let streamID = draft.id ?? uuid()
-    let interestAreaID = uuid()
     do {
-      try await database.write { db in
+      _ = try await database.write { db in
         try StreamOperations.save(
-          draft, original: original, streamID: streamID, interestAreaID: interestAreaID, in: db
+          draft, original: original, in: db
         )
       }
       errorMessage = nil

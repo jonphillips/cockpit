@@ -102,6 +102,7 @@ extension GmailInboxIngestor {
         if let labels, labels.isInInbox {
           try await database.write { db in
             try Artifact.find(artifactID).update { $0.providerIsUnread = #bind(labels.isUnread) }.execute(db)
+            try TodayAttentionOperations.markReturned(providerID: providerID, at: date, in: db)
           }
         } else {
           cleared += try await database.write { db in

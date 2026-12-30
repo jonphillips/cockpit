@@ -1,23 +1,23 @@
 import Foundation
 import SQLiteData
 
-/// The local resolution marker for a Gmail-backed Today concern. It records the reason a concern is
-/// no longer live on Today: either a user's explicit `Clear`, or reconciliation clearing a message
-/// that left the Inbox in Gmail *on its own* — archived/trashed directly in Gmail, not through
-/// Cockpit (ADR-0002 D9). A Cockpit-initiated Archive/Trash is deliberately *not* recorded here; that
-/// departure is tracked reversibly in the disposition log so Undo can restore the row. The marker is
-/// terminal (nothing un-clears it), which is why reconciliation must stay external-only. Recording a
-/// clear performs no provider mutation and leaves Library/Later custody untouched.
+public enum TodayAttentionReason: String, Codable, QueryBindable, Sendable {
+  case cleared, departed, returned
+}
+
+/// A local record of explicit attention and Gmail Inbox transitions.
 @Table("todayAttentions")
 public struct TodayAttention: Equatable, Identifiable, Sendable {
   @Column(primaryKey: true) public let contentPieceID: ContentPiece.ID
   public let clearedAt: Date
+  public let reason: TodayAttentionReason
 
   public var id: ContentPiece.ID { contentPieceID }
 
-  public init(contentPieceID: ContentPiece.ID, clearedAt: Date) {
+  public init(contentPieceID: ContentPiece.ID, clearedAt: Date, reason: TodayAttentionReason = .cleared) {
     self.contentPieceID = contentPieceID
     self.clearedAt = clearedAt
+    self.reason = reason
   }
 }
 
@@ -41,9 +41,22 @@ public enum TodayAttentionOperations {
     else { throw Failure.notGmailContentPiece }
 
     try TodayAttention.insert {
-      TodayAttention.Draft(contentPieceID: id, clearedAt: date)
-    } onConflictDoUpdate: { _ in
-      // The first explicit resolution is the durable explanation; repeating Clear is idempotent.
+      TodayAttention.Draft(contentPieceID: id, clearedAt: date, reason: .cleared)
+    } onConflictDoUpdate: { row in
+      row.reason = #bind(TodayAttentionReason.cleared)
+      row.clearedAt = #bind(date)
+    }.execute(db)
+  }
+
+  public static func markReturned(providerID: String, at date: Date, in db: Database) throws {
+    guard let artifact = try Artifact.where({
+      $0.transport.eq(StreamTransport.gmail) && $0.providerID.eq(providerID)
+    }).fetchOne(db), let pieceID = artifact.contentPieceID,
+      try TodayAttention.find(pieceID).fetchOne(db)?.reason == .departed
+    else { return }
+    try TodayAttention.find(pieceID).update {
+      $0.reason = #bind(TodayAttentionReason.returned)
+      $0.clearedAt = #bind(date)
     }.execute(db)
   }
 
@@ -78,9 +91,18 @@ public enum TodayAttentionOperations {
         $0.transport.eq(StreamTransport.gmail) && $0.providerID.eq(providerID)
       }).select { DepartedGmailArtifactLookup.Columns(contentPieceID: $0.contentPieceID) }
         .fetchOne(db)), let contentPieceID = artifact.contentPieceID else { continue }
-      try TodayAttention.insert {
-        TodayAttention.Draft(contentPieceID: contentPieceID, clearedAt: date)
-      } onConflictDoUpdate: { _ in }.execute(db)
+      if let existing = try TodayAttention.find(contentPieceID).fetchOne(db) {
+        guard existing.reason == .returned else { continue }
+        try TodayAttention.find(contentPieceID).update {
+          $0.reason = #bind(TodayAttentionReason.departed)
+          $0.clearedAt = #bind(date)
+        }.execute(db)
+      } else {
+        try TodayAttention.insert {
+          TodayAttention.Draft(TodayAttention(
+            contentPieceID: contentPieceID, clearedAt: date, reason: .departed))
+        }.execute(db)
+      }
       cleared += 1
     }
     return cleared

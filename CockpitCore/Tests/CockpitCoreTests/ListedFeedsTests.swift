@@ -14,13 +14,12 @@ struct ListedFeedsTests {
 
   @Test("Listed posture persists, clears Essential, and rejects Gmail")
   func streamPosture() async throws {
-    let streamID = UUID(97_001)
-    let areaID = UUID(97_002)
+    let streamID = ContentIdentity.uuidV5(namespace: ContentIdentity.cockpitNamespace, name: "stream:rss:https://example.com/feed")
     let draft = StreamDraft(
       name: "Listed", publisher: "Publisher", transport: .rss, locator: "https://example.com/feed",
       handling: .listed, isEssential: true)
     try await database.write { db in
-      try StreamOperations.save(draft, streamID: streamID, interestAreaID: areaID, in: db)
+      try StreamOperations.save(draft, in: db)
       let maybeStream = try Stream.find(streamID).fetchOne(db)
       let stream = try #require(maybeStream)
       #expect(stream.handling == .listed)
@@ -29,7 +28,7 @@ struct ListedFeedsTests {
         try StreamOperations.save(
           StreamDraft(name: "Mail", publisher: "Publisher", transport: .gmail,
             locator: "sender@example.com", handling: .listed),
-          streamID: UUID(97_003), interestAreaID: areaID, in: db)
+          in: db)
       }
     }
   }

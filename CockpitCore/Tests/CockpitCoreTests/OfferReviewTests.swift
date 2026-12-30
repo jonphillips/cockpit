@@ -51,7 +51,7 @@ struct OfferReviewTests {
     try await seed(wineNewsletter, messageID: "wine-news", role: .wine, treatment: .newsletter, receivedAt: 60)
     try await database.write { db in
       try TodayAttention.insert {
-        TodayAttention.Draft(contentPieceID: cleared, clearedAt: .distantPast)
+        TodayAttention.Draft(contentPieceID: cleared, clearedAt: .distantPast, reason: .cleared)
       }.execute(db)
       try StreamOperations.saveRoutingRule(
         ContentRoleRoutingRule(locator: "mail-muted@example.com", role: .offers, isMuted: true), in: db)

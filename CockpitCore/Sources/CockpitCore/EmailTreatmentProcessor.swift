@@ -116,7 +116,7 @@ public struct EmailTreatmentProcessor: Sendable {
     try await database.write { db in
       let details = try persist(output, in: db)
       if let find = output.find {
-        try PendingFindOperations.persist([find], for: output.contentPieceID, in: db)
+        try PendingFindOperations.persistOffer(find, for: output.contentPieceID, in: db)
       }
       return details
     }

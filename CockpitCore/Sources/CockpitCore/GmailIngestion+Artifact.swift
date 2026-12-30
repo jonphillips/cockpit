@@ -12,6 +12,9 @@ extension GmailInboxIngestor {
     message: GmailInboxMessage, artifactID: UUID, providerID: String, accountID: String,
     pieceID: ContentPiece.ID, acquiredAt: Date, in db: Database
   ) throws {
+    if message.labelIDs.contains("INBOX") {
+      try TodayAttentionOperations.markReturned(providerID: providerID, at: acquiredAt, in: db)
+    }
     let provenance = GmailArtifactProvenance.make(accountID: accountID, message: message)
     let provenanceJSON = String(data: try JSONEncoder().encode(provenance), encoding: .utf8)
     let matchedStreamID = try GmailStreamResolver.streamID(

@@ -91,6 +91,21 @@ public enum PendingFindOperations {
     }
   }
 
+  /// An offer has one proposal regardless of the model's wording. Preserve any earlier decision.
+  static func persistOffer(_ find: JudgmentFind, for pieceID: ContentPiece.ID, in db: Database) throws {
+    guard try PendingFind.where({ $0.contentPieceID.eq(pieceID) }).fetchOne(db) == nil,
+      !IdeaFindKind.matches(find.kind) else { return }
+    let id = ContentIdentity.uuidV5(
+      namespace: ContentIdentity.cockpitNamespace, name: "offer-find:" + pieceID.uuidString)
+    let hints = try encodeHints(find.hints)
+    try PendingFind.insert {
+      PendingFind.Draft(PendingFind(
+        id: id, contentPieceID: pieceID, kind: find.kind, name: find.name,
+        descriptor: find.descriptor, rationale: find.rationale, sourceURL: find.sourceURL,
+        hints: hints))
+    }.execute(db)
+  }
+
   /// The stable identity used by extracted Finds, also used when Jon declares a Find from the Reader.
   public static func id(
     kind: String, name: String, sourceURL: String?, for contentPieceID: ContentPiece.ID

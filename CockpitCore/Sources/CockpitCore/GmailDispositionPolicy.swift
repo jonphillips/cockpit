@@ -74,6 +74,7 @@ public enum GmailDispositionPolicyOperations {
     var ids: [ContentPiece.ID] = []
     for kind in try enabledKinds(in: db) {
       for id in try candidatePieceIDs(for: kind, in: db) where try !hasTrashLogEntry(forContentPieceID: id, in: db) {
+        if try TodayAttention.find(id).fetchOne(db)?.reason == .returned { continue }
         if !ids.contains(id) { ids.append(id) }
       }
     }
