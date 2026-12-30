@@ -16,7 +16,7 @@ extension ContentPieceReaderModel {
   public func correctIsSubstantivePrimary(to value: Bool) async {
     guard let id = row?.id else { return }
     await run {
-      try ContentPiece.find(id).update { $0.isSubstantivePrimary = #bind(value) }.execute($0)
+      try EditionOperations.correctIsSubstantivePrimary(for: id, to: value, in: $0)
     }
   }
 }

@@ -12,6 +12,7 @@ public struct FollowingRequest: CockpitFetchKeyRequest {
     public let handling: StreamHandling
     public let locator: String
     public let handlingGuidance: String
+    public let isGrabBag: Bool
     public let isEssential: Bool
     public let followState: StreamFollowState
     public let health: StreamHealth?
@@ -46,6 +47,7 @@ public struct FollowingRequest: CockpitFetchKeyRequest {
           handling: $0.handling,
           locator: $0.locator,
           handlingGuidance: $0.handlingGuidance,
+          isGrabBag: $0.isGrabBag,
           isEssential: $0.isEssential,
           followState: $0.followState,
           health: $2.health,

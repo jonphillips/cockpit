@@ -54,6 +54,7 @@ public enum StreamOperations {
 
   public static func save(
     _ draft: StreamDraft,
+    original: StreamDraft? = nil,
     streamID: Stream.ID,
     interestAreaID: InterestArea.ID,
     in db: Database
@@ -70,35 +71,19 @@ public enum StreamOperations {
     }
     let isEssential = draft.handling == .listed ? false : draft.isEssential
 
-    let interestArea = try matchingInterestArea(named: interestAreaName, in: db)
-      ?? InterestArea(id: interestAreaID, name: interestAreaName)
-    if try InterestArea.find(interestArea.id).fetchOne(db) == nil {
-      try InterestArea.insert { InterestArea.Draft(interestArea) }.execute(db)
-    }
-
     if let id = draft.id {
-      guard try Stream.find(id).fetchOne(db) != nil else { throw Failure.missingStream }
-      try Stream.find(id)
-        .update {
-          $0.name = #bind(name)
-          $0.publisher = #bind(publisher)
-          $0.interestAreaID = #bind(interestArea.id)
-          $0.transport = #bind(draft.transport)
-          $0.locator = #bind(locator)
-          $0.handling = #bind(draft.handling)
-          $0.handlingGuidance = #bind(draft.handlingGuidance)
-          $0.isEssential = #bind(isEssential)
-          $0.isGrabBag = #bind(draft.isGrabBag)
-        }
-        .execute(db)
+      try update(
+        id, draft: draft, original: original, name: name, publisher: publisher, locator: locator,
+        interestAreaName: interestAreaName, interestAreaID: interestAreaID, isEssential: isEssential, in: db)
     } else {
+      let areaID = try resolveInterestArea(interestAreaName, id: interestAreaID, in: db)
       try Stream.insert {
         Stream.Draft(
           Stream(
             id: streamID,
             name: name,
             publisher: publisher,
-            interestAreaID: interestArea.id,
+            interestAreaID: areaID,
             transport: draft.transport,
             locator: locator,
             handling: draft.handling,
@@ -112,7 +97,7 @@ public enum StreamOperations {
 
     // This is a deterministic relationship repair, not Gmail acquisition or a provider action.
     // It lets a manually configured Feed Me-style Stream claim already-ingested matching mail.
-    if draft.transport == .gmail {
+    if draft.transport == .gmail && (original == nil || original?.transport != draft.transport || original?.locator != draft.locator) {
       let linked = try GmailStreamResolver.linkUnresolvedArtifacts(in: db)
       if !linked.isEmpty {
         _ = try EmailTreatmentOperations.classify(emailContentPieceIDs: linked, in: db)
@@ -153,11 +138,57 @@ public enum StreamOperations {
     }
   }
 
+  private static func resolveInterestArea(
+    _ name: String, id: InterestArea.ID, in db: Database
+  ) throws -> InterestArea.ID {
+    if let area = try matchingInterestArea(named: name, in: db) { return area.id }
+    try InterestArea.insert { InterestArea.Draft(InterestArea(id: id, name: name)) }.execute(db)
+    return id
+  }
+
   private static func matchingInterestArea(named name: String, in db: Database) throws -> InterestArea? {
     try InterestArea.all.fetchAll(db)
       .filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }
       .sorted { $0.id.uuidString < $1.id.uuidString }
       .first
+  }
+}
+
+extension StreamOperations {
+  private static func update(
+    _ id: Stream.ID, draft: StreamDraft, original: StreamDraft?, name: String, publisher: String,
+    locator: String, interestAreaName: String, interestAreaID: InterestArea.ID, isEssential: Bool,
+    in db: Database
+  ) throws {
+    guard try Stream.find(id).fetchOne(db) != nil else { throw Failure.missingStream }
+    if original?.name != draft.name {
+      try Stream.find(id).update { $0.name = #bind(name) }.execute(db)
+    }
+    if original?.publisher != draft.publisher {
+      try Stream.find(id).update { $0.publisher = #bind(publisher) }.execute(db)
+    }
+    if original?.interestAreaName != draft.interestAreaName {
+      let areaID = try resolveInterestArea(interestAreaName, id: interestAreaID, in: db)
+      try Stream.find(id).update { $0.interestAreaID = #bind(areaID) }.execute(db)
+    }
+    if original?.transport != draft.transport {
+      try Stream.find(id).update { $0.transport = #bind(draft.transport) }.execute(db)
+    }
+    if original?.locator != draft.locator {
+      try Stream.find(id).update { $0.locator = #bind(locator) }.execute(db)
+    }
+    if original?.handling != draft.handling {
+      try Stream.find(id).update { $0.handling = #bind(draft.handling) }.execute(db)
+    }
+    if original?.handlingGuidance != draft.handlingGuidance {
+      try Stream.find(id).update { $0.handlingGuidance = #bind(draft.handlingGuidance) }.execute(db)
+    }
+    if original?.isEssential != draft.isEssential || (draft.handling == .listed && original?.handling != .listed) {
+      try Stream.find(id).update { $0.isEssential = #bind(isEssential) }.execute(db)
+    }
+    if original?.isGrabBag != draft.isGrabBag {
+      try Stream.find(id).update { $0.isGrabBag = #bind(draft.isGrabBag) }.execute(db)
+    }
   }
 }
 

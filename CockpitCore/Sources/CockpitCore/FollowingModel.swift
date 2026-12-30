@@ -16,6 +16,7 @@ public final class FollowingModel {
 
   public var addURL = ""
   public var proposedStream: StreamDraft?
+  @ObservationIgnored private var originalStream: StreamDraft?
   public var editingStream: StreamDraft?
   public var routingRules: [ContentRoleRoutingRule] = []
   public var discoveredLocators: [DiscoveredLocator] = []
@@ -72,14 +73,17 @@ public final class FollowingModel {
       interestAreaName: row.interestAreaName ?? "General",
       handling: row.handling,
       handlingGuidance: row.handlingGuidance,
-      isEssential: row.isEssential
+      isEssential: row.isEssential,
+      isGrabBag: row.isGrabBag
     )
+    originalStream = editingStream
   }
 
   public func saveEditingButtonTapped() async {
     guard let editingStream else { return }
-    if await save(editingStream) {
+    if await save(editingStream, original: originalStream) {
       self.editingStream = nil
+      originalStream = nil
     }
   }
 
@@ -92,13 +96,13 @@ public final class FollowingModel {
     }
   }
 
-  private func save(_ draft: StreamDraft) async -> Bool {
+  private func save(_ draft: StreamDraft, original: StreamDraft? = nil) async -> Bool {
     let streamID = draft.id ?? uuid()
     let interestAreaID = uuid()
     do {
       try await database.write { db in
         try StreamOperations.save(
-          draft, streamID: streamID, interestAreaID: interestAreaID, in: db
+          draft, original: original, streamID: streamID, interestAreaID: interestAreaID, in: db
         )
       }
       errorMessage = nil

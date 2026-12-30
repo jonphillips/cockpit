@@ -92,8 +92,15 @@ public enum EditionOperations {
     guard let entry = try EditionEntry.find(entryID).fetchOne(db) else {
       throw Failure.missingEntry(entryID)
     }
-    try ContentPiece.find(entry.contentPieceID).update {
+    try correctIsSubstantivePrimary(for: entry.contentPieceID, to: value, in: db)
+  }
+
+  public static func correctIsSubstantivePrimary(
+    for id: ContentPiece.ID, to value: Bool, in db: Database
+  ) throws {
+    try ContentPiece.find(id).update {
       $0.isSubstantivePrimary = #bind(value)
+      $0.isSubstantivePrimaryCorrected = true
     }.execute(db)
   }
 
@@ -120,13 +127,19 @@ public enum EditionOperations {
     let subjectsJSON = encodeSubjects(outcome.subjects)
     let currentCompleteness = try ContentPiece.find(outcome.contentPieceID)
       .select(\.bodyCompleteness).fetchOne(db) ?? nil
+    let corrected = try ContentPiece.find(outcome.contentPieceID)
+      .select(\.isSubstantivePrimaryCorrected).fetchOne(db) ?? false
     let completeness = currentCompleteness ?? outcome.bodyCompleteness
     try ContentPiece.find(outcome.contentPieceID).update {
       $0.subjects = #bind(subjectsJSON)
       $0.summary = #bind(outcome.summary)
-      $0.isSubstantivePrimary = #bind(outcome.isSubstantivePrimary)
       $0.bodyCompleteness = #bind(completeness)
     }.execute(db)
+    if !corrected {
+      try ContentPiece.find(outcome.contentPieceID).update {
+        $0.isSubstantivePrimary = #bind(outcome.isSubstantivePrimary)
+      }.execute(db)
+    }
   }
 
   /// The set of ContentPieces carried by at least one Essential Stream. This is a **stream-level**

@@ -243,6 +243,7 @@ extension GmailInboxIngestor {
       summary: existing?.summary,
       subjects: existing?.subjects,
       isSubstantivePrimary: existing?.isSubstantivePrimary,
+      isSubstantivePrimaryCorrected: existing?.isSubstantivePrimaryCorrected ?? false,
       bodyCompleteness: BodyCompletenessDetector.detect(normalizedText: message.normalizedText)
         ?? existing?.bodyCompleteness,
       createdAt: existing?.createdAt ?? acquiredAt

@@ -429,4 +429,58 @@ struct HuntDispatchTests {
     #expect(summary == "s")
   }
 
+  @Test @MainActor func savingAnOpenStreamEditorKeepsAnotherDevicesEdit() async throws {
+    let (ipad, iphone) = try await pair { try await $0.seedFeedPiece(1) }
+    try await ipad.database.write { db in
+      try CockpitCore.Stream.find(stream(1)).update { $0.isGrabBag = true }.execute(db)
+    }
+    let model = withDependencies { $0.defaultDatabase = ipad.database } operation: { FollowingModel() }
+    try await model.$following.load()
+    model.editButtonTapped(try #require(model.rows.first))
+    try await iphone.database.write { db in
+      try CockpitCore.Stream.find(stream(1)).update { $0.isEssential = true }.execute(db)
+    }
+    try await iphone.sync()
+    try await ipad.fetch()
+    model.editingStream?.name = "Renamed"
+    await model.saveEditingButtonTapped()
+    let row = try #require(try await ipad.database.read { try CockpitCore.Stream.find(stream(1)).fetchOne($0) })
+    #expect(row.name == "Renamed")
+    #expect(row.isEssential)
+    #expect(row.isGrabBag)
+  }
+  @Test func pollingAnUnchangedFeedQueuesNothing() async throws {
+    let ipad = try HuntDevice()
+    try await ipad.launch()
+    try await ipad.poll()
+    try await ipad.sync()
+    #expect(ipad.engine.private.state.pendingRecordZoneChanges.isEmpty)
+    try await ipad.poll()
+    #expect(ipad.engine.private.state.pendingRecordZoneChanges.isEmpty)
+  }
+  @Test func jonsPrimaryMaterialCorrectionOutlivesTheNextEdition() async throws {
+    let device = try HuntDevice()
+    try await device.seedFeedPiece(1)
+    _ = try await device.compose(at: t0)
+    let pieceID = try await device.onlyPieceID()
+    try await device.database.write { db in
+      let entry = try #require(try EditionEntry.fetchOne(db))
+      try EditionOperations.correctIsSubstantivePrimary(entry.id, to: false, in: db)
+    }
+    _ = try await device.compose(at: t0 + 86_400)
+    let value = try await device.database.read { try ContentPiece.find(pieceID).fetchOne($0)?.isSubstantivePrimary }
+    #expect(value == false)
+  }
+  private func pair(
+    _ seed: @Sendable (HuntDevice) async throws -> Void
+  ) async throws -> (HuntDevice, HuntDevice) {
+    let ipad = try HuntDevice()
+    try await ipad.launch()
+    try await seed(ipad)
+    try await ipad.sync()
+    let iphone = try HuntDevice(cloudOf: ipad)
+    try await iphone.launch()
+    try await iphone.fetch()
+    return (ipad, iphone)
+  }
 }
