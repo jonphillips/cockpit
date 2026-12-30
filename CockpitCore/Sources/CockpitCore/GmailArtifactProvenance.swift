@@ -20,6 +20,7 @@ public struct GmailArtifactProvenance: Codable, Equatable, Sendable {
   public let ccRecipientCount: Int
   /// Legacy rows decode as `nil`, which is interpreted as Primary.
   public var inboxCategory: GmailInboxCategory? = nil
+  public var receivedAt: Date? = nil
 
   static func make(accountID: String, message: GmailInboxMessage) -> Self {
     Self(
@@ -35,7 +36,7 @@ public struct GmailArtifactProvenance: Codable, Equatable, Sendable {
       dkimDomain: GmailHeaderParser.dkimDomain(from: message.header(named: "DKIM-Signature")),
       toRecipientCount: GmailHeaderParser.recipientCount(in: message.header(named: "To")),
       ccRecipientCount: GmailHeaderParser.recipientCount(in: message.header(named: "Cc")),
-      inboxCategory: message.inboxCategory
+      inboxCategory: message.inboxCategory, receivedAt: message.internalDate
     )
   }
 

@@ -85,8 +85,9 @@ public enum ComposingDeviceOperations {
     @Dependency(\.cockpitSyncEnabled) var syncEnabled
     guard syncEnabled() else { return true }
     guard try canCompose(in: db), let designation = try designation(in: db) else { return false }
-    return try Artifact.where { $0.contentPieceID.eq(pieceID) }
-      .fetchAll(db).contains { $0.transport == .gmail && $0.acquiredAt > designation.designatedAt }
+    guard let receivedAt = try GmailArtifactProvenance.latest(forContentPiece: pieceID, in: db)?.receivedAt
+    else { return false }
+    return receivedAt > designation.designatedAt
   }
 }
 
