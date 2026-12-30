@@ -33,6 +33,43 @@ struct HuntDispatchTests {
     }
   }
 
+  @Test func followingAFeedHeldTwiceKeepsTheActiveOne() async throws {
+    let device = try HuntDevice()
+    try await device.database.write { db in
+      for (n, state) in [(1, StreamFollowState.stopped), (2, .active)] {
+        try CockpitCore.Stream.insert {
+          CockpitCore.Stream.Draft(CockpitCore.Stream(id: stream(n), name: "Feed", publisher: "Publisher",
+            transport: .rss, locator: "https://example.com/feed"))
+        }.execute(db)
+        try StreamOperations.setFollowState(state, for: stream(n), in: db)
+      }
+      let id = try StreamOperations.save(
+        StreamDraft(name: "Feed", publisher: "Publisher", locator: "https://example.com/feed"), in: db)
+      #expect(id == stream(2))
+      #expect(try StreamOperations.activeStreams(in: db).map(\.id) == [stream(2)])
+    }
+  }
+
+  @Test(arguments: [true, false]) func theLaterCorrectionWins(laterArrivesFirst: Bool) async throws {
+    let device = try HuntDevice()
+    func correction(_ n: Int, at date: Date) -> PersonalKnowledgeClaim {
+      PersonalKnowledgeClaim(id: piece(n), kind: .taste, claim: "Claim \(n)", provenance: .correction,
+        correctsID: piece(1), createdAt: date)
+    }
+    let original = PersonalKnowledgeClaim(id: piece(1), kind: .taste, claim: "Claim 1",
+      provenance: .directTeaching, status: .superseded, supersededByID: piece(9), createdAt: t0)
+    // The earlier correction has the higher ID, so only its date can lose it.
+    let rows = [correction(9, at: t0 + 1), original, correction(2, at: t0 + 2)]
+    try await device.database.write { db in
+      for row in laterArrivesFirst ? rows.reversed() : rows {
+        try PersonalKnowledgeClaim.insert { PersonalKnowledgeClaim.Draft(row) }.execute(db)
+      }
+      let claims = try PersonalKnowledgeClaim.fetchAll(db)
+      #expect(claims.filter { $0.status == .current }.map(\.id) == [piece(2)])
+      #expect(claims.filter { $0.status == .superseded }.allSatisfy { $0.supersededByID == piece(2) })
+    }
+  }
+
   @Test func normalizedStreamKeysPreserveDistinctFeeds() async throws {
     let device = try HuntDevice()
     try await device.database.write { db in

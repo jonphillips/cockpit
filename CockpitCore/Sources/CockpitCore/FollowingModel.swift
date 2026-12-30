@@ -8,7 +8,6 @@ import SQLiteData
 public final class FollowingModel {
   @ObservationIgnored @Dependency(\.defaultDatabase) private var database
   @ObservationIgnored @Dependency(\.feedClient) private var feedClient
-  @ObservationIgnored @Dependency(\.uuid) private var uuid
   @ObservationIgnored private let morningPrep: MorningPrep?
   @ObservationIgnored @CockpitFetch(FollowingRequest()) public var following = .init()
   @ObservationIgnored @CockpitFetch(TransactionalCorrectionRequest())

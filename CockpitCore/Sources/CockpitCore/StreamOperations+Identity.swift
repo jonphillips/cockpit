@@ -5,7 +5,7 @@ extension StreamOperations {
   static func normalizedLocator(_ locator: String, transport: StreamTransport) -> String {
     let trimmed = locator.trimmingCharacters(in: .whitespacesAndNewlines)
     if transport == .gmail { return GmailSeriesKey.normalizedListID(trimmed) ?? "" }
-    if transport != .gmail, let url = URL(string: trimmed), let normalized = ContentIdentity.normalizedURLString(url) {
+    if let url = URL(string: trimmed), let normalized = ContentIdentity.normalizedURLString(url) {
       return normalized
     }
     return ContentIdentity.normalizeText(trimmed)
@@ -26,4 +26,14 @@ extension StreamOperations {
     }
   }
 
+  /// The Stream already following this address. Rows from before derived IDs can hold the same address
+  /// twice, so an active one wins: resuming a stopped twin would follow the feed twice.
+  static func existingStream(
+    locator: String, transport: StreamTransport, in db: Database
+  ) throws -> Stream? {
+    let key = normalizedLocator(locator, transport: transport)
+    let matches = try Stream.where { $0.transport.eq(transport) }.order { $0.id }.fetchAll(db)
+      .filter { normalizedLocator($0.locator, transport: transport) == key }
+    return matches.first { $0.followState == .active } ?? matches.first
+  }
 }

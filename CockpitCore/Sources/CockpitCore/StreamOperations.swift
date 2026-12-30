@@ -77,10 +77,7 @@ public enum StreamOperations {
       try update(
         id, draft: draft, original: original, name: name, publisher: publisher, locator: locator,
         interestAreaName: interestAreaName, interestAreaID: interestAreaID, isEssential: isEssential, in: db)
-    } else if let existing = try Stream.all.fetchAll(db).first(where: {
-      $0.transport == draft.transport && normalizedLocator($0.locator, transport: $0.transport)
-        == normalizedLocator(locator, transport: draft.transport)
-    }) {
+    } else if let existing = try existingStream(locator: locator, transport: draft.transport, in: db) {
       streamID = existing.id
       if existing.followState != .active { try setFollowState(.active, for: existing.id, in: db) }
     } else {
@@ -163,7 +160,6 @@ public enum StreamOperations {
       .first
   }
 }
-
 
 public enum StreamSeed {
   public static let interestArea = InterestArea(

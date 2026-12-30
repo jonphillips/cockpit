@@ -78,14 +78,13 @@ public enum TodayAttentionOperations {
   /// or trashed directly in Gmail, not through Cockpit. This is the write half of the delta-sync
   /// reconciliation (see `GmailInboxAPI.departedChangedIDs`), so the surface reflects the provider
   /// instead of growing without bound. Provider ids that were never ingested, or are not Gmail-backed,
-  /// are skipped. Idempotent — it records the same durable clear a user `Clear` would, and never
-  /// mutates Gmail.
+  /// are skipped. Idempotent, and never mutates Gmail. It records `departed`, so `markReturned` can bring
+  /// the row back; Jon's own `cleared` is left as it is.
   ///
   /// A departure Cockpit *itself* caused (an Archive/Trash still un-reversed in the disposition log) is
   /// deliberately skipped: that row is already hidden from Today by `TodayRequest` and, crucially, is
-  /// still reversible. Writing the terminal attention marker for it would shadow that — a later Undo
-  /// re-adds the message in Gmail and clears the log entry, but nothing un-clears an attention marker,
-  /// so the row would be stranded off Today forever (ADR-0002 D9). Reconciliation is therefore the
+  /// still reversible. Marking it `departed` too would shadow that: after an Undo clears the log entry,
+  /// the row would stay off Today until a later sync saw the message back (ADR-0002 D9). Reconciliation is the
   /// strict complement of Cockpit-initiated disposition, not an overlap.
   /// Returns how many rows it cleared; a Cockpit disposition that can still be undone is skipped (D9).
   @discardableResult
