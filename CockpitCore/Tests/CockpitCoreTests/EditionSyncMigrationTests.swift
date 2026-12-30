@@ -60,6 +60,27 @@ struct EditionSyncMigrationTests {
     #expect(entries.map(\.resolution) == [.dismissed])
   }
 
+  @Test func recomposeRestoresADismissedLegacyEntry() async throws {
+    let device = try HuntDevice()
+    try await device.seedFeedPiece(1)
+    let editionID = EditionDay.editionID(for: t0)
+    try await device.database.write { db in
+      try Edition.insert {
+        Edition.Draft(Edition(id: editionID, date: EditionDay.start(of: t0), state: .open))
+      }.execute(db)
+      try EditionEntry.insert {
+        EditionEntry.Draft(EditionEntry(
+          id: UUID(), editionID: editionID, contentPieceID: piece(1), section: .forYou, rank: 1,
+          entryState: .dismissed, firstAdmittedEditionID: editionID, resolution: .dismissed))
+      }.execute(db)
+    }
+    _ = try await device.compose(at: t0, force: true)
+    let entries = try await device.database.read { try EditionEntry.fetchAll($0) }
+    #expect(entries.map(\.id) == [EditionEntry.id(edition: editionID, piece: piece(1))])
+    #expect(entries.map(\.entryState) == [.admitted])
+    #expect(entries.map(\.resolution) == [nil])
+  }
+
   @Test func backfillUsesStreamsAndResolutions() throws {
     let database = try SQLiteData.defaultDatabase()
     let migrator = CockpitMigrations.makeMigrator()

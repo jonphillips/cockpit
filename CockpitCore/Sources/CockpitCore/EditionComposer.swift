@@ -164,6 +164,13 @@ extension EditionComposer {
         preservedPieces.insert(entry.contentPieceID)
       }
     }
+    // A legacy ID goes before its derived replacement is written. If both exist, the duplicate trigger
+    // copies the old dismissal onto the new entry, and a recompose couldn't bring the piece back.
+    for entry in current where !preservedPieces.contains(entry.contentPieceID)
+      && entry.id != EditionEntry.id(edition: editionID, piece: entry.contentPieceID)
+    {
+      try EditionEntry.find(entry.id).delete().execute(db)
+    }
     try Edition.upsert {
       Edition.Draft(Edition(id: editionID, date: EditionDay.start(of: now), state: .open))
     }.execute(db)
