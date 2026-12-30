@@ -76,7 +76,8 @@ struct EditionPlanner: Sendable {
 }
 
 extension EditionPlanner {
-  /// Entries the day-boundary finaliser just marked `carried` on the prior Edition.
+  /// Pieces whose latest entry before today is `carried`, whichever Edition that's in. A non-Essential
+  /// one comes back only from an Edition of the last 7 days; an Essential one always does.
   func carryovers(
     previousEditionID: Edition.ID?, on date: Date?, excluding excludedContentPieceIDs: Set<ContentPiece.ID>, in db: Database
   ) throws -> [ContentPiece.ID: EditionCarriedPredecessor] {

@@ -167,11 +167,12 @@ public final class EditionModel {
 
   public var edition: Edition? { current.edition }
   public var entries: [CurrentEditionRequest.Row] { current.entries }
-  /// The entry a piece has now. A recompose replaces entries while a Reader may still be open on one,
-  /// so a Reader looks its entry up here instead of keeping the ID it opened with. `nil` once the new
-  /// tail leaves the piece out.
+  /// The entry a piece has now. A recompose can drop or replace an entry while a Reader is still open
+  /// on it, so a Reader looks its entry up here instead of keeping the ID it opened with. `nil` once the
+  /// new tail leaves the piece out, and while yesterday's entry is `carried` and today's tail isn't saved
+  /// yet: a carried entry takes no actions.
   public func entry(for contentPieceID: ContentPiece.ID) -> CurrentEditionRequest.Row? {
-    entries.first { $0.contentPieceID == contentPieceID }
+    entries.first { $0.contentPieceID == contentPieceID && $0.entryState != .carried }
   }
   public var isComposing: Bool {
     if case .composing = compositionState { return true }

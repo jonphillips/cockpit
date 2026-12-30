@@ -1,6 +1,7 @@
 import Foundation
 import Dependencies
 import DependenciesTestSupport
+import LLMClientKit
 import Synchronization
 import Testing
 @testable import CockpitCore
@@ -256,6 +257,23 @@ struct EditionSyncTests {
     #expect(count == 0)
   }
 
+  @MainActor @Test func openReaderHasNoEntryWhileYesterdaysIsCarried() async throws {
+    let device = try HuntDevice()
+    try await device.seedFeedPiece(1)
+    _ = try await device.compose(at: t0)
+    let model = withDependencies {
+      $0.defaultDatabase = device.database
+      $0.date.now = t0 + day
+      $0.modelClient = StubModelClient { _ in throw URLError(.notConnectedToInternet) }
+    } operation: { EditionModel() }
+    try await model.$current.load()
+    #expect(model.entry(for: piece(1))?.entryState == .admitted)
+    await model.recompose()
+    #expect(model.compositionState == .failed)
+    try await model.$current.load()
+    #expect(model.entries.map(\.entryState) == [.carried])
+    #expect(model.entry(for: piece(1)) == nil)
+  }
 
   private func pair(
     _ seed: @Sendable (HuntDevice) async throws -> Void

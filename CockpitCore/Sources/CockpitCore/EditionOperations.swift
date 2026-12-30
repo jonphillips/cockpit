@@ -173,20 +173,6 @@ extension EditionOperations {
     return Set(pieceIDs)
   }
 
-  /// The set of ContentPieces that are **substantive-primary material from an Essential Stream** —
-  /// the exact trigger of the Essential guarantee (IMPLEMENTATION-CONTRACT §1, §3). Read at the day
-  /// boundary, when every carried piece has already been classified, so its stored
-  /// `isSubstantivePrimary` is trustworthy.
-  static func essentialSubstantivePrimaryPieceIDs(in db: Database) throws -> Set<ContentPiece.ID> {
-    let fromEssential = try essentialStreamPieceIDs(in: db)
-    guard !fromEssential.isEmpty else { return [] }
-    let substantivePrimary = try ContentPiece
-      .where { $0.id.in(Array(fromEssential)) && $0.isSubstantivePrimary.eq(true) }
-      .select(\.id)
-      .fetchAll(db)
-    return Set(substantivePrimary)
-  }
-
   /// Encode subjects as a JSON array string for `ContentPiece.subjects`
   /// (IMPLEMENTATION-CONTRACT §1). `nil`/empty subjects clear the column.
   static func encodeSubjects(_ subjects: [String]?) -> String? {

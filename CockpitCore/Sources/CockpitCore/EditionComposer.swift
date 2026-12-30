@@ -64,8 +64,8 @@ public struct EditionComposer: Sendable {
   }
 
   /// Compose today's Edition if it does not already exist. Three phases keep the model call outside
-  /// any database transaction: finalise the prior day and gather a plan (opening a `composing` row),
-  /// judge, then materialise the entries and record the cost as the Edition opens.
+  /// any database transaction: close every earlier Edition and gather a plan,
+  /// judge, then save today's Edition, already `open`, with its entries and cost in one write.
   @discardableResult
   public func composeIfNeeded(
     now: Date, in database: any DatabaseWriter
@@ -199,7 +199,7 @@ extension EditionComposer {
   }
 
   /// Explicit recomposition (IMPLEMENTATION-CONTRACT §3: re-judgment on an explicit "reconsider").
-  /// Judges from scratch, then replaces today's entries in one write; until that write, and if it
+  /// Judges from scratch, then updates today's entries in one write; until that write, and if it
   /// never comes, today's Edition stands. Distinct from `composeIfNeeded`, the once-daily materialiser that is a no-op once today
   /// exists: this is the deliberate retry path for an Edition the user wants rebuilt (an empty one, or
   /// one that predates a Personal Knowledge change). Carryover recomputes from the prior Edition

@@ -289,6 +289,6 @@ private func state(for fixture: Fixture, in db: Database) throws -> FixtureState
     piece: piece,
     edition: edition,
     entry: entry,
-    essentialPieceIDs: try EditionOperations.essentialSubstantivePrimaryPieceIDs(in: db)
+    essentialPieceIDs: try EditionOperations.essentialStreamPieceIDs(in: db)
   )
 }
