@@ -483,4 +483,61 @@ struct HuntDispatchTests {
     try await iphone.fetch()
     return (ipad, iphone)
   }
+  @Test func pollingAFeedOnAFreshDeviceKeepsTheJudgment() async throws {
+    let ipad = try HuntDevice()
+    try await ipad.launch()
+    try await ipad.poll()
+    let id = try await ipad.onlyPieceID()
+    try await ipad.database.write { db in
+      try ContentPiece.find(id).update {
+        $0.summary = #bind("A summary")
+        $0.subjects = #bind(#"["cities"]"#)
+        $0.isSubstantivePrimary = #bind(true)
+      }.execute(db)
+    }
+    try await ipad.database.write { try DestinationOperations.saveForLater(id, at: t0, in: $0) }
+    try await ipad.sync()
+    let iphone = try HuntDevice(cloudOf: ipad)
+    try await iphone.launch()
+    try await iphone.poll(at: t0 + day)
+    try await iphone.sync()
+    try await ipad.fetch()
+    let row = try #require(try await ipad.database.read { try ContentPiece.find(id).fetchOne($0) })
+    #expect(row.summary == "A summary")
+    #expect(row.subjects == #"["cities"]"#)
+    #expect(row.isSubstantivePrimary == true)
+    #expect(row.createdAt == t0)
+  }
+  @Test @MainActor func openingAStoryBeforeTheFirstFetchKeepsItsDismissal() async throws {
+    let (ipad, iphone) = try await pair {
+      try await $0.seedFeedPiece(1, handling: .listed)
+      try await $0.database.write { try DestinationOperations.saveForLater(piece(1), at: t0, in: $0) }
+    }
+    try await iphone.seedArtifact(1)
+    try await ListedFeedsModel(database: ipad.database, now: { t0 }).dismiss(id: piece(1))
+    try await ipad.sync()
+    try await ListedFeedsModel(database: iphone.database, now: { t0 }).recordOpened(id: piece(1))
+    try await iphone.sync()
+    try await ipad.fetch()
+    let row = try await ipad.database.read { try ListedPieceMark.find(ListedPieceMark.id(for: piece(1), mark: .dismissed)).fetchOne($0) }
+    #expect(row?.markedAt != nil)
+  }
+  @Test func aSenderCorrectionSurvivesTheOtherDevicesIngest() async throws {
+    let ipad = try HuntDevice()
+    try await ipad.launch()
+    let mail = try await ipad.ingestMail(id: "m1", subject: "Lunch?", sender: "Pat <pat@example.com>")
+    try await ipad.database.write { db in
+      try DestinationOperations.saveForLater(mail, at: t0, in: db)
+      _ = try EmailTreatmentOperations.setSenderOverride(.transactional, for: "pat@example.com", in: db)
+    }
+    try await ipad.sync()
+    let iphone = try HuntDevice(cloudOf: ipad)
+    try await iphone.launch()
+    try await iphone.fetch()
+    _ = try await iphone.ingestMail(id: "m1", subject: "Lunch?", sender: "Pat <pat@example.com>")
+    try await iphone.sync()
+    try await ipad.fetch()
+    let treatment = try await ipad.database.read { try ContentPiece.find(mail).fetchOne($0)?.emailTreatment }
+    #expect(treatment == .transactional)
+  }
 }

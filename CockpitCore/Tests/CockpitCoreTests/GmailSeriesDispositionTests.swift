@@ -554,6 +554,7 @@ struct GmailSeriesDispositionTests {
       expectNoDifference(model.position?.total, 5)
 
       await model.undoLastDisposition()
+      try await model.$content.load()
       expectNoDifference(model.doneCount, 1)
       expectNoDifference(model.doneRoles, [])
       expectNoDifference(model.position?.index, 2)

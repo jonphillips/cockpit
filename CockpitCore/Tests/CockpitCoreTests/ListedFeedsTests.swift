@@ -150,7 +150,7 @@ struct ListedFeedsTests {
     try await model.recordOpened(id: recent)
     value = try await database.read { db in try request.fetch(db) }
     #expect(value.totalNewCount == 1)
-    let firstOpen = try await database.read { db in try ListedPieceState.find(recent).fetchOne(db)?.openedAt }
+    let firstOpen = try await database.read { db in try ListedPieceMark.find(ListedPieceMark.id(for: recent, mark: .opened)).fetchOne(db)?.markedAt }
     try await model.dismissAll(streamID: firstStream.id)
     try await model.reload()
     #expect(model.items.map(\.id) == [fallback])
@@ -167,7 +167,7 @@ struct ListedFeedsTests {
     try await model.undo()
     try await model.reload()
     #expect(Set(model.items.map(\.id)) == [recent, fallback])
-    #expect(try await database.read { db in try ListedPieceState.find(recent).fetchOne(db)?.openedAt } == firstOpen)
+    #expect(try await database.read { db in try ListedPieceMark.find(ListedPieceMark.id(for: recent, mark: .opened)).fetchOne(db)?.markedAt } == firstOpen)
     try await model.dismissAll()
     try await model.reload()
     value = try await database.read { db in try request.fetch(db) }

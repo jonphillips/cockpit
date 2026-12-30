@@ -393,7 +393,7 @@ struct TodayModelTests {
     #expect(model.errorMessage == nil)
     let persisted = try await database.read { db in
       (
-        try ContentRoleRoutingRule.find("offers@ministry.example").fetchOne(db),
+        try ContentRoleRoutingRule.find(ContentRoleRoutingRule.id(for: "offers@ministry.example")).fetchOne(db),
         try EmailSenderTreatmentOverride.fetchCount(db)
       )
     }
@@ -453,8 +453,8 @@ struct TodayModelTests {
     #expect(model.content.rows.first?.role == .transactional)
     let persisted = try await database.read { db in
       (
-        try ContentRoleRoutingRule.find("confirm@shop.example").fetchOne(db),
-        try EmailSenderTreatmentOverride.find("confirm@shop.example").fetchOne(db)
+        try ContentRoleRoutingRule.find(ContentRoleRoutingRule.id(for: "confirm@shop.example")).fetchOne(db),
+        try EmailSenderTreatmentOverride.find(EmailSenderTreatmentOverride.id(for: "confirm@shop.example")).fetchOne(db)
       )
     }
     #expect(persisted.0 == nil)

@@ -12,7 +12,7 @@ struct CloudSyncTests {
   @Dependency(\.defaultDatabase) var database
   @Dependency(\.defaultSyncEngine) var engine
 
-  @Test("With sync stopped, a synced ContentPiece has its pending change when the write returns")
+  @Test("Only retained pieces queue a shared record in the admission transaction")
   func pendingChangeIsWrittenInContentPieceTransaction() async throws {
     let pieceID = UUID(-101)
     let countSQL = "SELECT COUNT(*) FROM sqlitedata_icloud_pendingRecordZoneChanges"
@@ -21,7 +21,8 @@ struct CloudSyncTests {
       try ContentPiece.insert {
         ContentPiece.Draft(id: pieceID, kind: .article, title: "Queued", publisher: "Test", createdAt: .distantPast)
       }.execute(db)
-      // 1.12.0 queued this from a separate Task and write; 1.13.0 records it inside the insert's own transaction.
+      #expect(try Int.fetchOne(db, sql: countSQL) == before)
+      try DestinationOperations.saveForLater(pieceID, at: .distantPast, in: db)
       return (before, try Int.fetchOne(db, sql: countSQL) ?? 0)
     }
     #expect(inTransaction > before)
@@ -86,7 +87,7 @@ struct CloudSyncTests {
       try SyncMetadata.fetchAll(db)
     }
     expectNoDifference(Set(records.map(\.recordType)), Set([
-      "interestAreas", "streams", "contentPieces", "laterMemberships", "libraryMemberships", "libraryNormalizedTexts",
+      "interestAreas", "streams", "sharedContentPieces", "laterMemberships", "libraryMemberships", "libraryNormalizedTexts",
       "personalKnowledgeClaims", "personalKnowledgeTeachings"
     ]))
     #expect(!records.map(\.recordType).contains("streamPollStates"))

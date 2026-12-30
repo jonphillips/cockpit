@@ -112,16 +112,18 @@ extension SharedKey where Self == AppStorageKey<ContentRole.RowOrder>.Default {
 /// `CurationRouting` so adding a new seed does not require a data migration.
 @Table("contentRoleRoutingRules")
 public struct ContentRoleRoutingRule: Codable, Equatable, Identifiable, Sendable {
-  @Column(primaryKey: true) public let locator: String
+  public let id: UUID
+  public let locator: String
   public var role: ContentRole
   public var isFollowed: Bool
   public var isMuted: Bool
 
-  public var id: String { locator }
+  public static func id(for key: String) -> UUID { SettingIdentity.id("contentRoleRoutingRules", CurationRouting.canonicalLocator(key)) }
 
   public init(
     locator: String, role: ContentRole, isFollowed: Bool = true, isMuted: Bool = false
   ) {
+    self.id = Self.id(for: locator)
     self.locator = locator
     self.role = role
     self.isFollowed = isFollowed

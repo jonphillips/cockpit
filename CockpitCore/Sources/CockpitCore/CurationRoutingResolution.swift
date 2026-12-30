@@ -46,7 +46,7 @@ extension CurationRouting {
     let contentPiece = try ContentPiece.find(contentPieceID).fetchOne(db)
     let senderKey = GmailHeaderParser.senderKey(from: contentPiece?.creator ?? contentPiece?.publisher)
     let bySenderCorrection = try senderKey.flatMap { key in
-      try EmailSenderTreatmentOverride.find(key).fetchOne(db)
+      try EmailSenderTreatmentOverride.find(EmailSenderTreatmentOverride.id(for: key)).fetchOne(db)
     }?.treatment == .transactional
     let candidates = artifacts.flatMap { artifact in
       routeCandidates(for: artifact, stream: artifact.streamID.flatMap { streamsByID[$0] })

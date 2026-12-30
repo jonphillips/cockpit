@@ -183,5 +183,5 @@ extension GmailDispositionPolicyRequest {
   public static var observedTables: [String] { ["gmailDispositionPolicies"] }
 }
 extension ListedFeedsRequest {
-  public static var observedTables: [String] { ["streams", "artifacts", "contentPieces", "listedPieceStates"] }
+  public static var observedTables: [String] { ["streams", "artifacts", "contentPieces", "listedPieceMarks"] }
 }

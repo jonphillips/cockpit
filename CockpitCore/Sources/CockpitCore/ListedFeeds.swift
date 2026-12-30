@@ -3,17 +3,27 @@ import Observation
 import Dependencies
 import SQLiteData
 
-@Table("listedPieceStates")
-public struct ListedPieceState: Equatable, Identifiable, Sendable {
-  @Column(primaryKey: true) public let contentPieceID: ContentPiece.ID
-  public var openedAt: Date?
-  public var dismissedAt: Date?
-  public var id: ContentPiece.ID { contentPieceID }
+public enum ListedMark: String, Codable, QueryBindable, Sendable {
+  case opened, dismissed
+}
 
-  public init(contentPieceID: ContentPiece.ID, openedAt: Date? = nil, dismissedAt: Date? = nil) {
+@Table("listedPieceMarks")
+public struct ListedPieceMark: Equatable, Identifiable, Sendable {
+  public let id: UUID
+  public let contentPieceID: ContentPiece.ID
+  public let mark: ListedMark
+  public var markedAt: Date?
+
+  public static func id(for piece: UUID, mark: ListedMark) -> UUID {
+    ContentIdentity.uuidV5(namespace: ContentIdentity.cockpitNamespace,
+      name: "listedPieceMarks:" + piece.uuidString.lowercased() + ":" + mark.rawValue)
+  }
+
+  public init(contentPieceID: UUID, mark: ListedMark, markedAt: Date?) {
+    self.id = Self.id(for: contentPieceID, mark: mark)
     self.contentPieceID = contentPieceID
-    self.openedAt = openedAt
-    self.dismissedAt = dismissedAt
+    self.mark = mark
+    self.markedAt = markedAt
   }
 }
 
@@ -80,8 +90,8 @@ public struct ListedFeedsRequest: CockpitFetchKeyRequest {
     let pieceIDs = Set(artifactsByPiece.keys)
     let pieces = Dictionary(uniqueKeysWithValues: try ContentPiece.where { $0.id.in(pieceIDs) }
       .fetchAll(db).map { ($0.id, $0) })
-    let states = Dictionary(uniqueKeysWithValues: try ListedPieceState.where { $0.contentPieceID.in(pieceIDs) }
-      .fetchAll(db).map { ($0.contentPieceID, $0) })
+    let states = Dictionary(grouping: try ListedPieceMark.where { $0.contentPieceID.in(pieceIDs) }
+      .fetchAll(db), by: \.contentPieceID)
     let cutoff = calendar.date(
       byAdding: .day, value: -(ListedFeedPolicy.window.day ?? 7), to: now
     ) ?? now.addingTimeInterval(-7 * 86_400)
@@ -91,8 +101,8 @@ public struct ListedFeedsRequest: CockpitFetchKeyRequest {
       guard let piece = pieces[pieceID] else { continue }
       let listedDate = piece.publishedAt ?? artifacts.map(\.acquiredAt).min()!
       guard listedDate >= cutoff else { continue }
-      let state = states[pieceID]
-      guard state?.dismissedAt == nil else { continue }
+      let state = states[pieceID] ?? []
+      guard !state.contains(where: { $0.mark == .dismissed && $0.markedAt != nil }) else { continue }
       let orderedArtifacts = artifacts.sorted {
         let l = (streamOrder[$0.streamID!]!, $0.acquiredAt, $0.id.uuidString)
         let r = (streamOrder[$1.streamID!]!, $1.acquiredAt, $1.id.uuidString)
@@ -107,7 +117,7 @@ public struct ListedFeedsRequest: CockpitFetchKeyRequest {
       let item = Item(
         id: pieceID, title: piece.title, creator: piece.creator, canonicalURL: piece.canonicalURL,
         listedDate: listedDate, streamID: streamID, streamName: stream.name,
-        isOpened: state?.openedAt != nil, description: plainDescription, streamIDs: streamIDs)
+        isOpened: state.contains { $0.mark == .opened && $0.markedAt != nil }, description: plainDescription, streamIDs: streamIDs)
       itemsByStream[streamID, default: []].append(item)
     }
 
@@ -206,7 +216,8 @@ public final class ListedFeedsModel {
     guard !ids.isEmpty else { return }
     try await database.write { db in
       for id in ids {
-        try ListedPieceState.find(id).update { $0.dismissedAt = #bind(nil as Date?) }.execute(db)
+        try ListedPieceMark.find(ListedPieceMark.id(for: id, mark: .dismissed))
+          .update { $0.markedAt = #bind(nil as Date?) }.execute(db)
       }
     }
     lastDismissedIDs = []
@@ -217,12 +228,11 @@ public final class ListedFeedsModel {
     let changed = try await database.write { db -> Set<ContentPiece.ID> in
       var changed: Set<ContentPiece.ID> = []
       for id in ids {
-        if let state = try ListedPieceState.find(id).fetchOne(db) {
-          guard state.dismissedAt == nil else { continue }
-          try ListedPieceState.find(id).update { $0.dismissedAt = #bind(stamp) }.execute(db)
-        } else {
-          try ListedPieceState.insert { ListedPieceState(contentPieceID: id, dismissedAt: stamp) }.execute(db)
-        }
+        let markID = ListedPieceMark.id(for: id, mark: .dismissed)
+        if try ListedPieceMark.find(markID).fetchOne(db)?.markedAt != nil { continue }
+        try ListedPieceMark.upsert {
+          ListedPieceMark.Draft(ListedPieceMark(contentPieceID: id, mark: .dismissed, markedAt: stamp))
+        }.execute(db)
         changed.insert(id)
       }
       return changed
@@ -233,17 +243,12 @@ public final class ListedFeedsModel {
   private func setState(id: ContentPiece.ID, open: Bool, dismiss: Bool) async throws {
     let stamp = now()
     try await database.write { db in
-      if let state = try ListedPieceState.find(id).fetchOne(db) {
-        if open && state.openedAt == nil {
-          try ListedPieceState.find(id).update { $0.openedAt = #bind(stamp) }.execute(db)
-        } else if dismiss && state.dismissedAt == nil {
-          try ListedPieceState.find(id).update { $0.dismissedAt = #bind(stamp) }.execute(db)
-        }
-      } else {
-        try ListedPieceState.insert {
-          ListedPieceState(contentPieceID: id, openedAt: open ? stamp : nil, dismissedAt: dismiss ? stamp : nil)
-        }.execute(db)
-      }
+      let mark: ListedMark = open ? .opened : .dismissed
+      let markID = ListedPieceMark.id(for: id, mark: mark)
+      guard try ListedPieceMark.find(markID).fetchOne(db)?.markedAt == nil else { return }
+      try ListedPieceMark.upsert {
+        ListedPieceMark.Draft(ListedPieceMark(contentPieceID: id, mark: mark, markedAt: stamp))
+      }.execute(db)
     }
   }
 }
