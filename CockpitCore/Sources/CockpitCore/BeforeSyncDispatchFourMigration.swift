@@ -31,7 +31,7 @@ extension CockpitMigrations {
               WHERE winner.correctsID = personalKnowledgeClaims.id
               ORDER BY winner.createdAt DESC, winner.id DESC LIMIT 1
             )
-            WHERE id = coalesce(new.correctsID, new.id) AND status = 'superseded'
+            WHERE id IN (new.correctsID, new.id) AND status = 'superseded'
               AND EXISTS (SELECT 1 FROM personalKnowledgeClaims AS winner
                 WHERE winner.correctsID = personalKnowledgeClaims.id)
               AND supersededByID IS NOT (

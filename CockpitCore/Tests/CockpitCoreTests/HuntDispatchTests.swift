@@ -123,6 +123,77 @@ struct HuntDispatchTests {
     #expect(try await device.isInToday(mail))
   }
 
+  @Test func aSyncCannotReverseAnArchiveMadeAfterItStarted() async throws {
+    let device = try HuntDevice()
+    let mail = try await device.seedMailbox("race")
+    let service = GmailDispositionService(client: HuntCalls().client, now: { t0 + 5 })
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { account, _, _ in
+        GmailInboxChangeSet(accountID: account, historyID: "h2", pageCount: 1,
+          changes: [.init(id: "race", category: .primary)])
+      },
+      readLabels: { _ in
+        _ = try await service.apply(.archive, toContentPieceID: mail, in: device.database)
+        return GmailInboxLabels(isUnread: false)
+      })
+    _ = try await GmailInboxIngestor(client: client, now: { t0 }).ingest(into: device.database)
+    #expect(try await !device.isInToday(mail))
+    let active = try await device.database.read {
+      try GmailDispositionOperations.activeDisposition(forContentPieceID: mail, in: $0)
+    }
+    #expect(active != nil)
+  }
+
+  @Test func expiredCursorDoesNotReadEveryHiddenMessage() async throws {
+    let device = try HuntDevice()
+    var mail: [ContentPiece.ID] = []
+    for n in 0..<6 { mail.append(try await device.seedMailbox("resync-\(n)")) }
+    try await device.database.write { db in
+      for n in 0..<3 {
+        let provider = GmailInboxIngestor.stableProviderID(accountID: "someone@example.com", messageID: "resync-\(n)")
+        try TodayAttentionOperations.clearDeparted(providerIDs: [provider], at: t0, in: db)
+      }
+    }
+    let service = GmailDispositionService(client: HuntCalls().client, now: { t0 })
+    for id in mail.suffix(3) { _ = try await service.apply(.trash, toContentPieceID: id, in: device.database) }
+    let calls = HuntCalls()
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { _, _, _ in throw GmailInboxHistoryError.expiredCursor },
+      inboxResync: { account, _ in
+        GmailInboxChangeSet(accountID: account, historyID: "h2", pageCount: 1,
+          changes: [.init(id: "resync-0", category: .primary)])
+      },
+      readLabels: { id in
+        calls.add(id)
+        return GmailInboxLabels(isUnread: false)
+      })
+    _ = try await GmailInboxIngestor(client: client, now: { t0 + 10 }).ingest(into: device.database)
+    #expect(calls.all == ["resync-0"])
+    #expect(try await device.isInToday(mail[0]))
+  }
+
+  @Test func correctingACorrectionRepairsItsSuccessor() async throws {
+    let device = try HuntDevice()
+    try await device.database.write { db in
+      let rows = [
+        PersonalKnowledgeClaim(id: piece(1), kind: .taste, claim: "One", provenance: .directTeaching,
+          status: .superseded, supersededByID: piece(2), createdAt: t0),
+        PersonalKnowledgeClaim(id: piece(2), kind: .taste, claim: "Two", provenance: .correction,
+          status: .superseded, supersededByID: piece(3), correctsID: piece(1), createdAt: t0 + 1),
+        PersonalKnowledgeClaim(id: piece(3), kind: .taste, claim: "Three", provenance: .correction,
+          correctsID: piece(2), createdAt: t0 + 2),
+        PersonalKnowledgeClaim(id: piece(4), kind: .taste, claim: "Four", provenance: .correction,
+          correctsID: piece(2), createdAt: t0 + 3),
+      ]
+      for row in rows { try PersonalKnowledgeClaim.insert { PersonalKnowledgeClaim.Draft(row) }.execute(db) }
+      try PersonalKnowledgeClaim.find(piece(2)).update { $0.supersededByID = #bind(piece(3)) }.execute(db)
+      #expect(try PersonalKnowledgeClaim.find(piece(2)).fetchOne(db)?.supersededByID == piece(4))
+      #expect(try PersonalKnowledgeClaim.fetchAll(db).filter { $0.status == .current }.map(\.id) == [piece(4)])
+    }
+  }
+
   @Test func offerFindIdentityIgnoresWordingAndPreservesDismissal() async throws {
     let mail = piece(912)
     let (ipad, iphone) = try await pair { device in

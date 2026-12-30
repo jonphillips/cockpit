@@ -58,7 +58,8 @@ public enum TodayAttentionOperations {
       $0.providerID.eq(providerID) && $0.reversedAt.is(nil)
     }.fetchAll(db)
     let reason = try TodayAttention.find(pieceID).fetchOne(db)?.reason
-    guard reason == .departed || !active.isEmpty else { return }
+    guard active.allSatisfy({ $0.appliedAt <= date }),
+      reason == .departed || !active.isEmpty else { return }
     for entry in active {
       try GmailDispositionOperations.markReversed(entryID: entry.id, at: date, in: db)
     }

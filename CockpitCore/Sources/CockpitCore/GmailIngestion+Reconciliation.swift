@@ -14,8 +14,12 @@ extension GmailInboxIngestor {
     do {
       targets = try await database.read { db in
         let todayIDs = Set(try TodayRequest().fetch(db).rows.map(\.id))
-        let departedIDs = try TodayAttention.all.fetchAll(db).filter { $0.reason == .departed }.map(\.contentPieceID)
-        let active = try GmailDispositionLogEntry.where { $0.reversedAt.is(nil) }.fetchAll(db).map(\.providerID)
+        var departedIDs: [ContentPiece.ID] = []
+        var active: [String] = []
+        if unlistedOnly {
+          departedIDs = try TodayAttention.all.fetchAll(db).filter { $0.reason == .departed }.map(\.contentPieceID)
+          active = try GmailDispositionLogEntry.where { $0.reversedAt.is(nil) }.fetchAll(db).map(\.providerID)
+        }
         let pending = try GmailDispositionAttempt.all.fetchAll(db).map(\.providerID) + active
         let pendingIDs = Set(pending.filter { $0.hasPrefix(accountPrefix) })
         let optionalIDs: [ContentPiece.ID?] = (Array(todayIDs) + departedIDs).map { $0 }
