@@ -203,6 +203,12 @@ enum CockpitMigrations {
     migrator.registerMigration("Index artifacts by provider ID") { db in
       try #sql("CREATE INDEX \"index_artifacts_on_providerID\" ON \"artifacts\" (\"providerID\")").execute(db)
     }
+    migrator.registerMigration("Preserve explicit primary material corrections") { db in
+      try #sql("""
+        ALTER TABLE "contentPieces" ADD COLUMN "isSubstantivePrimaryCorrected"
+        INTEGER NOT NULL ON CONFLICT REPLACE DEFAULT 0
+        """).execute(db)
+    }
     return migrator
   }
 }

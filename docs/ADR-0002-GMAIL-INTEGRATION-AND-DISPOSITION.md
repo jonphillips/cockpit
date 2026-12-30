@@ -191,7 +191,7 @@ mutation" above. Before the call, Cockpit saves a device-local *attempt* (messag
 nothing and offers no Undo. A confirmed call turns it into the log entry, and a refusal deletes it. When no answer arrives, the
 attempt stays, and if the next sync finds the message has left the Inbox, that departure was Cockpit's: it gets a log entry and
 Undo, not D9's terminal marker. An attempt that never landed is dropped. D4's order is unchanged. Brief:
-`docs/efforts/lost-answers-and-edits.md`.
+`docs/efforts/archive/lost-answers-and-edits.md`.
 
 ---
 

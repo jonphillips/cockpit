@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-29 — Jon's edits stay, and polling stops rewriting (`effort/lost-answers-and-edits`)
+
+- **Result:** Preserve explicit primary corrections, merge stream edits by field, and skip unchanged feed writes.
+- **Verification:** Ran against 1a571e4 (pushed to origin/effort/lost-answers-and-edits). Passed: swift test --package-path CockpitCore; scripts/check-drift.sh; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache. Failed: none.
+- **Waits:** 6 polls (0 short), 0.5M of 4.4M input
+
 ## 2026-12-29 — Recover Gmail answers that never arrive (`effort/lost-answers-and-edits`)
 
 - **Result:** Gmail dispositions retain attempts until reconciliation and replies check Sent before offering an explicit resend. Background time protects batches, Undo, series trash and replies.

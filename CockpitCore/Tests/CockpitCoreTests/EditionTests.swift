@@ -680,6 +680,23 @@ struct EditionTests {
     expectNoDifference(day0.section, .essentials)
   }
 
+  @Test func correctedPrimaryProtectsEssentialDuringRecomposition() async throws {
+    let streamID = UUID(81_020)
+    let pieceID = UUID(81_021)
+    try await seedStream(id: streamID, essential: true)
+    try await seedPiece(id: pieceID, streamID: streamID, createdAt: base)
+    let decline = editionStub(default: StubOutcome(admit: false, substantive: false))
+    _ = try await compose(dayIndex: 0, stub: decline)
+    try await database.write { db in
+      try EditionOperations.correctIsSubstantivePrimary(for: pieceID, to: true, in: db)
+    }
+    let composer = EditionComposer(engine: JudgmentEngine(modelClient: decline))
+    _ = try await composer.recompose(now: day(0), in: database)
+    let entry = try #require(try await entry(dayIndex: 0, piece: pieceID))
+    #expect(entry.section == .essentials)
+    #expect(try await database.read { try ContentPiece.find(pieceID).fetchOne($0)?.isSubstantivePrimary } == true)
+  }
+
   @Test("An Essential entry carried more than 14 times moves to the Essential backlog (contract §3)")
   func essentialBacklogReliefValve() async throws {
     let streamID = UUID(3201)

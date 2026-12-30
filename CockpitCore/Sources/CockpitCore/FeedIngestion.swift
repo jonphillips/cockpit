@@ -157,22 +157,24 @@ extension FeedIngestor {
     let id = ContentIdentity.derive(for: input, namespace: namespace)
     let canonicalURL = entry.canonicalURL.flatMap(ContentIdentity.normalizedURLString)
     let existing = try ContentPiece.find(id).fetchOne(db)
-    let piece = ContentPiece(
-      id: id,
-      kind: FeedContentKind.infer(from: entry.canonicalURL),
-      title: entry.title,
-      creator: entry.creator ?? existing?.creator,
-      publisher: stream.publisher,
-      publishedAt: entry.publishedAt ?? existing?.publishedAt,
-      canonicalURL: canonicalURL,
-      summary: existing?.summary,
-      subjects: existing?.subjects,
-      isSubstantivePrimary: existing?.isSubstantivePrimary,
-      bodyCompleteness: BodyCompletenessDetector.detect(entry: entry) ?? existing?.bodyCompleteness,
-      createdAt: existing?.createdAt ?? acquiredAt
-    )
-    try ContentPiece.upsert { ContentPiece.Draft(piece) }.execute(db)
-    if let text = entry.normalizedText {
+    let kind = FeedContentKind.infer(from: entry.canonicalURL)
+    let creator = entry.creator ?? existing?.creator
+    let publishedAt = entry.publishedAt ?? existing?.publishedAt
+    let completeness = BodyCompletenessDetector.detect(entry: entry) ?? existing?.bodyCompleteness
+    let piece: ContentPiece
+    if let existing {
+      try updateSourceFields(
+        of: existing, kind: kind, title: entry.title, creator: creator, publisher: stream.publisher,
+        publishedAt: publishedAt, canonicalURL: canonicalURL, completeness: completeness, in: db)
+      piece = try ContentPiece.find(id).fetchOne(db) ?? existing
+    } else {
+      piece = ContentPiece(
+        id: id, kind: kind, title: entry.title, creator: creator, publisher: stream.publisher,
+        publishedAt: publishedAt, canonicalURL: canonicalURL, bodyCompleteness: completeness,
+        createdAt: acquiredAt)
+      try ContentPiece.insert { ContentPiece.Draft(piece) }.execute(db)
+    }
+    if let text = entry.normalizedText, try NormalizedTextOperations.text(for: id, in: db) != text {
       try NormalizedTextOperations.store(text, for: id, in: db)
     }
     try NormalizedTextOperations.supplyLibraryTextIfMissing(for: id, in: db)

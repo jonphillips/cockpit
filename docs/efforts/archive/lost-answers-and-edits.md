@@ -4,10 +4,10 @@ Status: Dispatched
 Summary: Fixes the four open bugs that need no sync decision. A Trash, Archive or reply whose answer from Gmail never arrives is no longer treated as a failure: Undo still works, and a reply isn't sent twice (Dispatch 1). Jon's primary-material correction outlasts the next Edition, saving a feed changes only what he edited, and polling an unchanged feed writes nothing to the stories (Dispatch 2). One local table and one new column; sync stays off.
 
 Takes **lost-gmail-answer**, **primary-correction-lost**, **stream-editor-stale** and **poll-requeues-everything** from
-[bugs.md](../bugs.md). This plan PR amends ADR-0002 D5 and D6, DECISIONS §26 and the contract's §2 to match. If a fix seems to
+[bugs.md](../../bugs.md). This plan PR amends ADR-0002 D5 and D6, DECISIONS §26 and the contract's §2 to match. If a fix seems to
 need another decision, stop and raise a `question-for-architect`.
 
-**The failing tests are written.** They're in [the hunt](../reviews/2026-12-29-bug-hunt.md) § The failing tests. `HuntDevice` and its
+**The failing tests are written.** They're in [the hunt](../../reviews/2026-12-29-bug-hunt.md) § The failing tests. `HuntDevice` and its
 helpers are already in `CockpitCoreTests/HuntDevice.swift`. Copy only the tests named below: the others fail until their own bugs
 are fixed.
 
@@ -132,7 +132,7 @@ to morning prep's writes.
 ## Not in this effort
 
 - **other-device-undo** contradicts ADR-0002 D9 ("a later un-archive in Gmail does **not** auto-resurface the row on Today"), and its
-  policy half depends on which device runs policies. It waits with the sync decisions in [open-questions.md](../open-questions.md).
+  policy half depends on which device runs policies. It waits with the sync decisions in [open-questions.md](../../open-questions.md).
 - **put-back-during-a-send** is a fix to jon-platform's copy of SQLiteData.
 - **The seven Before sync bugs, dismissed-piece-returns, same-feed-twice, two-corrections and two-finds-per-offer** need sync to
   bite, and wait on the same decisions.

@@ -153,6 +153,7 @@ public struct ContentPiece: Codable, Equatable, Identifiable, Sendable {
   public var summary: String?
   public var subjects: String?
   public var isSubstantivePrimary: Bool?
+  public var isSubstantivePrimaryCorrected: Bool = false
   public var bodyCompleteness: BodyCompleteness?
   /// The deterministic treatment used by Today for Gmail-backed mail. It is nil for non-email
   /// ContentPieces and legacy email until S5 classification has run.
@@ -174,6 +175,7 @@ public struct ContentPiece: Codable, Equatable, Identifiable, Sendable {
     summary: String? = nil,
     subjects: String? = nil,
     isSubstantivePrimary: Bool? = nil,
+    isSubstantivePrimaryCorrected: Bool = false,
     bodyCompleteness: BodyCompleteness? = nil,
     emailTreatment: EmailTreatment? = nil,
     emailTransactionalKind: EmailTransactionalKind? = nil,
@@ -189,6 +191,7 @@ public struct ContentPiece: Codable, Equatable, Identifiable, Sendable {
     self.summary = summary
     self.subjects = subjects
     self.isSubstantivePrimary = isSubstantivePrimary
+    self.isSubstantivePrimaryCorrected = isSubstantivePrimaryCorrected
     self.bodyCompleteness = bodyCompleteness
     self.emailTreatment = emailTreatment
     self.emailTransactionalKind = emailTransactionalKind
