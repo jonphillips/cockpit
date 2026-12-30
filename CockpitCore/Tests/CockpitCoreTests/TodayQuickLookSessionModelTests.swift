@@ -150,12 +150,11 @@ struct TodayQuickLookSessionModelTests {
 
     let rowBelow = try #require(today.content.rows.first { $0.id == removedBelowID })
     await today.clear(rowBelow)
-    await queue.reload()
-    try await today.$content.load()
+    await waitForSection([firstID, currentID], role: .transactional, today: today, queue: queue)
     #expect(session.reconcile(sections: today.sections, queueRows: queue.rows) == .stay)
 
     _ = try await archive(currentID, in: queue)
-    await reload(today: today, queue: queue)
+    await waitForSection([firstID], role: .transactional, today: today, queue: queue)
     #expect(session.reconcile(sections: today.sections, queueRows: queue.rows)
       == .advance(leaving: currentID, to: firstID))
   }
@@ -374,6 +373,17 @@ struct TodayQuickLookSessionModelTests {
       let batch = queue.dispositionQueue.batches.first(where: { $0.id == batchID })
     else { throw TestError.missingBatch }
     return batch
+  }
+
+  private func waitForSection(
+    _ ids: [ContentPiece.ID], role: ContentRole, today: TodayModel, queue: TodayReadingQueueModel
+  ) async {
+    for _ in 0..<30 {
+      await reload(today: today, queue: queue)
+      let section = today.sections.first { $0.role == role }?.rows.map(\.id)
+      if section == ids, ids.allSatisfy({ id in queue.rows.contains { $0.id == id } }) { return }
+      await Task.yield()
+    }
   }
 
   private func reload(today: TodayModel, queue: TodayReadingQueueModel) async {

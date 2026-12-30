@@ -1,5 +1,6 @@
 import CockpitCore
 import SwiftUI
+import SQLiteData
 import UIKit
 
 struct TodayView: View {
@@ -11,6 +12,15 @@ struct TodayView: View {
   @Bindable var shellModel: ShellModel
   @Binding var feedSelection: FeedsSelection?
   let didChangeQueue: @MainActor () async -> Void
+
+  @FetchOne(ComposingDevice.all) var designation: ComposingDevice?
+  /// Replaces the compose buttons on a device that doesn't compose. The designation is read first, so
+  /// the view follows a switch made on either device.
+  var composingNote: String? {
+    let name = designation?.deviceName
+    guard !tailModel.composesHere else { return nil }
+    return name.map { "Your \($0) composes the tail." } ?? "Choose which device composes in Settings."
+  }
 
   @Environment(\.horizontalSizeClass) var horizontalSizeClass
   @Environment(\.scenePhase) var scenePhase

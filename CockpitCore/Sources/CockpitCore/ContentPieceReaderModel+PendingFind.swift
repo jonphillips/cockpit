@@ -80,7 +80,8 @@ extension ContentPieceReaderModel {
       try await database.write { db in try PendingFindOperations.confirm(find.id, in: db) }
       try await $pendingFindContent.load()
       let matches = try await database.read { db in
-        try GmailDispositionPolicyOperations.matchingPieceIDs(in: db).contains(find.contentPieceID)
+        try GmailDispositionPolicyOperations.appliesAfterConfirmation(
+          toContentPieceID: find.contentPieceID, in: db)
       }
       errorMessage = nil
       return matches

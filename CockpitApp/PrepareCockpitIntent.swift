@@ -11,7 +11,10 @@ struct PrepareCockpitIntent: AppIntent {
 
   func perform() async throws -> some IntentResult {
     let task = await MainActor.run {
-      Task { await MorningPrepWiring.shared.run(.init(trigger: .automation, timeBudget: .seconds(20))) }
+      Task {
+        CockpitStartupWiring.shared.resume()
+        return await MorningPrepWiring.shared.run(.init(trigger: .automation, timeBudget: .seconds(20)))
+      }
     }
     let run = await task.value
     let failed: Bool

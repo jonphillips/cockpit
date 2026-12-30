@@ -159,6 +159,7 @@ public struct MorningPrepDay: Codable, Equatable, Sendable {
 }
 
 public struct MorningPrepClient: Sendable {
+  public var isWaitingForDownload: @Sendable () async -> Bool
   public var lastMailSync: @Sendable () async throws -> Date?
   public var syncMail: @Sendable () async throws -> Int
   public var syncMailWithProgress: (@Sendable (GmailInboxProgressReporter) async throws -> Int)?
@@ -171,6 +172,7 @@ public struct MorningPrepClient: Sendable {
   public var processOffers: @Sendable (_ maximum: Int) async -> (done: Int, waiting: Int)
 
   public init(
+    isWaitingForDownload: @escaping @Sendable () async -> Bool = { false },
     lastMailSync: @escaping @Sendable () async throws -> Date?,
     syncMail: @escaping @Sendable () async throws -> Int,
     syncMailWithProgress: (@Sendable (GmailInboxProgressReporter) async throws -> Int)? = nil,
@@ -181,6 +183,7 @@ public struct MorningPrepClient: Sendable {
     pollFeedsWithProgress: (@Sendable (Int, Duration, MorningPrepWriteProgressReporter) async -> (succeeded: Int, attempted: Int))? = nil,
     processOffers: @escaping @Sendable (Int) async -> (done: Int, waiting: Int)
   ) {
+    self.isWaitingForDownload = isWaitingForDownload
     self.lastMailSync = lastMailSync
     self.syncMail = syncMail
     self.syncMailWithProgress = syncMailWithProgress

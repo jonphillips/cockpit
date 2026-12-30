@@ -80,6 +80,16 @@ public enum GmailDispositionPolicyOperations {
     return ids
   }
 
+  /// Whether confirming this piece's Find lets this device Trash it now. Only the composing device acts;
+  /// elsewhere the confirmed Find syncs and the composing device's own policy run takes it (DECISIONS §45).
+  public static func appliesAfterConfirmation(
+    toContentPieceID id: ContentPiece.ID, in db: Database
+  ) throws -> Bool {
+    try !ComposingDeviceOperations.isWaiting(in: db)
+      && ComposingDeviceOperations.canCompose(in: db)
+      && matchingPieceIDs(in: db).contains(id)
+  }
+
   /// The messages a policy *would* match if established — the classify/propose surface. It never
   /// disposes; a proposal is not authority (D7). Used to surface "you could turn this on".
   public static func candidatePieceIDs(

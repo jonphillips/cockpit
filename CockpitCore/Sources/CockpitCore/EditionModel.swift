@@ -165,6 +165,10 @@ public final class EditionModel {
     self.timeout = timeout
   }
 
+  public var composesHere: Bool {
+    (try? database.read { try ComposingDeviceOperations.canCompose(in: $0) }) ?? true
+  }
+
   public var edition: Edition? { current.edition }
   public var entries: [CurrentEditionRequest.Row] { current.entries }
   /// The entry a piece has now. A recompose can drop or replace an entry while a Reader is still open
@@ -223,6 +227,8 @@ public final class EditionModel {
       switch result {
       case .composed, .alreadyComposed:
         compositionState = .composed
+      case .doesNotCompose:
+        compositionState = .idle
       case .nothingToCompose:
         compositionState = .empty
       }

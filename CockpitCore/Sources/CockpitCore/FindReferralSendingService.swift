@@ -134,8 +134,8 @@ public struct FindReferralSendingService: Sendable {
     }
 
     let policyMatches = (try? await database.read { db in
-      try GmailDispositionPolicyOperations.matchingPieceIDs(in: db)
-        .contains(snapshot.contentPieceID)
+      try GmailDispositionPolicyOperations.appliesAfterConfirmation(
+        toContentPieceID: snapshot.contentPieceID, in: db)
     }) ?? false
     return FindReferralSendingResult(
       contentPieceID: snapshot.contentPieceID, opened: true,

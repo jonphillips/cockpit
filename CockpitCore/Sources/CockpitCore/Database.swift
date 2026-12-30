@@ -36,12 +36,26 @@ extension DependencyValues {
     try CockpitMigrations.makeMigrator().migrate(database)
     defaultDatabase = database
     defaultSyncEngine = try CockpitCloudSync.makeSyncEngine(for: database)
+    try database.write { db in
+      try ComposingDeviceOperations.initialize(deviceID: UUID(), in: db)
+    }
     // After the SyncEngine installs its change-tracking triggers, so the reclassified treatments
     // reach devices that have no Gmail artifacts to reclassify from.
+    try CockpitStorage.applyLaunchClassifications(in: database)
+  }
+}
+
+extension CockpitStorage {
+  public static func applyLaunchClassifications(in database: any DatabaseWriter) throws {
     try database.write { db in
-      _ = try EmailTreatmentOperations.applyClassifierRevisionIfNeeded(in: db)
-      _ = try EmailTreatmentOperations.applyCorrectionsIfNeeded(in: db)
+      guard try !ComposingDeviceOperations.isWaiting(in: db) else { return }
+      try applyLaunchClassifications(in: db)
     }
+  }
+
+  static func applyLaunchClassifications(in db: Database) throws {
+    _ = try EmailTreatmentOperations.applyClassifierRevisionIfNeeded(in: db)
+    _ = try EmailTreatmentOperations.applyCorrectionsIfNeeded(in: db)
   }
 }
 
@@ -212,6 +226,7 @@ enum CockpitMigrations {
     }
     registerBeforeSync(in: &migrator)
     registerEditionSync(in: &migrator)
+    registerComposingDevice(in: &migrator)
     return migrator
   }
 }

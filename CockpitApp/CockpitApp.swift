@@ -11,6 +11,7 @@ import UserNotifications
 @main
 struct CockpitApp: App {
   @UIApplicationDelegateAdaptor(CockpitAppDelegate.self) private var appDelegate
+  @State private var startup: CockpitStartup
   init() {
     prepareDependencies {
       try! $0.bootstrapDatabase()
@@ -20,14 +21,31 @@ struct CockpitApp: App {
       $0.gmailReplyClient = GmailReplyWiring.liveClient
       $0.findReferralHandoffClient = FindReferralHandoffWiring.liveClient
     }
+    _startup = State(initialValue: CockpitStartupWiring.shared)
+    Task { await CockpitStartupWiring.shared.start() }
     Task.detached(priority: .utility) { TrackerDomainList.warm() }
     _ = MorningPrepWiring.shared
-    Task { await CockpitCloudSync.startIfEnabled() }
   }
 
   var body: some Scene {
     WindowGroup {
-      CockpitRootView(offerAlerts: appDelegate.offerAlertsModel)
+      Group {
+        if startup.ready {
+          CockpitRootView(offerAlerts: appDelegate.offerAlertsModel, startup: startup)
+        } else if let error = startup.error {
+          ContentUnavailableView {
+            Label("Couldn’t get your things from iCloud", systemImage: "icloud.slash")
+          } description: {
+            Text(error)
+          } actions: {
+            Button("Try Again") { Task { await startup.start() } }
+            Button("Use Without iCloud") { startup.useWithoutCloud() }
+          }
+        } else {
+          ProgressView("Getting your things from iCloud")
+            .task { await startup.start() }
+        }
+      }
         .onOpenURL { url in
           _ = GIDSignIn.sharedInstance.handle(url)
         }
@@ -73,6 +91,7 @@ final class CockpitAppDelegate: NSObject, UIApplicationDelegate, @preconcurrency
 @MainActor
 private struct CockpitRootView: View {
   let offerAlerts: OfferAlertsModel
+  let startup: CockpitStartup
   @State private var shellModel = ShellModel()
   @State private var followingModel = FollowingModel()
   @State private var editionModel = EditionModel()
@@ -86,7 +105,8 @@ private struct CockpitRootView: View {
   @State private var feedSelection: FeedsSelection? = .all
   @Environment(\.scenePhase) private var scenePhase
 
-  init(offerAlerts: OfferAlertsModel) {
+  init(offerAlerts: OfferAlertsModel, startup: CockpitStartup) {
+    self.startup = startup
     self.offerAlerts = offerAlerts
     let morningPrep = MorningPrepWiring.shared
     let listedFeedsModel = ListedFeedsModel()
@@ -138,7 +158,7 @@ private struct CockpitRootView: View {
       Tab("Settings", systemImage: "gearshape", value: .settings) {
         SettingsView(
           model: shellModel, followingModel: followingModel,
-          dailyLinkModel: dailyLinkModel, morningPrep: morningPrep, offerAlerts: offerAlerts)
+          dailyLinkModel: dailyLinkModel, morningPrep: morningPrep, startup: startup, offerAlerts: offerAlerts)
       }
     }
     .tabViewStyle(.sidebarAdaptable)
@@ -199,6 +219,7 @@ private struct CockpitRootView: View {
 @MainActor
 private extension CockpitRootView {
   func handleForegroundArrival() async {
+    startup.resume()
     guard scenePhase == .active else {
       await morningPrep.foregroundDidChange(isActive: false)
       return
@@ -208,34 +229,3 @@ private extension CockpitRootView {
   }
 }
 
-@MainActor
-private struct FindsTab: TabContent {
-  typealias TabValue = ShellModel.Destination
-
-  let model: PendingFindListModel
-
-  var body: some TabContent<TabValue> {
-    Tab("Finds", systemImage: "sparkle.magnifyingglass", value: .finds) {
-      FindsView(model: model)
-    }
-    .badge(model.needsDecisionCount)
-  }
-}
-
-@MainActor
-private extension View {
-  func offerWatchRouting(model: OfferAlertsModel, shellModel: ShellModel) -> some View {
-    onChange(of: model.pendingMessageID) { _, messageID in
-      guard let messageID else { return }
-      shellModel.pushSettings(.offerAlert(messageID: messageID))
-      model.clearPendingTap()
-    }
-    .task {
-      if let messageID = model.pendingMessageID,
-        !shellModel.settingsPath.contains(.offerAlert(messageID: messageID)) {
-        shellModel.pushSettings(.offerAlert(messageID: messageID))
-        model.clearPendingTap()
-      }
-    }
-  }
-}

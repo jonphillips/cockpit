@@ -26,6 +26,8 @@ public struct EditionComposer: Sendable {
     case alreadyComposed(Edition.ID)
     /// A new Edition was composed and opened.
     case composed(Edition.ID)
+    /// Sync is on and another device composes; nothing was read or written.
+    case doesNotCompose
     /// No candidates for the day; no Edition row is created.
     case nothingToCompose
   }
@@ -76,6 +78,9 @@ public struct EditionComposer: Sendable {
   private func compose(
     now: Date, force: Bool, in database: any DatabaseWriter
   ) async throws -> Result {
+    guard try await database.read({ try ComposingDeviceOperations.canCompose(in: $0) }) else {
+      return .doesNotCompose
+    }
     let editionID = EditionDay.editionID(for: now)
     await reportProgress(.preparing)
     let preparation = try await database.write { db in
@@ -107,6 +112,7 @@ public struct EditionComposer: Sendable {
     }
     try await database.write { db in
       try Task.checkCancellation()
+      guard try ComposingDeviceOperations.canCompose(in: db) else { throw CancellationError() }
       try save(run, plan: plan, initialStates: initialStates, force: force, editionID: editionID, now: now, in: db)
     }
     return .composed(editionID)

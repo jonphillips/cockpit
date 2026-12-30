@@ -11,6 +11,432 @@ import Testing
 
 @Suite(.serialized, .dependencies { $0.uuid = UUIDGenerator { UUID() } })
 struct HuntDispatchTests {
+  @Test func confirmingAnOlderOfferCanApplyItsPolicyOnTheComposingDevice() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let device = try HuntDevice()
+      let mail = try await device.ingestMail(id: "offer", subject: "Offer")
+      let find = JudgmentFind(kind: "wine", name: "Red", descriptor: "d", rationale: "r", sourceURL: nil, hints: [:])
+      try await device.database.write { db in
+        try ComposingDeviceOperations.finishDownload(at: t0, in: db)
+        try ComposingDeviceOperations.designate(name: "iPad", at: t0.addingTimeInterval(1), in: db)
+        try ContentPiece.find(mail).update { $0.emailTreatment = #bind(EmailTreatment.offer) }.execute(db)
+        try PendingFindOperations.persist([find], for: mail, in: db)
+        try PendingFindOperations.confirm(PendingFindOperations.id(kind: "wine", name: "Red", sourceURL: nil, for: mail), in: db)
+        try GmailDispositionPolicyOperations.establish(.offerWithFind, at: t0, in: db)
+      }
+      let calls = HuntCalls()
+      let policy = GmailDispositionPolicyService(client: calls.client, now: { t0.addingTimeInterval(2) })
+      _ = try await policy.applyEnabledPolicies(in: device.database)
+      #expect(calls.all.isEmpty)
+      _ = try await policy.applyEnabledPolicies(forContentPieceID: mail, in: device.database)
+      #expect(calls.all == ["trash:offer"])
+    }
+  }
+
+  @Test @MainActor func confirmingInTheReaderElsewhereLeavesTheMailToTheComposingDevice() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+      $0.gmailDispositionClient = HuntCalls().client
+    } operation: {
+      let device = try HuntDevice()
+      let mail = try await device.ingestMail(id: "offer", subject: "Offer")
+      let find = JudgmentFind(kind: "wine", name: "Red", descriptor: "d", rationale: "r", sourceURL: nil, hints: [:])
+      try await device.database.write { db in
+        try ComposingDeviceOperations.finishDownload(at: t0, in: db)
+        try ComposingDevice.insert {
+          ComposingDevice.Draft(id: ComposingDeviceOperations.singletonID, deviceID: piece(99),
+            deviceName: "iPad", designatedAt: t0)
+        }.execute(db)
+        try ContentPiece.find(mail).update { $0.emailTreatment = #bind(EmailTreatment.offer) }.execute(db)
+        try PendingFindOperations.persist([find], for: mail, in: db)
+        try GmailDispositionPolicyOperations.establish(.offerWithFind, at: t0, in: db)
+      }
+      try await withDependencies { $0.defaultDatabase = device.database } operation: {
+        let model = ContentPieceReaderModel(contentPieceID: mail, dispositionQueue: GmailDispositionQueue())
+        try await model.$content.load()
+        try await model.$pendingFindContent.load()
+        #expect(await !model.confirmPendingFind())
+        #expect(model.pendingFind == nil)
+      }
+    }
+  }
+
+  @Test @MainActor func signingBackIntoAnotherAccountRequiresANewDownload() async throws {
+    let defaults = UserDefaults.standard
+    let keys = [CockpitSyncDelegate.previousAccountKey, CockpitCloudSync.disabledOnDeviceKey,
+      CockpitCloudSync.configuration.enabledDefaultsKey, CockpitCloudSync.resetDownloadKey]
+    let previous = keys.map { defaults.object(forKey: $0) }
+    defer {
+      for (key, value) in zip(keys, previous) {
+        if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
+      }
+    }
+    defaults.removeObject(forKey: CockpitSyncDelegate.previousAccountKey)
+    defaults.removeObject(forKey: CockpitCloudSync.disabledOnDeviceKey)
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let device = try HuntDevice()
+      try await device.launch()
+      try await device.database.write { try ComposingDeviceOperations.finishDownload(at: t0, in: $0) }
+      let old = CKRecord.ID(recordName: "old"), other = CKRecord.ID(recordName: "other")
+      await device.engine.handleEvent(.accountChange(changeType: .signOut(previousUser: old)),
+        syncEngine: device.engine.private)
+      await device.engine.handleEvent(.accountChange(changeType: .signIn(currentUser: old)),
+        syncEngine: device.engine.private)
+      #expect(device.engine.isRunning)
+      #expect(!defaults.bool(forKey: CockpitCloudSync.disabledOnDeviceKey))
+      await device.engine.handleEvent(.accountChange(changeType: .signOut(previousUser: old)),
+        syncEngine: device.engine.private)
+      await device.engine.handleEvent(.accountChange(changeType: .signIn(currentUser: other)),
+        syncEngine: device.engine.private)
+      #expect(!device.engine.isRunning)
+      #expect(defaults.bool(forKey: CockpitCloudSync.disabledOnDeviceKey))
+      CockpitCloudSync.enableOnThisDevice()
+      #expect(!defaults.bool(forKey: CockpitCloudSync.disabledOnDeviceKey))
+      #expect(try await device.database.read { try ComposingDeviceOperations.isWaiting(in: $0) })
+      let prep = downloadPrep(for: device)
+      _ = await prep.run(.init(trigger: .manualPrepare))
+      #expect(try await device.database.read { try CockpitCore.Stream.fetchCount($0) } == 0)
+    }
+  }
+
+  @Test func stoppedEngineCannotCompleteFirstDownload() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let device = try HuntDevice()
+      await #expect(throws: ComposingDeviceOperations.DownloadError.self) {
+        try await ComposingDeviceOperations.downloadIfNeeded(in: device.database, fetch: {}, isAvailable: { false })
+      }
+      #expect(try await device.database.read { try ComposingDeviceOperations.isWaiting(in: $0) })
+    }
+  }
+
+  @Test @MainActor func startupOpensLocallyAndRetriesFailedDownloads() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let device = try HuntDevice()
+      let attempts = Mutex(0)
+      let startup = CockpitStartup(
+        deviceName: "iPad", database: device.database, enabled: { true }, startEngine: { .started },
+        fetch: {
+          let attempt = attempts.withLock { $0 += 1; return $0 }
+          if attempt == 1 { throw CancellationError() }
+        }, isAvailable: { true }, stopEngine: {}, enableSync: {}, disableSync: {})
+      await startup.start()
+      #expect(!startup.ready)
+      #expect(startup.error != nil)
+      await startup.start()
+      #expect(startup.ready)
+      #expect(startup.error == nil)
+      #expect(attempts.withLock { $0 } == 2)
+    }
+  }
+
+  @Test @MainActor func startupCanUseLocalDataAfterDownloadFailure() async throws {
+    let enabled = Mutex(true)
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { enabled.withLock { $0 } }
+    } operation: {
+      let device = try HuntDevice()
+      let startup = CockpitStartup(
+        deviceName: "iPhone", database: device.database, enabled: { enabled.withLock { $0 } },
+        startEngine: { .started }, fetch: { throw CancellationError() }, isAvailable: { false },
+        stopEngine: {}, enableSync: { enabled.withLock { $0 = true } },
+        disableSync: { enabled.withLock { $0 = false } })
+      await startup.start()
+      #expect(!startup.ready)
+      #expect(startup.error != nil)
+      startup.useWithoutCloud()
+      #expect(startup.ready)
+      #expect(!startup.syncEnabled)
+      #expect(try await device.database.read { try !ComposingDeviceOperations.isWaiting(in: $0) })
+    }
+  }
+
+  @Test(arguments: [true, false]) @MainActor
+  func startupOpensWhenAnAccountChangeTurnsSyncOffMidway(duringStart: Bool) async throws {
+    let enabled = Mutex(true)
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { enabled.withLock { $0 } }
+    } operation: {
+      let device = try HuntDevice()
+      let startup = CockpitStartup(
+        deviceName: "iPad", database: device.database, enabled: { enabled.withLock { $0 } },
+        startEngine: {
+          if duringStart { enabled.withLock { $0 = false } }
+          return .started
+        },
+        fetch: { enabled.withLock { $0 = false } }, isAvailable: { false },
+        stopEngine: {}, enableSync: {}, disableSync: {})
+      await startup.start()
+      #expect(startup.ready)
+      #expect(startup.error == nil)
+      #expect(!startup.syncEnabled)
+      #expect(try await device.database.read { try ComposingDeviceOperations.state(in: $0)?.firstDownloadAt } == nil)
+    }
+  }
+
+  @Test @MainActor func downloadedStartupDoesNotWaitForCloud() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let device = try HuntDevice()
+      try await device.database.write { try ComposingDeviceOperations.finishDownload(at: t0, in: $0) }
+      let (stream, continuation) = AsyncStream<Void>.makeStream()
+      let startup = CockpitStartup(
+        deviceName: "iPhone", database: device.database, enabled: { true },
+        startEngine: { for await _ in stream { break }; return .failed("offline") },
+        fetch: {}, isAvailable: { false }, stopEngine: {}, enableSync: {}, disableSync: {})
+      await startup.start()
+      #expect(startup.ready)
+      continuation.finish()
+    }
+  }
+
+  @Test func switchingAccountsKeepsLocalDataAndDisablesSync() async throws {
+    let key = CockpitCloudSync.disabledOnDeviceKey
+    let previous = UserDefaults.standard.object(forKey: key)
+    defer {
+      if let previous { UserDefaults.standard.set(previous, forKey: key) }
+      else { UserDefaults.standard.removeObject(forKey: key) }
+    }
+    let device = try HuntDevice()
+    try await device.launch()
+    try await device.database.write { try StreamOperations.insertSeedsIfMissing(in: $0) }
+    await device.engine.handleEvent(
+      .accountChange(changeType: .switchAccounts(
+        previousUser: CKRecord.ID(recordName: "old"), currentUser: CKRecord.ID(recordName: "new"))),
+      syncEngine: device.engine.private)
+    #expect(UserDefaults.standard.bool(forKey: key))
+    #expect(!device.engine.isRunning)
+    #expect(try await device.database.read { try CockpitCore.Stream.fetchCount($0) } > 0)
+  }
+
+  @Test @MainActor func usingWithoutCloudUnblocksPreparation() async throws {
+    let key = CockpitCloudSync.disabledOnDeviceKey
+    let enabledKey = CockpitCloudSync.configuration.enabledDefaultsKey
+    let previous = UserDefaults.standard.object(forKey: key)
+    let previousEnabled = UserDefaults.standard.object(forKey: enabledKey)
+    defer {
+      if let previous { UserDefaults.standard.set(previous, forKey: key) }
+      else { UserDefaults.standard.removeObject(forKey: key) }
+      if let previousEnabled { UserDefaults.standard.set(previousEnabled, forKey: enabledKey) }
+      else { UserDefaults.standard.removeObject(forKey: enabledKey) }
+    }
+    UserDefaults.standard.removeObject(forKey: key)
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { !UserDefaults.standard.bool(forKey: key) }
+    } operation: {
+      let device = try HuntDevice()
+      let prep = downloadPrep(for: device)
+      _ = await prep.run(.init(trigger: .manualPrepare))
+      #expect(try await device.database.read { try CockpitCore.Stream.fetchCount($0) } == 0)
+      CockpitCloudSync.disableOnThisDevice()
+      _ = await prep.run(.init(trigger: .manualPrepare))
+      #expect(try await device.database.read { try CockpitCore.Stream.fetchCount($0) } > 0)
+      #expect(try await device.database.read { try ComposingDeviceOperations.state(in: $0)?.firstDownloadAt } == nil)
+    }
+  }
+
+  @Test func firstDownloadFailureWaitsAndOnlyIPadClaims() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let device = try HuntDevice()
+      await #expect(throws: (any Error).self) {
+        try await ComposingDeviceOperations.downloadIfNeeded(in: device.database) {
+          throw CancellationError()
+        }
+      }
+      #expect(try await device.database.read { try ComposingDeviceOperations.isWaiting(in: $0) })
+      try await ComposingDeviceOperations.downloadIfNeeded(in: device.database, fetch: {})
+      try await device.database.write { db in
+        try ComposingDeviceOperations.claimIfIPad(name: "iPhone", in: db)
+      }
+      #expect(try await device.database.read { try ComposingDeviceOperations.designation(in: $0) } == nil)
+      try await device.database.write { db in
+        try ComposingDeviceOperations.claimIfIPad(name: "iPad", in: db)
+      }
+      #expect(try await device.database.read { try ComposingDeviceOperations.canCompose(in: $0) })
+      #expect(try await device.database.read { try ComposingDeviceOperations.designation(in: $0)?.deviceName } == "iPad")
+    }
+  }
+
+  @Test func nonComposingDevicePollsOnlyListedStreams() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let device = try HuntDevice()
+      try await device.database.write { db in
+        try ComposingDeviceOperations.finishDownload(at: t0, in: db)
+        try ComposingDevice.insert {
+          ComposingDevice.Draft(id: ComposingDeviceOperations.singletonID, deviceID: piece(99),
+            deviceName: "iPad", designatedAt: t0)
+        }.execute(db)
+        try StreamOperations.insertSeedsIfMissing(in: db)
+        try CockpitCore.Stream.find(StreamSeed.streams[0].id).update {
+          $0.handling = #bind(StreamHandling.listed)
+        }.execute(db)
+      }
+      let calls = HuntCalls()
+      let client = FeedClient { url in
+        calls.add(url.absoluteString)
+        return Data("<rss><channel><title>Feed</title></channel></rss>".utf8)
+      }
+      _ = await FeedPollCoordinator.poll(maximumConcurrent: 4, totalTimeout: .seconds(2),
+        client: client, database: device.database)
+      #expect(calls.all == [StreamSeed.streams[0].locator])
+    }
+  }
+
+  @Test func composingOnASecondDeviceLeavesTheFirstDevicesRunAlone() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let (ipad, iphone) = try await pair { device in
+        try await device.seedFeedPiece(1)
+        try await device.database.write { db in
+          try ComposingDeviceOperations.finishDownload(at: t0, in: db)
+          try ComposingDeviceOperations.designate(name: "iPad", at: t0, in: db)
+        }
+      }
+      try await iphone.database.write { try ComposingDeviceOperations.finishDownload(at: t0, in: $0) }
+      #expect(try await iphone.compose(at: t0) == .doesNotCompose)
+      _ = try await ipad.compose(at: t0)
+      let count = try await ipad.database.read { try EditionEntry.fetchCount($0) }
+      #expect(count == 1)
+    }
+  }
+
+  @Test func theOtherDevicesPolicyRespectsAnUndo() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let (ipad, iphone) = try await pair { device in
+        try await device.database.write { db in
+          try ComposingDeviceOperations.finishDownload(at: t0, in: db)
+          try ComposingDeviceOperations.designate(name: "iPad", at: t0, in: db)
+        }
+      }
+      let message = GmailInboxMessage(
+        id: "code", threadID: "thread", headers: [.init(name: "From", value: "Sender <sender@example.com>")],
+        bodyPlainText: "Code", labelIDs: ["INBOX"], internalDate: t0.addingTimeInterval(10))
+      let snapshot = GmailInboxSnapshot(accountID: "someone@example.com", messages: [message])
+      for device in [ipad, iphone] {
+        let report = try await GmailInboxIngestor(
+          client: GmailInboxClient(currentInbox: { snapshot }), now: { t0 }).ingest(into: device.database)
+        try await device.markLoginCode(try #require(report.contentPieces.first).id)
+        try await device.database.write { try GmailDispositionPolicyOperations.establish(.loginCode, at: t0, in: $0) }
+      }
+      let calls = HuntCalls()
+      let policy = GmailDispositionPolicyService(client: calls.client, now: { t0.addingTimeInterval(20) })
+      let entry = try #require(try await policy.applyEnabledPolicies(in: ipad.database).first)
+      try await GmailDispositionService(client: calls.client, now: { t0.addingTimeInterval(20) })
+        .undo(entry, in: ipad.database)
+      _ = try await policy.applyEnabledPolicies(in: iphone.database)
+      try await iphone.database.write { db in
+        try ComposingDeviceOperations.finishDownload(at: t0, in: db)
+        try ComposingDeviceOperations.designate(name: "iPhone", at: t0.addingTimeInterval(30), in: db)
+      }
+      let otherMessage = GmailInboxMessage(
+        id: "other", threadID: "other-thread", headers: [.init(name: "From", value: "Sender <sender@example.com>")],
+        bodyPlainText: "Code", labelIDs: ["INBOX"], internalDate: t0.addingTimeInterval(25))
+      let otherSnapshot = GmailInboxSnapshot(accountID: "someone@example.com", messages: [otherMessage])
+      let otherReport = try await GmailInboxIngestor(
+        client: GmailInboxClient(currentInbox: { otherSnapshot }), now: { t0 }).ingest(into: ipad.database)
+      try await ipad.markLoginCode(try #require(otherReport.contentPieces.first).id)
+      try await iphone.sync()
+      try await ipad.fetch()
+      _ = try await policy.applyEnabledPolicies(in: iphone.database)
+      _ = try await policy.applyEnabledPolicies(in: ipad.database)
+      #expect(calls.all == ["trash:code", "untrash:code"])
+    }
+  }
+
+  @Test @MainActor func aFreshDeviceDoesNotUndoEditsToTheStarterFeeds() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let ipad = try HuntDevice()
+      try await ipad.launch()
+      try await ipad.database.write { db in
+        try StreamOperations.insertSeedsIfMissing(in: db)
+        try StreamOperations.setFollowState(.stopped, for: StreamSeed.streams[2].id, in: db)
+      }
+      try await ipad.sync()
+      let iphone = try HuntDevice(cloudOf: ipad)
+      try await iphone.launch()
+      let prep = downloadPrep(for: iphone)
+      _ = await prep.run(.init(trigger: .manualPrepare))
+      #expect(try await iphone.database.read { try CockpitCore.Stream.fetchCount($0) } == 0)
+      try await iphone.fetch()
+      try await iphone.database.write { try ComposingDeviceOperations.finishDownload(at: t0, in: $0) }
+      _ = await prep.run(.init(trigger: .manualPrepare))
+      try await iphone.sync()
+      try await ipad.fetch()
+      for device in [ipad, iphone] {
+        #expect(try await device.database.read {
+          try CockpitCore.Stream.find(StreamSeed.streams[2].id).fetchOne($0)?.followState
+        } == .stopped)
+      }
+    }
+  }
+
+  @Test @MainActor func aFreshDeviceDoesNotReopenADecidedFind() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let ipad = try HuntDevice()
+      try await ipad.launch()
+      let mail = try await ipad.ingestMail(id: "offer", subject: "Offer")
+      let find = JudgmentFind(kind: "wine", name: "Example Red", descriptor: "d", rationale: "r", sourceURL: nil, hints: [:])
+      let id = PendingFindOperations.id(kind: "wine", name: "Example Red", sourceURL: nil, for: mail)
+      try await ipad.database.write { db in
+        try PendingFindOperations.persist([find], for: mail, in: db)
+        try PendingFindOperations.dismiss(id, in: db)
+      }
+      try await ipad.sync()
+      let iphone = try HuntDevice(cloudOf: ipad)
+      try await iphone.launch()
+      let calls = HuntCalls()
+      let prep = downloadPrep(for: iphone) {
+        do {
+          try await iphone.database.write { db in try PendingFindOperations.persist([find], for: mail, in: db) }
+          calls.add("processed")
+        } catch { calls.add("failed") }
+      }
+      _ = await prep.run(.init(trigger: .manualPrepare))
+      #expect(try await iphone.database.read { try PendingFind.fetchCount($0) } == 0)
+      #expect(calls.all.isEmpty)
+      try await iphone.fetch()
+      try await iphone.database.write { try ComposingDeviceOperations.finishDownload(at: t0, in: $0) }
+      _ = await prep.run(.init(trigger: .manualPrepare))
+      #expect(calls.all == ["processed"])
+      try await iphone.sync()
+      try await ipad.fetch()
+      for device in [ipad, iphone] {
+        #expect(try await device.database.read { try PendingFind.find(id).fetchOne($0)?.state } == .dismissed)
+      }
+    }
+  }
+
+  @Test func signingOutOfICloudAndBackInKeepsMailInToday() async throws {
+    let device = try HuntDevice()
+    let mail = try await device.ingestMail(id: "m1", subject: "Lunch?")
+    try await device.launch()
+    try await device.database.write { try StreamOperations.insertSeedsIfMissing(in: $0) }
+    await device.engine.handleEvent(
+      .accountChange(changeType: .signOut(previousUser: CKRecord.ID(recordName: "previous"))),
+      syncEngine: device.engine.private)
+    #expect(try await device.database.read { try CockpitCore.Stream.fetchCount($0) } > 0)
+    #expect(try await device.isInToday(mail))
+  }
+
   @Test func redrivingACrashedCompositionKeepsTheEditionRow() async throws {
     let ipad = try HuntDevice()
     try await ipad.seedFeedPiece(1)
@@ -545,4 +971,25 @@ struct HuntDispatchTests {
     let treatment = try await ipad.database.read { try ContentPiece.find(mail).fetchOne($0)?.emailTreatment }
     #expect(treatment == .transactional)
   }
+}
+
+
+@MainActor
+private func downloadPrep(
+  for device: HuntDevice, process: @escaping @Sendable () async -> Void = {}
+) -> MorningPrep {
+  let database = device.database
+  return MorningPrep(client: MorningPrepClient(
+    isWaitingForDownload: {
+      (try? await database.read { try ComposingDeviceOperations.isWaiting(in: $0) }) ?? true
+    },
+    lastMailSync: { nil }, syncMail: { 0 }, lastFeedPoll: { nil },
+    pollFeeds: { _, _ in
+      do {
+        try await database.write { try StreamOperations.insertSeedsIfMissing(in: $0) }
+        return (1, 1)
+      } catch { return (0, 1) }
+    },
+    processOffers: { _ in await process(); return (0, 0) }
+  ), store: .inMemory())
 }

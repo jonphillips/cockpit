@@ -1,13 +1,18 @@
 import CockpitCore
 import LLMClientKit
 import SwiftUI
+import SQLiteData
 
 struct SettingsView: View {
   let model: ShellModel
   let followingModel: FollowingModel
   let dailyLinkModel: DailyLinkModel
   let morningPrep: MorningPrep
+  let startup: CockpitStartup
   let offerAlerts: OfferAlertsModel
+  @AppStorage(CockpitCloudSync.disabledOnDeviceKey) private var syncHeld = false
+  @FetchOne(ComposingDevice.all) private var designation: ComposingDevice?
+  @FetchOne(DeviceState.all) private var deviceState: DeviceState?
   @State private var gmailAuthorizationProbe = GmailAuthorizationProbe()
   @State private var dispositionPolicyModel = GmailDispositionPolicyModel()
 
@@ -15,6 +20,21 @@ struct SettingsView: View {
     @Bindable var model = model
     NavigationStack(path: $model.settingsPath) {
       List {
+        if syncHeld {
+          Section("iCloud") {
+            Button("Enable iCloud Sync") { Task { await startup.enableCloud() } }
+          }
+        }
+        if startup.syncEnabled && !syncHeld {
+          Section("Composing") {
+            Text(designation?.deviceName ?? "No composing device")
+            if designation?.deviceID != deviceState?.deviceID {
+              Button("Compose on This \(startup.deviceName)") {
+                Task { await startup.designate() }
+              }
+            }
+          }
+        }
         Section("You") {
           NavigationLink(value: SettingsRoute.personalKnowledge(claimID: nil)) {
             Label("You", systemImage: "person.text.rectangle")
