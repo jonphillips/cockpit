@@ -453,7 +453,10 @@ struct HuntDispatchTests {
     let ipad = try HuntDevice()
     try await ipad.launch()
     try await ipad.poll()
+    let id = try await ipad.onlyPieceID()
+    try await ipad.database.write { try DestinationOperations.saveForLater(id, at: t0, in: $0) }
     try await ipad.sync()
+    #expect(ipad.hasCloudRecord(id, "sharedContentPieces"))
     #expect(ipad.engine.private.state.pendingRecordZoneChanges.isEmpty)
     try await ipad.poll()
     #expect(ipad.engine.private.state.pendingRecordZoneChanges.isEmpty)
@@ -502,11 +505,13 @@ struct HuntDispatchTests {
     try await iphone.poll(at: t0 + day)
     try await iphone.sync()
     try await ipad.fetch()
-    let row = try #require(try await ipad.database.read { try ContentPiece.find(id).fetchOne($0) })
-    #expect(row.summary == "A summary")
-    #expect(row.subjects == #"["cities"]"#)
-    #expect(row.isSubstantivePrimary == true)
-    #expect(row.createdAt == t0)
+    for device in [ipad, iphone] {
+      let row = try #require(try await device.database.read { try ContentPiece.find(id).fetchOne($0) })
+      #expect(row.summary == "A summary")
+      #expect(row.subjects == #"["cities"]"#)
+      #expect(row.isSubstantivePrimary == true)
+      #expect(row.createdAt == t0)
+    }
   }
   @Test @MainActor func openingAStoryBeforeTheFirstFetchKeepsItsDismissal() async throws {
     let (ipad, iphone) = try await pair {

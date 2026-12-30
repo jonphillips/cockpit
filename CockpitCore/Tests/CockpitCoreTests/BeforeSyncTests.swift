@@ -68,6 +68,45 @@ struct BeforeSyncTests {
     }
   }
 
+  @Test func theSameCorrectionMadeOnBothBeforeSyncLeavesOneRow() async throws {
+    let ipad = try HuntDevice()
+    try await ipad.launch()
+    let iphone = try HuntDevice(cloudOf: ipad)
+    try await iphone.launch()
+    for device in [ipad, iphone] {
+      try await device.database.write { db in
+        _ = try EmailTreatmentOperations.setSenderOverride(.transactional, for: "pat@example.com", in: db)
+      }
+    }
+    try await ipad.sync()
+    try await iphone.sync()
+    try await ipad.fetch()
+    for device in [ipad, iphone] {
+      let rows = try await device.database.read { try EmailSenderTreatmentOverride.all.fetchAll($0) }
+      #expect(rows.map(\.treatment) == [.transactional])
+    }
+  }
+
+  @Test func aCorrectionOnASharedPieceReachesTheOtherDevice() async throws {
+    let ipad = try HuntDevice()
+    try await ipad.launch()
+    try await ipad.poll()
+    let id = try await ipad.onlyPieceID()
+    try await ipad.database.write { try DestinationOperations.saveForLater(id, at: t0, in: $0) }
+    try await ipad.sync()
+    let iphone = try HuntDevice(cloudOf: ipad)
+    try await iphone.launch()
+    try await iphone.fetch()
+    try await iphone.database.write {
+      try EditionOperations.correctIsSubstantivePrimary(for: id, to: false, in: $0)
+    }
+    try await iphone.sync()
+    try await ipad.fetch()
+    let row = try #require(try await ipad.database.read { try ContentPiece.find(id).fetchOne($0) })
+    #expect(row.isSubstantivePrimary == false)
+    #expect(row.isSubstantivePrimaryCorrected)
+  }
+
   @Test func sharedColumnsMatchLocalColumns() async throws {
     let device = try HuntDevice()
     try await device.database.read { db in

@@ -182,7 +182,14 @@ public final class ListedFeedsModel {
   }
 
   public func recordOpened(id: ContentPiece.ID) async throws {
-    try await setState(id: id, open: true, dismiss: false)
+    let stamp = now()
+    try await database.write { db in
+      let markID = ListedPieceMark.id(for: id, mark: .opened)
+      guard try ListedPieceMark.find(markID).fetchOne(db)?.markedAt == nil else { return }
+      try ListedPieceMark.upsert {
+        ListedPieceMark.Draft(ListedPieceMark(contentPieceID: id, mark: .opened, markedAt: stamp))
+      }.execute(db)
+    }
   }
 
   public func saveForLater(id: ContentPiece.ID) async throws {
@@ -238,17 +245,5 @@ public final class ListedFeedsModel {
       return changed
     }
     if !changed.isEmpty { lastDismissedIDs = changed }
-  }
-
-  private func setState(id: ContentPiece.ID, open: Bool, dismiss: Bool) async throws {
-    let stamp = now()
-    try await database.write { db in
-      let mark: ListedMark = open ? .opened : .dismissed
-      let markID = ListedPieceMark.id(for: id, mark: mark)
-      guard try ListedPieceMark.find(markID).fetchOne(db)?.markedAt == nil else { return }
-      try ListedPieceMark.upsert {
-        ListedPieceMark.Draft(ListedPieceMark(contentPieceID: id, mark: mark, markedAt: stamp))
-      }.execute(db)
-    }
   }
 }
