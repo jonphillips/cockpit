@@ -51,6 +51,11 @@ public enum EditionEntryState: String, Codable, QueryBindable, CaseIterable, Sen
   }
 }
 
+public enum EditionResolution: String, Codable, QueryBindable, Sendable {
+  case dismissed
+  case resolved
+}
+
 /// Product constants introduced by M2 S3, all from IMPLEMENTATION-CONTRACT §3 and all tunable.
 /// They are named here rather than inlined so the state machine cites the contract, not a round
 /// number (the M1 constants rule).
@@ -132,6 +137,8 @@ public struct EditionEntry: Codable, Equatable, Identifiable, Sendable {
   /// admission; incremented on each re-admission. It makes the carryover budget and the Essential
   /// relief valve (§3) provable from a single stored row.
   public var timesCarried: Int
+  public var isFromEssentialStream: Bool
+  public var resolution: EditionResolution?
 
   public init(
     id: UUID,
@@ -143,7 +150,9 @@ public struct EditionEntry: Codable, Equatable, Identifiable, Sendable {
     matchedPersonalKnowledgeClaimID: PersonalKnowledgeClaim.ID? = nil,
     entryState: EditionEntryState = .admitted,
     firstAdmittedEditionID: Edition.ID,
-    timesCarried: Int = 0
+    timesCarried: Int = 0,
+    isFromEssentialStream: Bool = false,
+    resolution: EditionResolution? = nil
   ) {
     self.id = id
     self.editionID = editionID
@@ -155,6 +164,14 @@ public struct EditionEntry: Codable, Equatable, Identifiable, Sendable {
     self.entryState = entryState
     self.firstAdmittedEditionID = firstAdmittedEditionID
     self.timesCarried = timesCarried
+    self.isFromEssentialStream = isFromEssentialStream
+    self.resolution = resolution
+  }
+
+  public static func id(edition: Edition.ID, piece: ContentPiece.ID) -> ID {
+    ContentIdentity.uuidV5(
+      namespace: ContentIdentity.cockpitNamespace,
+      name: "edition-entry:\(edition.uuidString.lowercased()):\(piece.uuidString.lowercased())")
   }
 }
 

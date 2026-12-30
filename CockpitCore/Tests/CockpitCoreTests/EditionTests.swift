@@ -238,7 +238,7 @@ struct EditionTests {
     expectNoDifference(model.compositionState, .failed)
     #expect(model.errorMessage?.contains("eight minutes") == true)
     let timedOutEdition = try await database.read { try Edition.find(EditionDay.editionID(for: self.base)).fetchOne($0) }
-    expectNoDifference(timedOutEdition?.state, .composing)
+    #expect(timedOutEdition == nil)
     let entryCount = try await database.read { try EditionEntry.fetchCount($0) }
     expectNoDifference(entryCount, 0)
     await gate.open()
@@ -378,6 +378,9 @@ struct EditionTests {
           #expect(model.errorMessage != nil)
           model.errorMessage = nil
         }
+        try await database.write { db in
+          try EditionEntry.find(entryID).delete().execute(db)
+        }
       }
     }
   }
@@ -420,14 +423,9 @@ struct EditionTests {
     #expect(model.errorMessage == nil)
 
     // Opening an already-resolved/dismissed entry (e.g. reached from Later) is likewise a no-op.
-    let dismissedID = UUID(5502)
+    let dismissedID = admittedID
     try await database.write { db in
-      try EditionEntry.insert {
-        EditionEntry.Draft(
-          EditionEntry(
-            id: dismissedID, editionID: editionID, contentPieceID: pieceID, section: .forYou,
-            rank: 1, entryState: .dismissed, firstAdmittedEditionID: editionID))
-      }.execute(db)
+      try EditionOperations.transition(dismissedID, to: .dismissed, in: db)
     }
     await model.markSeen(dismissedID)
     after = try #require(try await database.read { try EditionEntry.find(dismissedID).fetchOne($0) })
@@ -801,7 +799,7 @@ struct EditionTests {
     #expect(try await entry(dayIndex: 0, piece: pieceID) != nil)
   }
 
-  @Test("A Reader left open across a recompose acts on the piece's new entry, or on none")
+  @Test("A Reader left open across a recompose acts on the surviving entry, or on none")
   func openReaderFollowsARecompose() async throws {
     let streamID = UUID(4611)
     try await seedStream(id: streamID, essential: false)
@@ -813,7 +811,7 @@ struct EditionTests {
 
     await model.recompose()
     let replaced = try #require(model.entry(for: pieceID))
-    #expect(replaced.id != opened.id)
+    #expect(replaced.id == opened.id)
     await model.dismiss(replaced.id)
     #expect(model.errorMessage == nil)
     expectNoDifference(model.entry(for: pieceID)?.entryState, .dismissed)

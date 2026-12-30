@@ -23,7 +23,15 @@ public enum EditionOperations {
     guard entry.entryState.canTransition(to: newState) else {
       throw Failure.illegalTransition(from: entry.entryState, to: newState)
     }
-    try EditionEntry.find(id).update { $0.entryState = #bind(newState) }.execute(db)
+    let resolution: EditionResolution? = switch newState {
+    case .dismissed: .dismissed
+    case .resolved: .resolved
+    default: nil
+    }
+    try EditionEntry.find(id).update {
+      $0.entryState = #bind(newState)
+      if let resolution { $0.resolution = #bind(resolution) }
+    }.execute(db)
   }
 
   /// Mark-Seen on Reader open is best-effort and idempotent (IMPLEMENTATION-CONTRACT §3): it
@@ -45,10 +53,14 @@ public enum EditionOperations {
   /// - everything else non-terminal is `carried`, ready to re-admit to the next Edition.
   static func finalize(_ edition: Edition, in db: Database) throws {
     guard edition.state != .closed else { return }
-    let essentialPieceIDs = try essentialSubstantivePrimaryPieceIDs(in: db)
+    let essentialPieceIDs = try essentialStreamPieceIDs(in: db)
+    let artifactPieceIDs = Set(try Artifact.select(\.contentPieceID).fetchAll(db).compactMap { $0 })
+    let substantiveIDs = Set(try ContentPiece.where { $0.isSubstantivePrimary.eq(true) }.select(\.id).fetchAll(db))
     let entries = try EditionEntry.where { $0.editionID.eq(edition.id) }.fetchAll(db)
     for entry in entries where entry.entryState == .admitted || entry.entryState == .seen {
-      let isEssentialProtected = essentialPieceIDs.contains(entry.contentPieceID)
+      let isEssentialProtected = substantiveIDs.contains(entry.contentPieceID)
+        && (artifactPieceIDs.contains(entry.contentPieceID)
+          ? essentialPieceIDs.contains(entry.contentPieceID) : entry.isFromEssentialStream)
       let next: EditionEntryState =
         if isEssentialProtected {
           .carried
@@ -142,6 +154,9 @@ public enum EditionOperations {
     }
   }
 
+}
+
+extension EditionOperations {
   /// The set of ContentPieces carried by at least one Essential Stream. This is a **stream-level**
   /// fact, independent of judgment, so a brand-new piece is known to be Essential-eligible before
   /// it has ever been classified. Substantive-primary is the other half of the trigger and is
@@ -156,20 +171,6 @@ public enum EditionOperations {
       .fetchAll(db)
       .compactMap { $0 }
     return Set(pieceIDs)
-  }
-
-  /// The set of ContentPieces that are **substantive-primary material from an Essential Stream** —
-  /// the exact trigger of the Essential guarantee (IMPLEMENTATION-CONTRACT §1, §3). Read at the day
-  /// boundary, when every carried piece has already been classified, so its stored
-  /// `isSubstantivePrimary` is trustworthy.
-  static func essentialSubstantivePrimaryPieceIDs(in db: Database) throws -> Set<ContentPiece.ID> {
-    let fromEssential = try essentialStreamPieceIDs(in: db)
-    guard !fromEssential.isEmpty else { return [] }
-    let substantivePrimary = try ContentPiece
-      .where { $0.id.in(Array(fromEssential)) && $0.isSubstantivePrimary.eq(true) }
-      .select(\.id)
-      .fetchAll(db)
-    return Set(substantivePrimary)
   }
 
   /// Encode subjects as a JSON array string for `ContentPiece.subjects`

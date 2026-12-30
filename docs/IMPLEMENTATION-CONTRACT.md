@@ -205,6 +205,8 @@ Terminal: `dismissed`, `resolved`, `aged`.
 **Across devices** (`docs/efforts/before-sync.md` Dispatch 2). Jon's Dismiss or Save for Later beats a `carried` written by another
 device, even a later one, and ends every later entry for that piece in the same chain. An Edition reaches other devices only once it's
 `open`. Every earlier Edition is closed before a new one is composed, including one that arrived late.
+Two entries for one piece in one Edition, which only random IDs from before Dispatch 2 can cause, merge into one that keeps either's
+Dismiss or Save for Later. A recompose leaves an entry alone when this device has no Artifact to judge its piece by.
 
 Add to Library is orthogonal and never changes `entryState`.
 

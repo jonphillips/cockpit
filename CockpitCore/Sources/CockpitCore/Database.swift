@@ -211,6 +211,7 @@ enum CockpitMigrations {
         """).execute(db)
     }
     registerBeforeSync(in: &migrator)
+    registerEditionSync(in: &migrator)
     return migrator
   }
 }
