@@ -993,7 +993,7 @@ reply on newsletter roles. Any of these needs its own decision.
 
 **Amended 2026-12-29 (bug hunt).** A send that Gmail never confirmed is checked against the thread's sent messages. If the reply
 is there, it counts as sent. If Cockpit can't tell, it says the reply may have gone and asks Jon before sending again. Brief:
-`docs/efforts/lost-answers-and-edits.md`.
+`docs/efforts/archive/lost-answers-and-edits.md`.
 
 **Relates to:** ADR-0002 D7 (out-of-V1 list now points here), V1-SCOPE out-of-scope list, AGENTS.md Gmail
 boundary. Slice: `docs/milestones/archive/M6-reader-dogfood-slices.md` S-r5.
