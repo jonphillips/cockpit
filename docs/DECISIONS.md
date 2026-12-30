@@ -1850,7 +1850,7 @@ gets its own.
 
 **Still out.** Turning sync on. Automatic takeover. Syncing Artifacts, Today attention or the Undo log.
 
-**Amends.** §13 and ADR-0001 D2 and D6. Brief: `docs/efforts/before-sync.md`.
+**Amends.** §13 and ADR-0001 D2 and D6. Brief: `docs/efforts/archive/before-sync.md`.
 
 ---
 
@@ -1876,7 +1876,7 @@ destroy Today, the Undo log and every Artifact, none of which sync.
 
 **Still out.** Turning sync on. Syncing Today's Clears between devices.
 
-**Amends.** ADR-0001 D6 and ADR-0002 D9. Brief: `docs/efforts/before-sync.md`.
+**Amends.** ADR-0001 D6 and ADR-0002 D9. Brief: `docs/efforts/archive/before-sync.md`.
 
 ---
 

@@ -105,7 +105,7 @@ AppliedDisposition(id, providerMessageID, action, policyID,
 GmailDispositionAttempt(providerID, id, operation, attemptedAt)
 ```
 
-**Changing in `docs/efforts/before-sync.md`** (DECISIONS §45, §46). Each line is true once its dispatch merges:
+**Changing in `docs/efforts/archive/before-sync.md`** (DECISIONS §45, §46). Each line is true once its dispatch merges:
 
 - *Dispatch 1.* `ContentPiece` is device-local. `SharedContentPiece` (`contentPieceID`, then the same columns) is its synced copy, for
   pieces in Later, Library or an Edition, or with a Find or a teaching. Sender corrections, routing rules and `DispositionPolicy` get a
@@ -202,7 +202,7 @@ Legal transitions and only these:
 
 Terminal: `dismissed`, `resolved`, `aged`.
 
-**Across devices** (`docs/efforts/before-sync.md` Dispatch 2). Jon's Dismiss or Save for Later beats a `carried` written by another
+**Across devices** (`docs/efforts/archive/before-sync.md` Dispatch 2). Jon's Dismiss or Save for Later beats a `carried` written by another
 device, even a later one, and ends every later entry for that piece in the same chain. An Edition reaches other devices only once it's
 `open`. Every earlier Edition is closed before a new one is composed, including one that arrived late.
 Two entries for one piece in one Edition, which only random IDs from before Dispatch 2 can cause, merge into one that keeps either's
