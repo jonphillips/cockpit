@@ -20,7 +20,7 @@ extension FeedIngestor {
     if existing.publisher != publisher {
       try ContentPiece.find(id).update { $0.publisher = #bind(publisher) }.execute(db)
     }
-    if existing.publishedAt != publishedAt {
+    if !isSameStoredDate(existing.publishedAt, publishedAt) {
       try ContentPiece.find(id).update { $0.publishedAt = #bind(publishedAt) }.execute(db)
     }
     if existing.canonicalURL != canonicalURL {
@@ -31,4 +31,9 @@ extension FeedIngestor {
     }
   }
 
+  /// The database keeps dates to the millisecond, so a finer feed date never equals its stored copy.
+  private static func isSameStoredDate(_ stored: Date?, _ parsed: Date?) -> Bool {
+    guard let stored, let parsed else { return stored == parsed }
+    return abs(stored.timeIntervalSince(parsed)) < 0.001
+  }
 }

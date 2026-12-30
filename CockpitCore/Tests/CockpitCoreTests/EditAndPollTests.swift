@@ -113,6 +113,52 @@ struct EditAndPollTests {
     }
   }
 
+  @Test func turningAnOpenFeedToListedClearsEssential() async throws {
+    let streamID = UUID(81_030)
+    let original = StreamDraft(id: streamID, name: "Feed", publisher: "Publisher",
+      locator: "https://example.com/feed")
+    try await database.write { db in
+      var new = original
+      new.id = nil
+      try StreamOperations.save(new, streamID: streamID, interestAreaID: UUID(81_031), in: db)
+      // Marked Essential after the editor opened, so the opening draft doesn't know.
+      try Stream.find(streamID).update { $0.isEssential = true }.execute(db)
+      var edited = original
+      edited.handling = .listed
+      try StreamOperations.save(edited, original: original, streamID: streamID, interestAreaID: UUID(81_031), in: db)
+      let saved = try #require(try Stream.find(streamID).fetchOne(db))
+      #expect(saved.handling == .listed && !saved.isEssential)
+    }
+  }
+
+  @Test(arguments: ["2026-12-01T10:00:00.123456Z", "2026-12-01T10:00:00.9999999Z"])
+  func pollingADateFinerThanStorageWritesNothing(_ published: String) async throws {
+    let source = Stream(id: UUID(81_032), name: "Feed", publisher: "Publisher", transport: .atom,
+      locator: "https://example.com/feed")
+    try await database.write { db in try Stream.insert { Stream.Draft(source) }.execute(db) }
+    func poll(_ published: String) async throws {
+      let xml = """
+        <feed xmlns="http://www.w3.org/2005/Atom"><title>Feed</title><entry><title>Story</title>
+        <id>story</id><link href="https://example.com/story"/><published>\(published)</published>
+        <summary>Body</summary></entry></feed>
+        """
+      let client = FeedClient { _ in Data(xml.utf8) }
+      _ = try await FeedIngestor(client: client, now: { date }).ingest(stream: source, into: database)
+    }
+    try await poll(published)
+    try await database.write { db in
+      try #sql("CREATE TABLE dateAudit (field TEXT)").execute(db)
+      try #sql("""
+        CREATE TRIGGER auditDate AFTER UPDATE ON contentPieces
+        BEGIN INSERT INTO dateAudit VALUES ('update'); END
+        """).execute(db)
+    }
+    try await poll(published)
+    #expect(try await database.read { try String.fetchAll($0, sql: "SELECT field FROM dateAudit") }.isEmpty)
+    try await poll("2026-12-01T10:00:05Z")
+    #expect(try await database.read { try String.fetchAll($0, sql: "SELECT field FROM dateAudit") } == ["update"])
+  }
+
   @Test func feedWritesOnlyChangedSourceFieldsAndText() async throws {
     let source = Stream(id: UUID(81_008), name: "Feed", publisher: "Publisher", transport: .rss,
       locator: "https://example.com/feed")
