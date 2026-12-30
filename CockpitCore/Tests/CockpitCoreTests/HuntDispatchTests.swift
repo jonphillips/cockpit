@@ -18,34 +18,25 @@ struct HuntDispatchTests {
     try await ipad.seedFeedPiece(1)
     try await ipad.database.write { try DestinationOperations.saveForLater(piece(1), at: t0, in: $0) }
     try await ipad.sync()
-    try await ipad.database.write { db in
-      // Restore after the send reads its queued delete, before it cleans up metadata.
-      try db.execute(sql: "CREATE TEMP TABLE restoredLater AS SELECT * FROM laterMemberships")
-      try DestinationOperations.removeFromLater(piece(1), in: db)
-      try db.execute(sql: """
-        CREATE TEMP TRIGGER restoreLater AFTER DELETE ON sqlitedata_icloud_pendingRecordZoneChanges
-        BEGIN
-          INSERT INTO laterMemberships SELECT * FROM restoredLater;
-          DELETE FROM restoredLater;
-        END
-        """)
+    try await ipad.slowInserts(into: "laterMemberships")
+    try await ipad.database.write { try DestinationOperations.removeFromLater(piece(1), in: $0) }
+    let send = await ipad.startSendBehindAWrite()
+    try await ipad.database.write {
+      try DestinationOperations.saveForLater(piece(1), at: t0.addingTimeInterval(1), in: $0)
     }
-    try await ipad.sendBatch()
+    try await send.value
     #expect(ipad.hasCloudRecord(piece(1), "laterMemberships"))
     #expect(try await ipad.metadataCount(piece(1), "laterMemberships") == 1)
-    // The queue drain can consume the trigger's save. Deliver it without editing the row again.
-    try await ipad.database.write { db in
-      try db.execute(sql: "DROP TRIGGER restoreLater")
-    }
-    let recordID = CKRecord.ID(
-      recordName: "\(piece(1).uuidString.lowercased()):laterMemberships", zoneID: ipad.engine.defaultZone.zoneID)
-    ipad.engine.private.state.add(pendingRecordZoneChanges: [.saveRecord(recordID)])
     for _ in 1...3 { try await ipad.sync() }
 
     let local = try await ipad.database.read { try LaterMembership.find(piece(1)).fetchOne($0) }
     #expect(local != nil)
     #expect(ipad.engine.private.state.pendingRecordZoneChanges.isEmpty)
     #expect(ipad.hasCloudRecord(piece(1), "laterMemberships"))
+    let recordID = CKRecord.ID(
+      recordName: "\(piece(1).uuidString.lowercased()):laterMemberships", zoneID: ipad.engine.defaultZone.zoneID)
+    let record = try ipad.cloud.record(for: recordID)
+    #expect(record.encryptedValues["addedAt"] as? Date == t0.addingTimeInterval(1))
   }
 
   /// Control, expected to pass: no send in between.
