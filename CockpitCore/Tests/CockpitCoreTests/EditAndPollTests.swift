@@ -67,26 +67,49 @@ struct EditAndPollTests {
       var new = draft
       new.id = nil
       try StreamOperations.save(new, streamID: streamID, interestAreaID: UUID(81_006), in: db)
+      try Stream.find(streamID).update { $0.isEssential = true }.execute(db)
       try #sql("CREATE TABLE editAudit (field TEXT)").execute(db)
       try #sql("""
-        CREATE TRIGGER auditPublisher AFTER UPDATE OF publisher ON streams
-        BEGIN INSERT INTO editAudit VALUES ('publisher'); END
+        CREATE TRIGGER auditOtherStream AFTER UPDATE OF publisher, interestAreaID, transport, locator,
+          handling, handlingGuidance, isEssential, isGrabBag ON streams
+        BEGIN INSERT INTO editAudit VALUES ('other'); END
+        """).execute(db)
+      try #sql("""
+        CREATE TRIGGER auditAnyStream AFTER UPDATE ON streams
+        BEGIN INSERT INTO editAudit VALUES ('update'); END
         """).execute(db)
       try #sql("""
         CREATE TRIGGER auditName AFTER UPDATE OF name ON streams
         BEGIN INSERT INTO editAudit VALUES ('name'); END
         """).execute(db)
-      try Stream.find(streamID).update { $0.isEssential = true }.execute(db)
       try StreamOperations.save(draft, original: draft, streamID: streamID, interestAreaID: UUID(81_006), in: db)
+      #expect(try String.fetchAll(db, sql: "SELECT field FROM editAudit").isEmpty)
       var edited = draft
       edited.name = "Renamed"
       try StreamOperations.save(edited, original: draft, streamID: streamID, interestAreaID: UUID(81_006), in: db)
       let fields = try String.fetchAll(db, sql: "SELECT field FROM editAudit")
-      #expect(fields == ["name"])
+      #expect(fields.sorted() == ["name", "update"])
       #expect(try Stream.find(streamID).fetchOne(db)?.isEssential == true)
       edited.interestAreaName = "New area"
       try StreamOperations.save(edited, original: draft, streamID: streamID, interestAreaID: UUID(81_007), in: db)
       #expect(try Stream.find(streamID).fetchOne(db)?.interestAreaID == UUID(81_007))
+    }
+  }
+
+  @Test func staleEssentialEditRespectsCurrentListedHandling() async throws {
+    let streamID = UUID(81_010)
+    let original = StreamDraft(id: streamID, name: "Feed", publisher: "Publisher",
+      locator: "https://example.com/feed")
+    try await database.write { db in
+      var new = original
+      new.id = nil
+      try StreamOperations.save(new, streamID: streamID, interestAreaID: UUID(81_011), in: db)
+      try Stream.find(streamID).update { $0.handling = #bind(StreamHandling.listed) }.execute(db)
+      var edited = original
+      edited.isEssential = true
+      try StreamOperations.save(edited, original: original, streamID: streamID, interestAreaID: UUID(81_011), in: db)
+      let saved = try #require(try Stream.find(streamID).fetchOne(db))
+      #expect(saved.handling == .listed && !saved.isEssential)
     }
   }
 
@@ -113,7 +136,9 @@ struct EditAndPollTests {
         BEGIN INSERT INTO pollAudit VALUES ('title'); END
         """).execute(db)
       try #sql("""
-        CREATE TRIGGER auditPrimary AFTER UPDATE OF isSubstantivePrimary ON contentPieces
+        CREATE TRIGGER auditPrimary AFTER UPDATE OF kind, creator, publisher, publishedAt, canonicalURL,
+          bodyCompleteness, isSubstantivePrimary, isSubstantivePrimaryCorrected, summary, subjects, createdAt
+          ON contentPieces
         BEGIN INSERT INTO pollAudit VALUES ('primary'); END
         """).execute(db)
       try #sql("""
@@ -123,7 +148,8 @@ struct EditAndPollTests {
     }
     _ = try await poll("Original", "Body")
     #expect(try await database.read { try String.fetchAll($0, sql: "SELECT field FROM pollAudit") }.isEmpty)
-    _ = try await poll("Changed", "Body")
+    let changed = try await poll("Changed", "Body")
+    #expect(changed.title == "Changed")
     #expect(try await database.read { try String.fetchAll($0, sql: "SELECT field FROM pollAudit") } == ["title"])
     _ = try await poll("Changed", "New body")
     #expect(try await database.read { try NormalizedTextOperations.text(for: piece.id, in: $0) }?.contains("New body") == true)

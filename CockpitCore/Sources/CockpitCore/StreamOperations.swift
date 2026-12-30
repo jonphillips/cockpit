@@ -160,7 +160,7 @@ extension StreamOperations {
     locator: String, interestAreaName: String, interestAreaID: InterestArea.ID, isEssential: Bool,
     in db: Database
   ) throws {
-    guard try Stream.find(id).fetchOne(db) != nil else { throw Failure.missingStream }
+    guard let current = try Stream.find(id).fetchOne(db) else { throw Failure.missingStream }
     if original?.name != draft.name {
       try Stream.find(id).update { $0.name = #bind(name) }.execute(db)
     }
@@ -183,8 +183,10 @@ extension StreamOperations {
     if original?.handlingGuidance != draft.handlingGuidance {
       try Stream.find(id).update { $0.handlingGuidance = #bind(draft.handlingGuidance) }.execute(db)
     }
+    let savedHandling = original?.handling != draft.handling ? draft.handling : current.handling
     if original?.isEssential != draft.isEssential || (draft.handling == .listed && original?.handling != .listed) {
-      try Stream.find(id).update { $0.isEssential = #bind(isEssential) }.execute(db)
+      let savedEssential = savedHandling == .listed ? false : isEssential
+      try Stream.find(id).update { $0.isEssential = #bind(savedEssential) }.execute(db)
     }
     if original?.isGrabBag != draft.isGrabBag {
       try Stream.find(id).update { $0.isGrabBag = #bind(draft.isGrabBag) }.execute(db)
