@@ -67,12 +67,25 @@ public enum ComposingDeviceOperations {
 
   public static func downloadIfNeeded(
     in database: any DatabaseWriter, fetch: @Sendable () async throws -> Void,
+    isAvailable: @Sendable () async -> Bool = { true },
     now: @Sendable () -> Date = Date.init
   ) async throws {
     guard try await database.read({ try isWaiting(in: $0) }) else { return }
     try await fetch()
+    guard await isAvailable() else { throw DownloadError.interrupted }
     let date = now()
-    try await database.write { try finishDownload(at: date, in: $0) }
+    try await database.write { db in
+      @Dependency(\.cockpitSyncEnabled) var syncEnabled
+      guard syncEnabled() else { throw DownloadError.interrupted }
+      try finishDownload(at: date, in: db)
+      try CockpitStorage.applyLaunchClassifications(in: db)
+    }
+  }
+
+  public enum DownloadError: Error { case interrupted }
+
+  public static func clearDownload(in db: Database) throws {
+    try DeviceState.find(singletonID).update { $0.firstDownloadAt = #bind(nil as Date?) }.execute(db)
   }
 
   public static func finishDownload(at date: Date, in db: Database) throws {

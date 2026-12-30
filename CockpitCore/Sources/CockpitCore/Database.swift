@@ -49,9 +49,13 @@ extension CockpitStorage {
   public static func applyLaunchClassifications(in database: any DatabaseWriter) throws {
     try database.write { db in
       guard try !ComposingDeviceOperations.isWaiting(in: db) else { return }
-      _ = try EmailTreatmentOperations.applyClassifierRevisionIfNeeded(in: db)
-      _ = try EmailTreatmentOperations.applyCorrectionsIfNeeded(in: db)
+      try applyLaunchClassifications(in: db)
     }
+  }
+
+  static func applyLaunchClassifications(in db: Database) throws {
+    _ = try EmailTreatmentOperations.applyClassifierRevisionIfNeeded(in: db)
+    _ = try EmailTreatmentOperations.applyCorrectionsIfNeeded(in: db)
   }
 }
 

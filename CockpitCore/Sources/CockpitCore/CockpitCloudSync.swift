@@ -4,22 +4,44 @@ import CloudSyncKit
 import SQLiteData
 
 public final class CockpitSyncDelegate: SyncEngineDelegate {
-  public init() {}
+  private let database: any DatabaseWriter
+  public static let previousAccountKey = "CockpitPreviousCloudAccount"
+
+  public init(database: any DatabaseWriter) { self.database = database }
 
   public func syncEngine(_ syncEngine: SyncEngine, accountChanged changeType: CKSyncEngine.Event.AccountChange.ChangeType) async {
+    let defaults = UserDefaults.standard
     switch changeType {
+    case let .signOut(previousUser):
+      defaults.set(previousUser.recordName, forKey: Self.previousAccountKey)
+    case let .signIn(currentUser):
+      let previous = defaults.string(forKey: Self.previousAccountKey)
+      defaults.removeObject(forKey: Self.previousAccountKey)
+      if let previous, previous != currentUser.recordName {
+        await disableAfterAccountChange(syncEngine)
+      }
     case .switchAccounts:
-      CockpitCloudSync.disableOnThisDevice()
-      syncEngine.stop()
-    case .signOut, .signIn:
-      break
+      defaults.removeObject(forKey: Self.previousAccountKey)
+      await disableAfterAccountChange(syncEngine)
     @unknown default:
       break
+    }
+  }
+
+  private func disableAfterAccountChange(_ engine: SyncEngine) async {
+    CockpitCloudSync.disableOnThisDevice()
+    engine.stop()
+    do {
+      try await database.write { db in try ComposingDeviceOperations.clearDownload(in: db) }
+      UserDefaults.standard.removeObject(forKey: CockpitCloudSync.resetDownloadKey)
+    } catch {
+      UserDefaults.standard.set(true, forKey: CockpitCloudSync.resetDownloadKey)
     }
   }
 }
 
 public enum CockpitCloudSync {
+  public static let resetDownloadKey = "CockpitResetDownloadBeforeSync"
   public static let disabledOnDeviceKey = "CockpitSyncDisabledOnThisDevice"
 
   public static func enableOnThisDevice() {
@@ -53,7 +75,7 @@ public enum CockpitCloudSync {
         GmailDispositionPolicy.self, DailyLink.self, ComposingDevice.self,
       containerIdentifier: configuration.containerIdentifier,
       startImmediately: false,
-      delegate: CockpitSyncDelegate()
+      delegate: CockpitSyncDelegate(database: database)
     )
   }
 

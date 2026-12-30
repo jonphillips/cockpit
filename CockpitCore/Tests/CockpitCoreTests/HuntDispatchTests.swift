@@ -63,6 +63,118 @@ struct HuntDispatchTests {
     }
   }
 
+  @Test @MainActor func signingBackIntoAnotherAccountRequiresANewDownload() async throws {
+    let defaults = UserDefaults.standard
+    let keys = [CockpitSyncDelegate.previousAccountKey, CockpitCloudSync.disabledOnDeviceKey,
+      CockpitCloudSync.configuration.enabledDefaultsKey, CockpitCloudSync.resetDownloadKey]
+    let previous = keys.map { defaults.object(forKey: $0) }
+    defer {
+      for (key, value) in zip(keys, previous) {
+        if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
+      }
+    }
+    defaults.removeObject(forKey: CockpitSyncDelegate.previousAccountKey)
+    defaults.removeObject(forKey: CockpitCloudSync.disabledOnDeviceKey)
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let device = try HuntDevice()
+      try await device.launch()
+      try await device.database.write { try ComposingDeviceOperations.finishDownload(at: t0, in: $0) }
+      let old = CKRecord.ID(recordName: "old"), other = CKRecord.ID(recordName: "other")
+      await device.engine.handleEvent(.accountChange(changeType: .signOut(previousUser: old)),
+        syncEngine: device.engine.private)
+      await device.engine.handleEvent(.accountChange(changeType: .signIn(currentUser: old)),
+        syncEngine: device.engine.private)
+      #expect(device.engine.isRunning)
+      #expect(!defaults.bool(forKey: CockpitCloudSync.disabledOnDeviceKey))
+      await device.engine.handleEvent(.accountChange(changeType: .signOut(previousUser: old)),
+        syncEngine: device.engine.private)
+      await device.engine.handleEvent(.accountChange(changeType: .signIn(currentUser: other)),
+        syncEngine: device.engine.private)
+      #expect(!device.engine.isRunning)
+      #expect(defaults.bool(forKey: CockpitCloudSync.disabledOnDeviceKey))
+      CockpitCloudSync.enableOnThisDevice()
+      #expect(!defaults.bool(forKey: CockpitCloudSync.disabledOnDeviceKey))
+      #expect(try await device.database.read { try ComposingDeviceOperations.isWaiting(in: $0) })
+      let prep = downloadPrep(for: device)
+      _ = await prep.run(.init(trigger: .manualPrepare))
+      #expect(try await device.database.read { try CockpitCore.Stream.fetchCount($0) } == 0)
+    }
+  }
+
+  @Test func stoppedEngineCannotCompleteFirstDownload() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let device = try HuntDevice()
+      await #expect(throws: ComposingDeviceOperations.DownloadError.self) {
+        try await ComposingDeviceOperations.downloadIfNeeded(in: device.database, fetch: {}, isAvailable: { false })
+      }
+      #expect(try await device.database.read { try ComposingDeviceOperations.isWaiting(in: $0) })
+    }
+  }
+
+  @Test @MainActor func startupOpensLocallyAndRetriesFailedDownloads() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let device = try HuntDevice()
+      let attempts = Mutex(0)
+      let startup = CockpitStartup(
+        deviceName: "iPad", database: device.database, enabled: { true }, startEngine: { .started },
+        fetch: {
+          let attempt = attempts.withLock { $0 += 1; return $0 }
+          if attempt == 1 { throw CancellationError() }
+        }, isAvailable: { true }, stopEngine: {}, enableSync: {}, disableSync: {})
+      await startup.start()
+      #expect(!startup.ready)
+      #expect(startup.error != nil)
+      await startup.start()
+      #expect(startup.ready)
+      #expect(startup.error == nil)
+      #expect(attempts.withLock { $0 } == 2)
+    }
+  }
+
+  @Test @MainActor func startupCanUseLocalDataAfterDownloadFailure() async throws {
+    let enabled = Mutex(true)
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { enabled.withLock { $0 } }
+    } operation: {
+      let device = try HuntDevice()
+      let startup = CockpitStartup(
+        deviceName: "iPhone", database: device.database, enabled: { enabled.withLock { $0 } },
+        startEngine: { .started }, fetch: { throw CancellationError() }, isAvailable: { false },
+        stopEngine: {}, enableSync: { enabled.withLock { $0 = true } },
+        disableSync: { enabled.withLock { $0 = false } })
+      await startup.start()
+      #expect(!startup.ready)
+      #expect(startup.error != nil)
+      startup.useWithoutCloud()
+      #expect(startup.ready)
+      #expect(!startup.syncEnabled)
+      #expect(try await device.database.read { try !ComposingDeviceOperations.isWaiting(in: $0) })
+    }
+  }
+
+  @Test @MainActor func downloadedStartupDoesNotWaitForCloud() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let device = try HuntDevice()
+      try await device.database.write { try ComposingDeviceOperations.finishDownload(at: t0, in: $0) }
+      let (stream, continuation) = AsyncStream<Void>.makeStream()
+      let startup = CockpitStartup(
+        deviceName: "iPhone", database: device.database, enabled: { true },
+        startEngine: { for await _ in stream { break }; return .failed("offline") },
+        fetch: {}, isAvailable: { false }, stopEngine: {}, enableSync: {}, disableSync: {})
+      await startup.start()
+      #expect(startup.ready)
+      continuation.finish()
+    }
+  }
+
   @Test func switchingAccountsKeepsLocalDataAndDisablesSync() async throws {
     let key = CockpitCloudSync.disabledOnDeviceKey
     let previous = UserDefaults.standard.object(forKey: key)

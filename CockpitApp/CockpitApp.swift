@@ -21,8 +21,8 @@ struct CockpitApp: App {
       $0.gmailReplyClient = GmailReplyWiring.liveClient
       $0.findReferralHandoffClient = FindReferralHandoffWiring.liveClient
     }
-    _startup = State(initialValue: CockpitStartup.shared)
-    Task { await CockpitStartup.shared.start() }
+    _startup = State(initialValue: CockpitStartupWiring.shared)
+    Task { await CockpitStartupWiring.shared.start() }
     Task.detached(priority: .utility) { TrackerDomainList.warm() }
     _ = MorningPrepWiring.shared
   }
@@ -219,7 +219,7 @@ private struct CockpitRootView: View {
 @MainActor
 private extension CockpitRootView {
   func handleForegroundArrival() async {
-    await startup.start()
+    startup.resume()
     guard scenePhase == .active else {
       await morningPrep.foregroundDidChange(isActive: false)
       return
