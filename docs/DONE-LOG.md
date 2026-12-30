@@ -6,6 +6,13 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-29 — Safe to sync: what syncs (`effort/before-sync`)
+
+- **Result:** Retained pieces now sync through a separate projection. Explicit settings use derived IDs, sender corrections reclassify local mail, and Listed marks preserve dismissals.
+- **Verification:** Ran against 63d8192 (pushed to origin/effort/before-sync). Passed: swift test --package-path CockpitCore; scripts/check-drift.sh; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache. Failed: none. 586 package tests passed; lint, app build and test build passed. Real iCloud and migrations against Jon’s rows remain unverified.
+- **Waits:** 3 polls (0 short), 0.4M of 9.4M input
+- **Owed:** before-sync Dispatch 1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-29 — Jon's edits stay, and polling stops rewriting (`effort/lost-answers-and-edits`)
 
 - **Result:** Preserve explicit primary corrections, merge stream edits by field, and skip unchanged feed writes.

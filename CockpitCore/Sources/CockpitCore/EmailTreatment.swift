@@ -5,11 +5,13 @@ import SQLiteData
 /// intentionally not a sender reputation store: nothing writes it except an explicit correction.
 @Table("emailSenderTreatmentOverrides")
 public struct EmailSenderTreatmentOverride: Codable, Equatable, Identifiable, Sendable {
-  @Column(primaryKey: true) public let senderKey: String
+  public let id: UUID
+  public let senderKey: String
   public var treatment: EmailTreatment
-  public var id: String { senderKey }
+  public static func id(for key: String) -> UUID { SettingIdentity.id("emailSenderTreatmentOverrides", key) }
 
   public init(senderKey: String, treatment: EmailTreatment) {
+    self.id = Self.id(for: senderKey)
     self.senderKey = senderKey
     self.treatment = treatment
   }
@@ -50,7 +52,7 @@ public enum EmailTreatmentOperations {
       }
       let senderKey = GmailHeaderParser.senderKey(from: piece.creator ?? piece.publisher)
       let override = try senderKey.flatMap { key in
-        try EmailSenderTreatmentOverride.find(key).fetchOne(db)
+        try EmailSenderTreatmentOverride.find(EmailSenderTreatmentOverride.id(for: key)).fetchOne(db)
       }
       let stream = try artifact.streamID.flatMap { id in try Stream.find(id).fetchOne(db) }
       let classification = EmailTreatmentClassifier.classify(
@@ -100,6 +102,44 @@ public enum EmailTreatmentOperations {
     return true
   }
 
+  /// A synced correction may arrive without any local mail being ingested.
+  /// Apply each distinct set once, in the same transaction as its fingerprint.
+  @discardableResult
+  public static func applyCorrectionsIfNeeded(in db: Database) throws -> Bool {
+    let fingerprint = try correctionsFingerprint(in: db)
+    guard try correctionsNeedApplying(in: db) else { return false }
+    try reclassifyAll(in: db)
+    try saveCorrectionsFingerprint(fingerprint, in: db)
+    return true
+  }
+
+  static func applyCorrectionsIfNeeded(to database: any DatabaseWriter) async throws {
+    guard try await database.read({ try correctionsNeedApplying(in: $0) }) else { return }
+    try await database.write { _ = try applyCorrectionsIfNeeded(in: $0) }
+  }
+
+  static func correctionsNeedApplying(in db: Database) throws -> Bool {
+    let previous = try String.fetchOne(db, sql:
+      "SELECT correctionsFingerprint FROM emailTreatmentClassifierState WHERE singletonID = 1")
+    return try previous != correctionsFingerprint(in: db)
+  }
+
+  private static func correctionsFingerprint(in db: Database) throws -> String {
+    let overrides = try EmailSenderTreatmentOverride.all.fetchAll(db)
+      .sorted { $0.senderKey < $1.senderKey }
+    return ContentIdentity.sha256Hex(of: overrides.map {
+      $0.senderKey + ":" + $0.treatment.rawValue
+    }.joined(separator: "\u{001F}"))
+  }
+
+  private static func saveCorrectionsFingerprint(_ fingerprint: String, in db: Database) throws {
+    try db.execute(sql: """
+      INSERT INTO emailTreatmentClassifierState (singletonID, revision, correctionsFingerprint)
+      VALUES (1, ?, ?) ON CONFLICT(singletonID) DO UPDATE
+      SET correctionsFingerprint = excluded.correctionsFingerprint
+      """, arguments: [EmailTreatmentClassifier.revision, fingerprint])
+  }
+
   /// Stores a correction that wins over deterministic routing, then updates already-ingested mail
   /// from the same sender. Calling this method is the required explicit user action.
   @discardableResult
@@ -108,15 +148,19 @@ public enum EmailTreatmentOperations {
   ) throws -> [ContentPiece] {
     guard let senderKey = GmailHeaderParser.senderKey(from: sender) else { throw Failure.emptySender }
     try EmailSenderTreatmentOverride.upsert {
-      EmailSenderTreatmentOverride.Draft(senderKey: senderKey, treatment: treatment)
+      EmailSenderTreatmentOverride.Draft(EmailSenderTreatmentOverride(senderKey: senderKey, treatment: treatment))
     }.execute(db)
-    return try reclassifyAll(in: db)
+    let pieces = try reclassifyAll(in: db)
+    try saveCorrectionsFingerprint(correctionsFingerprint(in: db), in: db)
+    return pieces
   }
 
   @discardableResult
   public static func removeSenderOverride(for sender: String, in db: Database) throws -> [ContentPiece] {
     guard let senderKey = GmailHeaderParser.senderKey(from: sender) else { throw Failure.emptySender }
-    try EmailSenderTreatmentOverride.find(senderKey).delete().execute(db)
-    return try reclassifyAll(in: db)
+    try EmailSenderTreatmentOverride.find(EmailSenderTreatmentOverride.id(for: senderKey)).delete().execute(db)
+    let pieces = try reclassifyAll(in: db)
+    try saveCorrectionsFingerprint(correctionsFingerprint(in: db), in: db)
+    return pieces
   }
 }

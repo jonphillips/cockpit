@@ -40,6 +40,7 @@ extension DependencyValues {
     // reach devices that have no Gmail artifacts to reclassify from.
     try database.write { db in
       _ = try EmailTreatmentOperations.applyClassifierRevisionIfNeeded(in: db)
+      _ = try EmailTreatmentOperations.applyCorrectionsIfNeeded(in: db)
     }
   }
 }
@@ -209,6 +210,7 @@ enum CockpitMigrations {
         INTEGER NOT NULL ON CONFLICT REPLACE DEFAULT 0
         """).execute(db)
     }
+    registerBeforeSync(in: &migrator)
     return migrator
   }
 }

@@ -17,10 +17,11 @@ public enum CockpitCloudSync {
   public static func makeSyncEngine(for database: any DatabaseWriter) throws -> SyncEngine {
     try SyncEngine(
       for: database,
-      tables: InterestArea.self, Stream.self, ContentPiece.self,
-        LaterMembership.self, ListedPieceState.self, LibraryMembership.self, LibraryNormalizedText.self,
+      tables: InterestArea.self, Stream.self, SharedContentPiece.self,
+        LaterMembership.self, ListedPieceMark.self, LibraryMembership.self, LibraryNormalizedText.self,
         PersonalKnowledgeClaim.self, PersonalKnowledgeTeaching.self, Edition.self, EditionEntry.self,
-        PendingFind.self,
+        PendingFind.self, EmailSenderTreatmentOverride.self, ContentRoleRoutingRule.self,
+        GmailDispositionPolicy.self, DailyLink.self,
       containerIdentifier: configuration.containerIdentifier,
       startImmediately: false
     )

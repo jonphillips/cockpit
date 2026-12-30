@@ -36,6 +36,7 @@ public struct GmailInboxIngestor {
   @discardableResult
   public func ingest(into database: any DatabaseWriter) async throws -> GmailInboxIngestReport {
     try Task.checkCancellation()
+    try await EmailTreatmentOperations.applyCorrectionsIfNeeded(to: database)
     let syncStartedAt = now()
     let savedCursor = try await database.read { db in
       try GmailSyncState.all.fetchAll(db).first
@@ -246,6 +247,8 @@ extension GmailInboxIngestor {
       isSubstantivePrimaryCorrected: existing?.isSubstantivePrimaryCorrected ?? false,
       bodyCompleteness: BodyCompletenessDetector.detect(normalizedText: message.normalizedText)
         ?? existing?.bodyCompleteness,
+      emailTreatment: existing?.emailTreatment,
+      emailTransactionalKind: existing?.emailTransactionalKind,
       createdAt: existing?.createdAt ?? acquiredAt
     )
     try ContentPiece.upsert { ContentPiece.Draft(piece) }.execute(db)

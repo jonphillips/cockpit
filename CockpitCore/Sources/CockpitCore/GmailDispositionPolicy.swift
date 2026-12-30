@@ -26,13 +26,15 @@ public enum GmailDispositionPolicyKind: String, CaseIterable, Codable, QueryBind
 /// established (ADR-0002 D6/D7). This is the whole persistence footprint: one row per policy kind.
 @Table("gmailDispositionPolicies")
 public struct GmailDispositionPolicy: Codable, Equatable, Identifiable, Sendable {
-  @Column(primaryKey: true) public let kind: GmailDispositionPolicyKind
+  public let id: UUID
+  public let kind: GmailDispositionPolicyKind
   public let establishedAt: Date
   public var enabled: Bool
 
-  public var id: GmailDispositionPolicyKind { kind }
+  public static func id(for kind: GmailDispositionPolicyKind) -> UUID { SettingIdentity.id("gmailDispositionPolicies", kind.rawValue) }
 
   public init(kind: GmailDispositionPolicyKind, establishedAt: Date, enabled: Bool = true) {
+    self.id = Self.id(for: kind)
     self.kind = kind
     self.establishedAt = establishedAt
     self.enabled = enabled
@@ -58,7 +60,7 @@ public enum GmailDispositionPolicyOperations {
   public static func setEnabled(
     _ kind: GmailDispositionPolicyKind, _ enabled: Bool, in db: Database
   ) throws {
-    try GmailDispositionPolicy.find(kind).update { $0.enabled = #bind(enabled) }.execute(db)
+    try GmailDispositionPolicy.find(GmailDispositionPolicy.id(for: kind)).update { $0.enabled = #bind(enabled) }.execute(db)
   }
 
   public static func enabledKinds(in db: Database) throws -> [GmailDispositionPolicyKind] {

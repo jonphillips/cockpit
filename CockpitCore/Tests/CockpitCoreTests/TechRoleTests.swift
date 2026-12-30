@@ -31,7 +31,7 @@ struct TechRoleTests {
     }
 
     let persistedTech = try await database.read { db in
-      let savedRule = try ContentRoleRoutingRule.find("tech.example.com").fetchOne(db)
+      let savedRule = try ContentRoleRoutingRule.find(ContentRoleRoutingRule.id(for: "tech.example.com")).fetchOne(db)
       let snapshot = try CurationRouting.snapshot(in: db)
       return (savedRule, snapshot.role(for: UUID(7_501)))
     }

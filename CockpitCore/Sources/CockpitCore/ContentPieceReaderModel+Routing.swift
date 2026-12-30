@@ -39,7 +39,7 @@ extension ContentPieceReaderModel {
       let sender = row?.senderHeader
       isTransactionalCorrection = try await database.read { db in
         guard let senderKey = GmailHeaderParser.senderKey(from: sender) else { return false }
-        return try EmailSenderTreatmentOverride.find(senderKey).fetchOne(db)?.treatment == .transactional
+        return try EmailSenderTreatmentOverride.find(EmailSenderTreatmentOverride.id(for: senderKey)).fetchOne(db)?.treatment == .transactional
       }
       errorMessage = nil
     } catch is CancellationError {

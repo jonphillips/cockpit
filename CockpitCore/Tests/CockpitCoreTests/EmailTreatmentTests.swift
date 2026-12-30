@@ -71,25 +71,18 @@ struct EmailTreatmentTests {
     let migrator = CockpitMigrations.makeMigrator()
     try migrator.migrate(database, upTo: "M6 S-d0d editable sub-feed routing")
     try database.write { db in
-      try EmailSenderTreatmentOverride.insert {
-        EmailSenderTreatmentOverride.Draft(
-          EmailSenderTreatmentOverride(senderKey: "digest@example.com", treatment: .grabBag))
-      }.execute(db)
-      try EmailSenderTreatmentOverride.insert {
-        EmailSenderTreatmentOverride.Draft(
-          EmailSenderTreatmentOverride(senderKey: "offers@example.com", treatment: .offer))
-      }.execute(db)
-      try ContentRoleRoutingRule.insert {
-        ContentRoleRoutingRule.Draft(
-          ContentRoleRoutingRule(locator: "offers@example.com", role: .opinion))
-      }.execute(db)
+      try db.execute(sql: """
+        INSERT INTO emailSenderTreatmentOverrides VALUES ('digest@example.com', 'grab-bag'),
+          ('offers@example.com', 'offer');
+        INSERT INTO contentRoleRoutingRules VALUES ('offers@example.com', 'opinion', 1, 0);
+        """)
     }
 
     try migrator.migrate(database)
     let migrated = try database.read { db in
       (
-        try ContentRoleRoutingRule.find("digest@example.com").fetchOne(db)?.role,
-        try ContentRoleRoutingRule.find("offers@example.com").fetchOne(db)?.role,
+        try ContentRoleRoutingRule.find(ContentRoleRoutingRule.id(for: "digest@example.com")).fetchOne(db)?.role,
+        try ContentRoleRoutingRule.find(ContentRoleRoutingRule.id(for: "offers@example.com")).fetchOne(db)?.role,
         try EmailSenderTreatmentOverride.fetchCount(db)
       )
     }
@@ -460,7 +453,7 @@ struct EmailTreatmentTests {
     expectNoDifference(recomposed.first { $0.id == piece.id }?.emailTreatment, .offer)
     expectNoDifference(artifactsAfter, artifactsBefore)
     try await database.read { db in
-      let override = try EmailSenderTreatmentOverride.find("offers@example.com").fetchOne(db)
+      let override = try EmailSenderTreatmentOverride.find(EmailSenderTreatmentOverride.id(for: "offers@example.com")).fetchOne(db)
       expectNoDifference(override?.treatment, .offer)
     }
   }

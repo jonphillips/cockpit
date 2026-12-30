@@ -119,7 +119,7 @@ struct CockpitFetchTests {
       "artifacts", "contentPieces", "contentRoleRoutingRules", "dailyLinks", "editionEntries", "editions",
       "emailSenderTreatmentOverrides", "emailTreatmentDetails", "gmailDispositionLogEntries",
       "gmailDispositionPolicies", "gmailSeriesDispositions", "gmailSyncStates", "interestAreas",
-      "laterMemberships", "libraryMemberships", "listedPieceStates", "localAvailabilities",
+      "laterMemberships", "libraryMemberships", "listedPieceMarks", "localAvailabilities",
       "localNormalizedTexts", "pendingFinds", "personalKnowledgeClaims", "personalKnowledgeTeachings",
       "streamPollStates", "streams", "todayAttentions",
     ]
