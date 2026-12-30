@@ -24,6 +24,7 @@ gates stay, feel gates lapse into daily use, and files are the architect's (jon-
 - **lost-answers-and-edits Dispatch 1:** (risk) iPad with 10 or more offers: tap Trash all and immediately go Home. Reopen after a minute → offers are gone from Today and Recent Trash lists all with Undo. Undo one → it returns to Gmail Inbox. ([brief](efforts/archive/lost-answers-and-edits.md))
 - **before-sync Dispatch 1:** (risk) iPad: before updating, note a Later item, Library item, sender correction, sub-feed route and dismissed Feeds story. Install and open → all five remain, along with Daily Links and Trash policy switches. ([brief](efforts/before-sync.md))
 - **before-sync Dispatch 2:** (risk) Install the Dispatch 2 build on iPad. Part-read yesterday’s tail and dismiss one story → the remaining unread stories are visible. Tap Recompose Tail → unread pieces carry over, dismissed ones do not, and nothing appears twice. ([brief](efforts/before-sync.md))
+- **before-sync Dispatch 4:** (risk) On iPad and iPhone signed into Gmail, Archive a message on iPad and refresh iPhone → gone from Today. Undo on iPad and refresh iPhone → back on Today. ([brief](efforts/before-sync.md))
 
 ## Held and setup
 
