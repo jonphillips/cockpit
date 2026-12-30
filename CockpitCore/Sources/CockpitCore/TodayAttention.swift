@@ -52,8 +52,22 @@ public enum TodayAttentionOperations {
     guard let artifact = try Artifact.where({
       $0.transport.eq(StreamTransport.gmail) && $0.providerID.eq(providerID)
     }).fetchOne(db), let pieceID = artifact.contentPieceID,
-      try TodayAttention.find(pieceID).fetchOne(db)?.reason == .departed
+      try TodayAttention.find(pieceID).fetchOne(db)?.reason != .cleared
     else { return }
+    let active = try GmailDispositionLogEntry.where {
+      $0.providerID.eq(providerID) && $0.reversedAt.is(nil)
+    }.fetchAll(db)
+    let reason = try TodayAttention.find(pieceID).fetchOne(db)?.reason
+    guard reason == .departed || !active.isEmpty else { return }
+    for entry in active {
+      try GmailDispositionOperations.markReversed(entryID: entry.id, at: date, in: db)
+    }
+    if reason == nil {
+      try TodayAttention.insert {
+        TodayAttention.Draft(contentPieceID: pieceID, clearedAt: date, reason: .returned)
+      }.execute(db)
+      return
+    }
     try TodayAttention.find(pieceID).update {
       $0.reason = #bind(TodayAttentionReason.returned)
       $0.clearedAt = #bind(date)

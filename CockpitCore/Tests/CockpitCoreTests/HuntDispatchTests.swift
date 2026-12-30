@@ -33,6 +33,59 @@ struct HuntDispatchTests {
     }
   }
 
+  @Test func normalizedStreamKeysPreserveDistinctFeeds() async throws {
+    let device = try HuntDevice()
+    try await device.database.write { db in
+      let draft = StreamDraft(name: "Feed", publisher: "Publisher", locator: "https://example.com/feed",
+        interestAreaName: "Food  and Wine")
+      let id = try StreamOperations.save(draft, in: db)
+      var edit = draft
+      edit.id = id
+      edit.locator = "https://example.com/other"
+      try StreamOperations.save(edit, original: draft, in: db)
+      var new = draft
+      new.interestAreaName = "Food and Wine"
+      let restored = try StreamOperations.save(new, in: db)
+      new.locator = "https://example.com/feed:1"
+      let literal = try StreamOperations.save(new, in: db)
+      #expect(restored != literal)
+      #expect(try InterestArea.fetchCount(db) == 1)
+      let mail = StreamDraft(name: "Letters", publisher: "Publisher", transport: .gmail,
+        locator: "Letters <letters.example.com>")
+      let first = try StreamOperations.save(mail, in: db)
+      var second = mail
+      second.locator = "letters.example.com"
+      #expect(try StreamOperations.save(second, in: db) == first)
+    }
+  }
+
+  @Test func directGmailReturnReversesLocalDisposition() async throws {
+    let device = try HuntDevice()
+    let mail = try await device.seedMailbox("archive")
+    let service = GmailDispositionService(client: HuntCalls().client, now: { t0 })
+    _ = try await service.apply(.archive, toContentPieceID: mail, in: device.database)
+    #expect(try await !device.isInToday(mail))
+    try await device.deltaSync(to: "h2", changed: ["archive"])
+    #expect(try await device.isInToday(mail))
+  }
+
+  @Test func resyncChecksHiddenDepartedMessages() async throws {
+    let device = try HuntDevice()
+    let mail = try await device.seedMailbox("hidden")
+    let provider = GmailInboxIngestor.stableProviderID(accountID: "someone@example.com", messageID: "hidden")
+    try await device.database.write { db in
+      try TodayAttentionOperations.clearDeparted(providerIDs: [provider], at: t0, in: db)
+    }
+    let client = GmailInboxClient(currentInbox: { throw GmailInboxError.noResponse },
+      readLabels: { _ in GmailInboxLabels(isUnread: false) })
+    let changes = GmailInboxChangeSet(accountID: "someone@example.com", historyID: "h2",
+      pageCount: 1, changes: [], unlistedMessageIDs: ["hidden"])
+    let result = await GmailInboxIngestor(client: client).reconcileResyncDepartures(
+      changes, at: t0, database: device.database, unlistedOnly: true)
+    #expect(result.failures.isEmpty && result.reads == 1)
+    #expect(try await device.isInToday(mail))
+  }
+
   @Test func offerFindIdentityIgnoresWordingAndPreservesDismissal() async throws {
     let mail = piece(912)
     let (ipad, iphone) = try await pair { device in
@@ -45,20 +98,26 @@ struct HuntDispatchTests {
     }
     for (device, name) in [(ipad, "Red"), (iphone, "Bottle")] {
       try await device.database.write { db in
-        try PendingFindOperations.persistOffer(
-          JudgmentFind(kind: "wine", name: name, descriptor: "d", rationale: "r", sourceURL: nil, hints: [:]),
-          for: mail, in: db)
+        try ContentPiece.find(mail).update { $0.emailTreatment = #bind(EmailTreatment.offer) }.execute(db)
+        try Artifact.insert {
+          Artifact.Draft(Artifact(id: piece(913), transport: .gmail, providerID: "offer",
+            acquiredAt: t0, rawSourceText: "An offer for wine.", contentPieceID: mail))
+        }.execute(db)
       }
+      let processor = offerProcessor(named: name)
+      _ = try await processor.process(emailContentPieceIDs: [mail], in: device.database)
     }
     try await settle(ipad, iphone)
     try await ipad.database.write { db in
       let find = try #require(try PendingFind.fetchOne(db))
       try PendingFindOperations.dismiss(find.id, in: db)
-      try PendingFindOperations.persistOffer(
-        JudgmentFind(kind: "wine", name: "Third name", descriptor: "d", rationale: "r", sourceURL: nil, hints: [:]),
-        for: mail, in: db)
+      try EmailTreatmentDetails.find(mail).delete().execute(db)
+    }
+    _ = try await offerProcessor(named: "Third").process(emailContentPieceIDs: [mail], in: ipad.database)
+    try await ipad.database.read { db in
+      let find = try #require(try PendingFind.fetchOne(db))
       #expect(try PendingFind.fetchCount(db) == 1)
-      #expect(try PendingFind.find(find.id).fetchOne(db)?.state == .dismissed)
+      #expect(find.state == .dismissed)
     }
   }
 
@@ -100,6 +159,8 @@ struct HuntDispatchTests {
       try PersonalKnowledgeClaim.fetchAll(db).filter { $0.status == .current }
     }
     #expect(current.count == 1)
+    let original = try await ipad.database.read { try PersonalKnowledgeClaim.find(claim).fetchOne($0) }
+    #expect(original?.supersededByID == current.first?.id)
   }
 
   @Test func followingOneFeedOnTwoDevicesLeavesOneStream() async throws {
@@ -1022,6 +1083,14 @@ struct HuntDispatchTests {
     let value = try await device.database.read { try ContentPiece.find(pieceID).fetchOne($0)?.isSubstantivePrimary }
     #expect(value == false)
   }
+  private func offerProcessor(named name: String) -> EmailTreatmentProcessor {
+    EmailTreatmentProcessor(modelClient: StubModelClient { _ in
+      ModelResponse(text: """
+        {"summary":"A wine offer.","find":{"kind":"wine","name":"\(name)","descriptor":"d","rationale":"r"}}
+        """)
+    })
+  }
+
   private func settle(_ ipad: HuntDevice, _ iphone: HuntDevice) async throws {
     try await ipad.sync(thenFetch: false)
     try await iphone.fetch()

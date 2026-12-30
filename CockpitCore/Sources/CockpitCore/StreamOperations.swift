@@ -158,7 +158,7 @@ public enum StreamOperations {
 
   private static func matchingInterestArea(named name: String, in db: Database) throws -> InterestArea? {
     try InterestArea.all.fetchAll(db)
-      .filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+      .filter { ContentIdentity.normalizeText($0.name) == ContentIdentity.normalizeText(name) }
       .sorted { $0.id.uuidString < $1.id.uuidString }
       .first
   }

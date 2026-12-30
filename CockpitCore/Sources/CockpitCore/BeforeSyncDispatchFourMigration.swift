@@ -12,7 +12,6 @@ extension CockpitMigrations {
         let suffix = event == "INSERT" ? "insert" : "update"
         try db.execute(sql: """
           CREATE TRIGGER knowledge_correction_\(suffix) AFTER \(event) ON personalKnowledgeClaims
-          WHEN new.correctsID IS NOT NULL
           BEGIN
             UPDATE personalKnowledgeClaims
             SET status = 'superseded', supersededByID = (
@@ -20,10 +19,24 @@ extension CockpitMigrations {
               WHERE winner.correctsID = personalKnowledgeClaims.correctsID
               ORDER BY winner.createdAt DESC, winner.id DESC LIMIT 1
             )
-            WHERE correctsID = new.correctsID AND status = 'current'
+            WHERE correctsID = coalesce(new.correctsID, new.id) AND status = 'current'
               AND id != (
                 SELECT winner.id FROM personalKnowledgeClaims AS winner
-                WHERE winner.correctsID = new.correctsID
+                WHERE winner.correctsID = coalesce(new.correctsID, new.id)
+                ORDER BY winner.createdAt DESC, winner.id DESC LIMIT 1
+              );
+            UPDATE personalKnowledgeClaims
+            SET supersededByID = (
+              SELECT winner.id FROM personalKnowledgeClaims AS winner
+              WHERE winner.correctsID = personalKnowledgeClaims.id
+              ORDER BY winner.createdAt DESC, winner.id DESC LIMIT 1
+            )
+            WHERE id = coalesce(new.correctsID, new.id) AND status = 'superseded'
+              AND EXISTS (SELECT 1 FROM personalKnowledgeClaims AS winner
+                WHERE winner.correctsID = personalKnowledgeClaims.id)
+              AND supersededByID IS NOT (
+                SELECT winner.id FROM personalKnowledgeClaims AS winner
+                WHERE winner.correctsID = personalKnowledgeClaims.id
                 ORDER BY winner.createdAt DESC, winner.id DESC LIMIT 1
               );
           END;

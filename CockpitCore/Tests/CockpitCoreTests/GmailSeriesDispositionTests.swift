@@ -68,6 +68,23 @@ struct GmailSeriesDispositionTests {
     expectNoDifference(declared, ["morning.example.com"])
   }
 
+  @Test func returnedNewsletterIsNotTrashedOnLeave() async throws {
+    let id = try await seed(
+      id: "returned-series", treatment: .newsletter, sender: "morning@example.com",
+      listID: "morning.example.com")
+    try await database.write { db in
+      try GmailSeriesDispositionOperations.declare(seriesKey: "morning.example.com", at: .distantPast, in: db)
+      try TodayAttention.insert {
+        TodayAttention.Draft(contentPieceID: id, clearedAt: .distantPast, reason: .returned)
+      }.execute(db)
+    }
+    let log = CallLog()
+    let service = GmailDispositionService(client: log.client, now: { .distantPast })
+    #expect(try await !GmailSeriesDispositionOperations.applyTrashOnLeave(
+      contentPieceID: id, in: database, using: service))
+    #expect(log.calls.isEmpty)
+  }
+
   @MainActor
   @Test("Only leaving a read declared newsletter Trashes once, while unread and undeclared mail stays")
   func readTriggerAndOncePerMessage() async throws {

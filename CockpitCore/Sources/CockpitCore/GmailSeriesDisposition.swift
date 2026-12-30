@@ -49,7 +49,8 @@ public enum GmailSeriesDispositionOperations {
     using service: GmailDispositionService
   ) async throws -> Bool {
     let shouldTrash = try await database.read { db in
-      guard let seriesKey = try GmailSeriesKey.seriesKey(forContentPieceID: contentPieceID, in: db),
+      guard try TodayAttention.find(contentPieceID).fetchOne(db)?.reason != .returned,
+        let seriesKey = try GmailSeriesKey.seriesKey(forContentPieceID: contentPieceID, in: db),
         try isDeclared(seriesKey: seriesKey, in: db),
         try GmailDispositionOperations.activeDisposition(forContentPieceID: contentPieceID, in: db) == nil
       else { return false }
