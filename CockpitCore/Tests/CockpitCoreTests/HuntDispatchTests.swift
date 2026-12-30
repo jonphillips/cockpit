@@ -123,6 +123,65 @@ struct HuntDispatchTests {
     #expect(try await device.isInToday(mail))
   }
 
+  @Test func literalFeedIDIsTheSameOnAnotherDevice() async throws {
+    let first = try HuntDevice(), second = try HuntDevice()
+    let literal = try await first.database.write { db in
+      let draft = StreamDraft(name: "Feed", publisher: "Publisher", locator: "https://example.com/feed")
+      let id = try StreamOperations.save(draft, in: db)
+      var edit = draft
+      edit.id = id
+      edit.locator = "https://example.com/other"
+      try StreamOperations.save(edit, original: draft, in: db)
+      try StreamOperations.save(draft, in: db)
+      return try StreamOperations.save(
+        StreamDraft(name: "Literal", publisher: "Publisher", locator: "https://example.com/feed:1"), in: db)
+    }
+    let other = try await second.database.write { db in
+      try StreamOperations.save(
+        StreamDraft(name: "Literal", publisher: "Publisher", locator: "https://example.com/feed:1"), in: db)
+    }
+    #expect(literal == other)
+  }
+
+  @Test func returningClearedMailReversesItsArchiveWithoutShowingIt() async throws {
+    let device = try HuntDevice()
+    let mail = try await device.seedMailbox("cleared")
+    let provider = GmailInboxIngestor.stableProviderID(accountID: "someone@example.com", messageID: "cleared")
+    let calls = HuntCalls()
+    let service = GmailDispositionService(client: calls.client, now: { t0 })
+    try await device.database.write { try TodayAttentionOperations.clear(mail, at: t0, in: $0) }
+    _ = try await service.apply(.archive, toContentPieceID: mail, in: device.database)
+    try await device.database.write { try TodayAttentionOperations.markReturned(providerID: provider, at: t0 + 1, in: $0) }
+    #expect(try await !device.isInToday(mail))
+    _ = try await service.apply(.archive, toContentPieceID: mail, in: device.database)
+    #expect(calls.all == ["archive:cleared", "archive:cleared"])
+  }
+
+  @Test func archiveConfirmedDuringSyncRemainsActive() async throws {
+    let device = try HuntDevice()
+    let mail = try await device.seedMailbox("overlap")
+    let clock = LockIsolated([t0 - 5, t0 + 5])
+    let service = GmailDispositionService(client: HuntCalls().client, now: {
+      clock.withValue { $0.removeFirst() }
+    })
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { account, _, _ in
+        GmailInboxChangeSet(accountID: account, historyID: "h2", pageCount: 1,
+          changes: [.init(id: "overlap", category: .primary)])
+      },
+      readLabels: { _ in
+        _ = try await service.apply(.archive, toContentPieceID: mail, in: device.database)
+        return GmailInboxLabels(isUnread: false)
+      })
+    _ = try await GmailInboxIngestor(client: client, now: { t0 }).ingest(into: device.database)
+    #expect(try await !device.isInToday(mail))
+    let active = try await device.database.read {
+      try GmailDispositionOperations.activeDisposition(forContentPieceID: mail, in: $0)
+    }
+    #expect(active?.appliedAt == t0 + 5)
+  }
+
   @Test func aSyncCannotReverseAnArchiveMadeAfterItStarted() async throws {
     let device = try HuntDevice()
     let mail = try await device.seedMailbox("race")

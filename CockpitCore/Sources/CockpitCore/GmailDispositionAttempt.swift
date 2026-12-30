@@ -8,10 +8,10 @@ struct GmailDispositionAttempt: Equatable, Sendable {
   let operation: GmailDispositionOperation
   let attemptedAt: Date
 
-  func record(in db: Database) throws -> GmailDispositionLogEntry {
+  func record(at confirmedAt: Date? = nil, in db: Database) throws -> GmailDispositionLogEntry {
     if let existing = try GmailDispositionLogEntry.find(id).fetchOne(db) { return existing }
     return try GmailDispositionOperations.recordApplied(
-      id: id, providerID: providerID, operation: operation, at: attemptedAt, in: db)
+      id: id, providerID: providerID, operation: operation, at: confirmedAt ?? attemptedAt, in: db)
   }
 }
 
