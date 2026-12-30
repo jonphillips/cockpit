@@ -134,7 +134,11 @@ extension EditionComposer {
       ignoringEditionID: editionID, on: now, in: db)
     guard !plan.contexts.isEmpty else {
       if force, existing != nil {
-        try EditionEntry.where { $0.editionID.eq(editionID) }.delete().execute(db)
+        let entries = try EditionEntry.where { $0.editionID.eq(editionID) }.fetchAll(db)
+        let unknown = try unjudgeablePieces(in: db)
+        for entry in entries where !unknown.contains(entry.contentPieceID) {
+          try EditionEntry.find(entry.id).delete().execute(db)
+        }
       }
       return .empty
     }
@@ -150,9 +154,11 @@ extension EditionComposer {
     // Preserve resolutions made while judgment was running. Earlier resolutions are
     // deliberately reconsidered by an explicit recompose.
     let current = try EditionEntry.where { $0.editionID.eq(editionID) }.fetchAll(db)
+    let unknown = try unjudgeablePieces(in: db)
     var preservedPieces: Set<ContentPiece.ID> = []
     for entry in current {
-      if (!force && entry.resolution != nil)
+      if unknown.contains(entry.contentPieceID)
+        || (!force && entry.resolution != nil)
         || (initialStates[entry.id] != entry.entryState && [.dismissed, .resolved, .aged].contains(entry.entryState))
       {
         preservedPieces.insert(entry.contentPieceID)
@@ -174,6 +180,14 @@ extension EditionComposer {
       $0.composedAt = #bind(now)
       $0.state = #bind(EditionState.open)
     }.execute(db)
+  }
+
+  /// A synced piece can arrive before this device acquires its source.
+  private func unjudgeablePieces(in db: Database) throws -> Set<ContentPiece.ID> {
+    let artifacts = Set(try Artifact.select(\.contentPieceID).fetchAll(db).compactMap { $0 })
+    let emails = Set(try ContentPiece.where { $0.kind.eq(ContentKind.email) }.select(\.id).fetchAll(db))
+    let excluded = try CurationRouting.snapshot(in: db).editionExcludedContentPieceIDs
+    return Set(try ContentPiece.select(\.id).fetchAll(db)).subtracting(artifacts).subtracting(emails).subtracting(excluded)
   }
 
   /// S6 measurement (DECISIONS §23): the per-pass latency split decides whether the residual budget

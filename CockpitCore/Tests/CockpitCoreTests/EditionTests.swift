@@ -378,6 +378,9 @@ struct EditionTests {
           #expect(model.errorMessage != nil)
           model.errorMessage = nil
         }
+        try await database.write { db in
+          try EditionEntry.find(entryID).delete().execute(db)
+        }
       }
     }
   }
@@ -420,14 +423,9 @@ struct EditionTests {
     #expect(model.errorMessage == nil)
 
     // Opening an already-resolved/dismissed entry (e.g. reached from Later) is likewise a no-op.
-    let dismissedID = UUID(5502)
+    let dismissedID = admittedID
     try await database.write { db in
-      try EditionEntry.insert {
-        EditionEntry.Draft(
-          EditionEntry(
-            id: dismissedID, editionID: editionID, contentPieceID: pieceID, section: .forYou,
-            rank: 1, entryState: .dismissed, firstAdmittedEditionID: editionID))
-      }.execute(db)
+      try EditionOperations.transition(dismissedID, to: .dismissed, in: db)
     }
     await model.markSeen(dismissedID)
     after = try #require(try await database.read { try EditionEntry.find(dismissedID).fetchOne($0) })

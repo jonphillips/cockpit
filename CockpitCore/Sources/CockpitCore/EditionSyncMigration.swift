@@ -11,12 +11,13 @@ extension CockpitMigrations {
         UPDATE editionEntries SET resolution = entryState
           WHERE entryState IN ('dismissed', 'resolved');
         UPDATE editionEntries SET isFromEssentialStream = 1
-          WHERE section IN ('essentials', 'essentialBacklog') OR EXISTS (
+          WHERE EXISTS (
             SELECT 1 FROM artifacts JOIN streams ON streams.id = artifacts.streamID
             WHERE artifacts.contentPieceID = editionEntries.contentPieceID AND streams.isEssential = 1
           );
         """)
       try EditionResolutionTriggers.install(in: db)
+      try EditionEntryDuplicates.install(in: db)
     }
   }
 }

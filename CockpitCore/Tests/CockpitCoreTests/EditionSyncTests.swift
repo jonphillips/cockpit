@@ -257,6 +257,20 @@ struct EditionSyncTests {
     #expect(count == 0)
   }
 
+  @Test func recomposeKeepsSyncedEntriesWithoutLocalArtifacts() async throws {
+    let (ipad, iphone) = try await pair { device in
+      try await device.seedFeedPiece(1)
+      _ = try await device.compose(at: t0)
+    }
+    _ = try await iphone.compose(at: t0, force: true)
+    try await iphone.sync()
+    try await ipad.fetch()
+    for device in [ipad, iphone] {
+      let entries = try await device.database.read { try EditionEntry.fetchAll($0) }
+      #expect(entries.map(\.contentPieceID) == [piece(1)])
+    }
+  }
+
   @MainActor @Test func openReaderHasNoEntryWhileYesterdaysIsCarried() async throws {
     let device = try HuntDevice()
     try await device.seedFeedPiece(1)
