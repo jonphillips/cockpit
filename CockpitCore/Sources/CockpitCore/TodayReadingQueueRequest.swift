@@ -93,7 +93,7 @@ private struct TodayReadingQueueFetchInputs {
     streamByID = Dictionary(uniqueKeysWithValues: streams.map { ($0.id, $0) })
     pieces = try ContentPiece.all.fetchAll(db)
     routing = try CurationRouting.snapshot(in: db, artifacts: artifacts)
-    clearedIDs = Set(try TodayAttention.all.fetchAll(db).map(\.contentPieceID))
+    clearedIDs = Set(try TodayAttention.all.fetchAll(db).filter { $0.reason != .returned }.map(\.contentPieceID))
 
     let activeProviderIDs = Set(
       try GmailDispositionLogEntry.where { $0.reversedAt.is(nil) }.fetchAll(db).map(\.providerID))

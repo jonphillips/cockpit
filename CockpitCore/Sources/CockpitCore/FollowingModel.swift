@@ -8,7 +8,6 @@ import SQLiteData
 public final class FollowingModel {
   @ObservationIgnored @Dependency(\.defaultDatabase) private var database
   @ObservationIgnored @Dependency(\.feedClient) private var feedClient
-  @ObservationIgnored @Dependency(\.uuid) private var uuid
   @ObservationIgnored private let morningPrep: MorningPrep?
   @ObservationIgnored @CockpitFetch(FollowingRequest()) public var following = .init()
   @ObservationIgnored @CockpitFetch(TransactionalCorrectionRequest())
@@ -97,12 +96,10 @@ public final class FollowingModel {
   }
 
   private func save(_ draft: StreamDraft, original: StreamDraft? = nil) async -> Bool {
-    let streamID = draft.id ?? uuid()
-    let interestAreaID = uuid()
     do {
-      try await database.write { db in
+      _ = try await database.write { db in
         try StreamOperations.save(
-          draft, original: original, streamID: streamID, interestAreaID: interestAreaID, in: db
+          draft, original: original, in: db
         )
       }
       errorMessage = nil

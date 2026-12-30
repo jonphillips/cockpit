@@ -274,7 +274,8 @@ and reversible, not cleared for good.
 **Amended 2026-12-29 (DECISIONS §46): a message that returns to the Inbox returns to Today.** This replaces "one-directional" above and
 the "no" in the table. The marker records why the row left: Jon's `Clear`, or a departure. When a sync finds a departed message back in
 the Inbox, its row returns to Today, and Trash policies leave it alone. Jon's `Clear` is still final. Today still isn't a mirror: only
-messages Cockpit already holds come back this way. Not built yet: `docs/efforts/before-sync.md` Dispatch 4.
+messages Cockpit already holds come back this way. A message Cockpit itself archived or trashed counts too: when a later sync finds it
+back in the Inbox, its log entry is marked reversed.
 
 **Marker reuse, ratified.** Reconciliation reuses the `TodayAttention` "cleared" marker rather than
 inventing a parallel table. This widens the marker's meaning from "the user's explicit `Clear`" to

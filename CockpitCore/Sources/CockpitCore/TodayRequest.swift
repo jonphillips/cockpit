@@ -53,7 +53,7 @@ public struct TodayRequest: CockpitFetchKeyRequest {
   func fetch(_ db: Database, artifacts: [ArtifactScreenRead]) throws -> Value {
     let gmailArtifacts = artifacts.filter { $0.transport == .gmail }
     let routing = try CurationRouting.snapshot(in: db, artifacts: artifacts)
-    let clearedContentPieceIDs = Set(try TodayAttention.all.fetchAll(db).map(\.contentPieceID))
+    let clearedContentPieceIDs = Set(try TodayAttention.all.fetchAll(db).filter { $0.reason != .returned }.map(\.contentPieceID))
     // A message archived or trashed from Cockpit leaves Today at once, without waiting for the next
     // Gmail sync to observe the departure. The disposition barrier already performed the provider
     // write and logged this un-reversed entry; excluding it here is the visible half. Undo reverses

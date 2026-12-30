@@ -6,6 +6,13 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-30 — Safe to sync: no doubles, and mail that comes back · Dispatch 4 (`effort/before-sync`)
+
+- **Result:** Derived Stream and offer Find identities, reconciled concurrent corrections, and restored returned Gmail messages without overriding Clear or triggering Trash.
+- **Verification:** Ran against bd9e40e (pushed to origin/effort/before-sync). Passed: swift test --package-path CockpitCore; scripts/check-drift.sh; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache. Failed: none. 645 Swift tests passed; app builds and strict lint passed. Real iCloud and Gmail behavior remain unverified.
+- **Waits:** 4 polls (0 short), 0.5M of 6.3M input
+- **Owed:** before-sync Dispatch 4's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-30 — Safe to sync: one device composes, and a new device waits · Dispatch 3 (`effort/before-sync`)
 
 - **Result:** Designated one composing device, gated startup on the first download, and preserved local data when the iCloud account changes. Policy sweeps respect ownership and receipt time; explicit Find confirmations retain their authority.

@@ -31,6 +31,9 @@ extension GmailInboxIngestor {
                 try Self.clearDeparted(stableProviderID: providerID, at: acquiredAt, in: db)
               } else if let labels = write.labels, let artifactID = write.artifactID {
                 try Self.updateLabels(labels, category: write.change.category, artifactID: artifactID, in: db)
+                if labels.isInInbox {
+                  try TodayAttentionOperations.markReturned(providerID: providerID, at: acquiredAt, in: db)
+                }
               } else if let message = write.message, let artifactID = write.artifactID {
                 let recorded = try Self.record(message: message, artifactID: artifactID,
                   accountID: accountID, acquiredAt: acquiredAt, namespace: namespace, in: db)

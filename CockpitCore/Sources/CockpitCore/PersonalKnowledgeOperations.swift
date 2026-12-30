@@ -41,7 +41,7 @@ public enum PersonalKnowledgeOperations {
       PersonalKnowledgeClaim.Draft(
         PersonalKnowledgeClaim(
           id: id, kind: draft.kind, claim: claim, scope: normalized(draft.scope),
-          provenance: .correction, createdAt: date
+          provenance: .correction, correctsID: existingID, createdAt: date
         )
       )
     }.execute(db)

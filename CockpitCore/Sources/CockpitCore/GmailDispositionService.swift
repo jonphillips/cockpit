@@ -121,8 +121,9 @@ public struct GmailDispositionService: Sendable {
       }
       throw error
     }
+    let confirmedAt = now()
     return try await database.write { db in
-      let entry = try attempt.record(in: db)
+      let entry = try attempt.record(at: confirmedAt, in: db)
       try GmailDispositionAttempt.where { $0.providerID.eq(attempt.providerID) && $0.id.eq(attempt.id) }
         .delete().execute(db)
       return entry

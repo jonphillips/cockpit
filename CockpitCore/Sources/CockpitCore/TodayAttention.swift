@@ -1,23 +1,23 @@
 import Foundation
 import SQLiteData
 
-/// The local resolution marker for a Gmail-backed Today concern. It records the reason a concern is
-/// no longer live on Today: either a user's explicit `Clear`, or reconciliation clearing a message
-/// that left the Inbox in Gmail *on its own* — archived/trashed directly in Gmail, not through
-/// Cockpit (ADR-0002 D9). A Cockpit-initiated Archive/Trash is deliberately *not* recorded here; that
-/// departure is tracked reversibly in the disposition log so Undo can restore the row. The marker is
-/// terminal (nothing un-clears it), which is why reconciliation must stay external-only. Recording a
-/// clear performs no provider mutation and leaves Library/Later custody untouched.
+public enum TodayAttentionReason: String, Codable, QueryBindable, Sendable {
+  case cleared, departed, returned
+}
+
+/// A local record of explicit attention and Gmail Inbox transitions.
 @Table("todayAttentions")
 public struct TodayAttention: Equatable, Identifiable, Sendable {
   @Column(primaryKey: true) public let contentPieceID: ContentPiece.ID
   public let clearedAt: Date
+  public let reason: TodayAttentionReason
 
   public var id: ContentPiece.ID { contentPieceID }
 
-  public init(contentPieceID: ContentPiece.ID, clearedAt: Date) {
+  public init(contentPieceID: ContentPiece.ID, clearedAt: Date, reason: TodayAttentionReason = .cleared) {
     self.contentPieceID = contentPieceID
     self.clearedAt = clearedAt
+    self.reason = reason
   }
 }
 
@@ -41,9 +41,37 @@ public enum TodayAttentionOperations {
     else { throw Failure.notGmailContentPiece }
 
     try TodayAttention.insert {
-      TodayAttention.Draft(contentPieceID: id, clearedAt: date)
-    } onConflictDoUpdate: { _ in
-      // The first explicit resolution is the durable explanation; repeating Clear is idempotent.
+      TodayAttention.Draft(contentPieceID: id, clearedAt: date, reason: .cleared)
+    } onConflictDoUpdate: { row in
+      row.reason = #bind(TodayAttentionReason.cleared)
+      row.clearedAt = #bind(date)
+    }.execute(db)
+  }
+
+  public static func markReturned(providerID: String, at date: Date, in db: Database) throws {
+    guard let artifact = try Artifact.where({
+      $0.transport.eq(StreamTransport.gmail) && $0.providerID.eq(providerID)
+    }).fetchOne(db), let pieceID = artifact.contentPieceID
+    else { return }
+    let active = try GmailDispositionLogEntry.where {
+      $0.providerID.eq(providerID) && $0.reversedAt.is(nil)
+    }.fetchAll(db)
+    let reason = try TodayAttention.find(pieceID).fetchOne(db)?.reason
+    guard active.allSatisfy({ $0.appliedAt <= date }),
+      reason == .departed || !active.isEmpty else { return }
+    for entry in active {
+      try GmailDispositionOperations.markReversed(entryID: entry.id, at: date, in: db)
+    }
+    if reason == .cleared { return }
+    if reason == nil {
+      try TodayAttention.insert {
+        TodayAttention.Draft(contentPieceID: pieceID, clearedAt: date, reason: .returned)
+      }.execute(db)
+      return
+    }
+    try TodayAttention.find(pieceID).update {
+      $0.reason = #bind(TodayAttentionReason.returned)
+      $0.clearedAt = #bind(date)
     }.execute(db)
   }
 
@@ -51,14 +79,13 @@ public enum TodayAttentionOperations {
   /// or trashed directly in Gmail, not through Cockpit. This is the write half of the delta-sync
   /// reconciliation (see `GmailInboxAPI.departedChangedIDs`), so the surface reflects the provider
   /// instead of growing without bound. Provider ids that were never ingested, or are not Gmail-backed,
-  /// are skipped. Idempotent — it records the same durable clear a user `Clear` would, and never
-  /// mutates Gmail.
+  /// are skipped. Idempotent, and never mutates Gmail. It records `departed`, so `markReturned` can bring
+  /// the row back; Jon's own `cleared` is left as it is.
   ///
   /// A departure Cockpit *itself* caused (an Archive/Trash still un-reversed in the disposition log) is
   /// deliberately skipped: that row is already hidden from Today by `TodayRequest` and, crucially, is
-  /// still reversible. Writing the terminal attention marker for it would shadow that — a later Undo
-  /// re-adds the message in Gmail and clears the log entry, but nothing un-clears an attention marker,
-  /// so the row would be stranded off Today forever (ADR-0002 D9). Reconciliation is therefore the
+  /// still reversible. Marking it `departed` too would shadow that: after an Undo clears the log entry,
+  /// the row would stay off Today until a later sync saw the message back (ADR-0002 D9). Reconciliation is the
   /// strict complement of Cockpit-initiated disposition, not an overlap.
   /// Returns how many rows it cleared; a Cockpit disposition that can still be undone is skipped (D9).
   @discardableResult
@@ -68,7 +95,7 @@ public enum TodayAttentionOperations {
       try GmailDispositionLogEntry.where { $0.reversedAt.is(nil) }.fetchAll(db).map(\.providerID))
     for providerID in Set(providerIDs) {
       if let attempt = try GmailDispositionAttempt.find(providerID).fetchOne(db) {
-        _ = try attempt.record(in: db)
+        _ = try attempt.record(at: date, in: db)
         try GmailDispositionAttempt.find(providerID).delete().execute(db)
         cleared += 1
         continue
@@ -78,9 +105,18 @@ public enum TodayAttentionOperations {
         $0.transport.eq(StreamTransport.gmail) && $0.providerID.eq(providerID)
       }).select { DepartedGmailArtifactLookup.Columns(contentPieceID: $0.contentPieceID) }
         .fetchOne(db)), let contentPieceID = artifact.contentPieceID else { continue }
-      try TodayAttention.insert {
-        TodayAttention.Draft(contentPieceID: contentPieceID, clearedAt: date)
-      } onConflictDoUpdate: { _ in }.execute(db)
+      if let existing = try TodayAttention.find(contentPieceID).fetchOne(db) {
+        guard existing.reason == .returned else { continue }
+        try TodayAttention.find(contentPieceID).update {
+          $0.reason = #bind(TodayAttentionReason.departed)
+          $0.clearedAt = #bind(date)
+        }.execute(db)
+      } else {
+        try TodayAttention.insert {
+          TodayAttention.Draft(TodayAttention(
+            contentPieceID: contentPieceID, clearedAt: date, reason: .departed))
+        }.execute(db)
+      }
       cleared += 1
     }
     return cleared

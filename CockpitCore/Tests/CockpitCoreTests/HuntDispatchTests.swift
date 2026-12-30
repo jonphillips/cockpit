@@ -11,6 +11,342 @@ import Testing
 
 @Suite(.serialized, .dependencies { $0.uuid = UUIDGenerator { UUID() } })
 struct HuntDispatchTests {
+  @Test func followingAgainResumesSettingsAndAnEditedAddressCanBeFollowedSeparately() async throws {
+    let device = try HuntDevice()
+    try await device.database.write { db in
+      let draft = StreamDraft(name: "Original", publisher: "Publisher", locator: "https://example.com/feed")
+      let id = try StreamOperations.save(draft, in: db)
+      try Stream.find(id).update { $0.isEssential = true }.execute(db)
+      try StreamOperations.setFollowState(.stopped, for: id, in: db)
+      var follow = draft
+      follow.name = "Different name"
+      #expect(try StreamOperations.save(follow, in: db) == id)
+      let resumed = try #require(try Stream.find(id).fetchOne(db))
+      #expect(resumed.name == "Original" && resumed.isEssential && resumed.followState == .active)
+      var original = draft
+      original.id = id
+      var edited = original
+      edited.locator = "https://example.com/other"
+      try StreamOperations.save(edited, original: original, in: db)
+      #expect(try StreamOperations.save(draft, in: db) != id)
+      #expect(try Stream.fetchCount(db) == 2)
+    }
+  }
+
+  @Test func followingAFeedHeldTwiceKeepsTheActiveOne() async throws {
+    let device = try HuntDevice()
+    try await device.database.write { db in
+      for (n, state) in [(1, StreamFollowState.stopped), (2, .active)] {
+        try CockpitCore.Stream.insert {
+          CockpitCore.Stream.Draft(CockpitCore.Stream(id: stream(n), name: "Feed", publisher: "Publisher",
+            transport: .rss, locator: "https://example.com/feed"))
+        }.execute(db)
+        try StreamOperations.setFollowState(state, for: stream(n), in: db)
+      }
+      let id = try StreamOperations.save(
+        StreamDraft(name: "Feed", publisher: "Publisher", locator: "https://example.com/feed"), in: db)
+      #expect(id == stream(2))
+      #expect(try StreamOperations.activeStreams(in: db).map(\.id) == [stream(2)])
+    }
+  }
+
+  @Test(arguments: [true, false]) func theLaterCorrectionWins(laterArrivesFirst: Bool) async throws {
+    let device = try HuntDevice()
+    func correction(_ n: Int, at date: Date) -> PersonalKnowledgeClaim {
+      PersonalKnowledgeClaim(id: piece(n), kind: .taste, claim: "Claim \(n)", provenance: .correction,
+        correctsID: piece(1), createdAt: date)
+    }
+    let original = PersonalKnowledgeClaim(id: piece(1), kind: .taste, claim: "Claim 1",
+      provenance: .directTeaching, status: .superseded, supersededByID: piece(9), createdAt: t0)
+    // The earlier correction has the higher ID, so only its date can lose it.
+    let rows = [correction(9, at: t0 + 1), original, correction(2, at: t0 + 2)]
+    try await device.database.write { db in
+      for row in laterArrivesFirst ? rows.reversed() : rows {
+        try PersonalKnowledgeClaim.insert { PersonalKnowledgeClaim.Draft(row) }.execute(db)
+      }
+      let claims = try PersonalKnowledgeClaim.fetchAll(db)
+      #expect(claims.filter { $0.status == .current }.map(\.id) == [piece(2)])
+      #expect(claims.filter { $0.status == .superseded }.allSatisfy { $0.supersededByID == piece(2) })
+    }
+  }
+
+  @Test func normalizedStreamKeysPreserveDistinctFeeds() async throws {
+    let device = try HuntDevice()
+    try await device.database.write { db in
+      let draft = StreamDraft(name: "Feed", publisher: "Publisher", locator: "https://example.com/feed",
+        interestAreaName: "Food  and Wine")
+      let id = try StreamOperations.save(draft, in: db)
+      var edit = draft
+      edit.id = id
+      edit.locator = "https://example.com/other"
+      try StreamOperations.save(edit, original: draft, in: db)
+      var new = draft
+      new.interestAreaName = "Food and Wine"
+      let restored = try StreamOperations.save(new, in: db)
+      new.locator = "https://example.com/feed:1"
+      let literal = try StreamOperations.save(new, in: db)
+      #expect(restored != literal)
+      #expect(try InterestArea.fetchCount(db) == 1)
+      let mail = StreamDraft(name: "Letters", publisher: "Publisher", transport: .gmail,
+        locator: "Letters <letters.example.com>")
+      let first = try StreamOperations.save(mail, in: db)
+      var second = mail
+      second.locator = "letters.example.com"
+      #expect(try StreamOperations.save(second, in: db) == first)
+    }
+  }
+
+  @Test func directGmailReturnReversesLocalDisposition() async throws {
+    let device = try HuntDevice()
+    let mail = try await device.seedMailbox("archive")
+    let service = GmailDispositionService(client: HuntCalls().client, now: { t0 })
+    _ = try await service.apply(.archive, toContentPieceID: mail, in: device.database)
+    #expect(try await !device.isInToday(mail))
+    try await device.deltaSync(to: "h2", changed: ["archive"])
+    #expect(try await device.isInToday(mail))
+  }
+
+  @Test func resyncChecksHiddenDepartedMessages() async throws {
+    let device = try HuntDevice()
+    let mail = try await device.seedMailbox("hidden")
+    let provider = GmailInboxIngestor.stableProviderID(accountID: "someone@example.com", messageID: "hidden")
+    try await device.database.write { db in
+      try TodayAttentionOperations.clearDeparted(providerIDs: [provider], at: t0, in: db)
+    }
+    let client = GmailInboxClient(currentInbox: { throw GmailInboxError.noResponse },
+      readLabels: { _ in GmailInboxLabels(isUnread: false) })
+    let changes = GmailInboxChangeSet(accountID: "someone@example.com", historyID: "h2",
+      pageCount: 1, changes: [], unlistedMessageIDs: ["hidden"])
+    let result = await GmailInboxIngestor(client: client).reconcileResyncDepartures(
+      changes, at: t0, database: device.database, unlistedOnly: true)
+    #expect(result.failures.isEmpty && result.reads == 1)
+    #expect(try await device.isInToday(mail))
+  }
+
+  @Test func literalFeedIDIsTheSameOnAnotherDevice() async throws {
+    let first = try HuntDevice(), second = try HuntDevice()
+    let literal = try await first.database.write { db in
+      let draft = StreamDraft(name: "Feed", publisher: "Publisher", locator: "https://example.com/feed")
+      let id = try StreamOperations.save(draft, in: db)
+      var edit = draft
+      edit.id = id
+      edit.locator = "https://example.com/other"
+      try StreamOperations.save(edit, original: draft, in: db)
+      try StreamOperations.save(draft, in: db)
+      return try StreamOperations.save(
+        StreamDraft(name: "Literal", publisher: "Publisher", locator: "https://example.com/feed:1"), in: db)
+    }
+    let other = try await second.database.write { db in
+      try StreamOperations.save(
+        StreamDraft(name: "Literal", publisher: "Publisher", locator: "https://example.com/feed:1"), in: db)
+    }
+    #expect(literal == other)
+  }
+
+  @Test func returningClearedMailReversesItsArchiveWithoutShowingIt() async throws {
+    let device = try HuntDevice()
+    let mail = try await device.seedMailbox("cleared")
+    let provider = GmailInboxIngestor.stableProviderID(accountID: "someone@example.com", messageID: "cleared")
+    let calls = HuntCalls()
+    let service = GmailDispositionService(client: calls.client, now: { t0 })
+    try await device.database.write { try TodayAttentionOperations.clear(mail, at: t0, in: $0) }
+    _ = try await service.apply(.archive, toContentPieceID: mail, in: device.database)
+    try await device.database.write { try TodayAttentionOperations.markReturned(providerID: provider, at: t0 + 1, in: $0) }
+    #expect(try await !device.isInToday(mail))
+    _ = try await service.apply(.archive, toContentPieceID: mail, in: device.database)
+    #expect(calls.all == ["archive:cleared", "archive:cleared"])
+  }
+
+  @Test func archiveConfirmedDuringSyncRemainsActive() async throws {
+    let device = try HuntDevice()
+    let mail = try await device.seedMailbox("overlap")
+    let clock = LockIsolated([t0 - 5, t0 + 5])
+    let service = GmailDispositionService(client: HuntCalls().client, now: {
+      clock.withValue { $0.removeFirst() }
+    })
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { account, _, _ in
+        GmailInboxChangeSet(accountID: account, historyID: "h2", pageCount: 1,
+          changes: [.init(id: "overlap", category: .primary)])
+      },
+      readLabels: { _ in
+        _ = try await service.apply(.archive, toContentPieceID: mail, in: device.database)
+        return GmailInboxLabels(isUnread: false)
+      })
+    _ = try await GmailInboxIngestor(client: client, now: { t0 }).ingest(into: device.database)
+    #expect(try await !device.isInToday(mail))
+    let active = try await device.database.read {
+      try GmailDispositionOperations.activeDisposition(forContentPieceID: mail, in: $0)
+    }
+    #expect(active?.appliedAt == t0 + 5)
+  }
+
+  @Test func aSyncCannotReverseAnArchiveMadeAfterItStarted() async throws {
+    let device = try HuntDevice()
+    let mail = try await device.seedMailbox("race")
+    let service = GmailDispositionService(client: HuntCalls().client, now: { t0 + 5 })
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { account, _, _ in
+        GmailInboxChangeSet(accountID: account, historyID: "h2", pageCount: 1,
+          changes: [.init(id: "race", category: .primary)])
+      },
+      readLabels: { _ in
+        _ = try await service.apply(.archive, toContentPieceID: mail, in: device.database)
+        return GmailInboxLabels(isUnread: false)
+      })
+    _ = try await GmailInboxIngestor(client: client, now: { t0 }).ingest(into: device.database)
+    #expect(try await !device.isInToday(mail))
+    let active = try await device.database.read {
+      try GmailDispositionOperations.activeDisposition(forContentPieceID: mail, in: $0)
+    }
+    #expect(active != nil)
+  }
+
+  @Test func expiredCursorDoesNotReadEveryHiddenMessage() async throws {
+    let device = try HuntDevice()
+    var mail: [ContentPiece.ID] = []
+    for n in 0..<6 { mail.append(try await device.seedMailbox("resync-\(n)")) }
+    try await device.database.write { db in
+      for n in 0..<3 {
+        let provider = GmailInboxIngestor.stableProviderID(accountID: "someone@example.com", messageID: "resync-\(n)")
+        try TodayAttentionOperations.clearDeparted(providerIDs: [provider], at: t0, in: db)
+      }
+    }
+    let service = GmailDispositionService(client: HuntCalls().client, now: { t0 })
+    for id in mail.suffix(3) { _ = try await service.apply(.trash, toContentPieceID: id, in: device.database) }
+    let calls = HuntCalls()
+    let client = GmailInboxClient(
+      currentInbox: { throw GmailInboxError.noResponse },
+      inboxChangeSet: { _, _, _ in throw GmailInboxHistoryError.expiredCursor },
+      inboxResync: { account, _ in
+        GmailInboxChangeSet(accountID: account, historyID: "h2", pageCount: 1,
+          changes: [.init(id: "resync-0", category: .primary)])
+      },
+      readLabels: { id in
+        calls.add(id)
+        return GmailInboxLabels(isUnread: false)
+      })
+    _ = try await GmailInboxIngestor(client: client, now: { t0 + 10 }).ingest(into: device.database)
+    #expect(calls.all == ["resync-0"])
+    #expect(try await device.isInToday(mail[0]))
+  }
+
+  @Test func correctingACorrectionRepairsItsSuccessor() async throws {
+    let device = try HuntDevice()
+    try await device.database.write { db in
+      let rows = [
+        PersonalKnowledgeClaim(id: piece(1), kind: .taste, claim: "One", provenance: .directTeaching,
+          status: .superseded, supersededByID: piece(2), createdAt: t0),
+        PersonalKnowledgeClaim(id: piece(2), kind: .taste, claim: "Two", provenance: .correction,
+          status: .superseded, supersededByID: piece(3), correctsID: piece(1), createdAt: t0 + 1),
+        PersonalKnowledgeClaim(id: piece(3), kind: .taste, claim: "Three", provenance: .correction,
+          correctsID: piece(2), createdAt: t0 + 2),
+        PersonalKnowledgeClaim(id: piece(4), kind: .taste, claim: "Four", provenance: .correction,
+          correctsID: piece(2), createdAt: t0 + 3),
+      ]
+      for row in rows { try PersonalKnowledgeClaim.insert { PersonalKnowledgeClaim.Draft(row) }.execute(db) }
+      try PersonalKnowledgeClaim.find(piece(2)).update { $0.supersededByID = #bind(piece(3)) }.execute(db)
+      #expect(try PersonalKnowledgeClaim.find(piece(2)).fetchOne(db)?.supersededByID == piece(4))
+      #expect(try PersonalKnowledgeClaim.fetchAll(db).filter { $0.status == .current }.map(\.id) == [piece(4)])
+    }
+  }
+
+  @Test func offerFindIdentityIgnoresWordingAndPreservesDismissal() async throws {
+    let mail = piece(912)
+    let (ipad, iphone) = try await pair { device in
+      try await device.database.write { db in
+        try ContentPiece.insert {
+          ContentPiece.Draft(ContentPiece(id: mail, kind: .email, title: "Offer", publisher: "Sender", createdAt: t0))
+        }.execute(db)
+        try DestinationOperations.saveForLater(mail, at: t0, in: db)
+      }
+    }
+    for (device, name) in [(ipad, "Red"), (iphone, "Bottle")] {
+      try await device.database.write { db in
+        try ContentPiece.find(mail).update { $0.emailTreatment = #bind(EmailTreatment.offer) }.execute(db)
+        try Artifact.insert {
+          Artifact.Draft(Artifact(id: piece(913), transport: .gmail, providerID: "offer",
+            acquiredAt: t0, rawSourceText: "An offer for wine.", contentPieceID: mail))
+        }.execute(db)
+      }
+      let processor = offerProcessor(named: name)
+      _ = try await processor.process(emailContentPieceIDs: [mail], in: device.database)
+    }
+    try await settle(ipad, iphone)
+    try await ipad.database.write { db in
+      let find = try #require(try PendingFind.fetchOne(db))
+      try PendingFindOperations.dismiss(find.id, in: db)
+      try EmailTreatmentDetails.find(mail).delete().execute(db)
+    }
+    _ = try await offerProcessor(named: "Third").process(emailContentPieceIDs: [mail], in: ipad.database)
+    try await ipad.database.read { db in
+      let find = try #require(try PendingFind.fetchOne(db))
+      #expect(try PendingFind.fetchCount(db) == 1)
+      #expect(find.state == .dismissed)
+    }
+  }
+
+  @Test func clearedMailStaysClearedAndReturnedLoginCodesAreNotTrashed() async throws {
+    let device = try HuntDevice()
+    let mail = try await device.seedMailbox("code")
+    try await device.markLoginCode(mail)
+    let provider = GmailInboxIngestor.stableProviderID(accountID: "someone@example.com", messageID: "code")
+    try await device.database.write { db in
+      try TodayAttentionOperations.clearDeparted(providerIDs: [provider], at: t0, in: db)
+    }
+    try await device.deltaSync(to: "h2", changed: ["code"])
+    #expect(try await device.isInToday(mail))
+    try await device.database.write { db in
+      try GmailDispositionPolicyOperations.establish(.loginCode, at: t0, in: db)
+      #expect(try GmailDispositionPolicyOperations.matchingPieceIDs(in: db).isEmpty)
+      try TodayAttentionOperations.clear(mail, at: t0, in: db)
+      try TodayAttentionOperations.clearDeparted(providerIDs: [provider], at: t0, in: db)
+    }
+    try await device.deltaSync(to: "h3", changed: ["code"])
+    #expect(try await !device.isInToday(mail))
+  }
+
+  @Test func correctingAClaimOnTwoDevicesLeavesOneCurrentClaim() async throws {
+    let claim = UUID(uuidString: "00000000-0000-0000-0000-0000000000C1")!
+    let (ipad, iphone) = try await pair { device in
+      try await device.database.write { db in
+        try PersonalKnowledgeOperations.teach(id: claim, kind: .taste, claim: "Likes tea", scope: nil, at: t0, in: db)
+      }
+    }
+    for (device, text) in [(ipad, "Likes green tea"), (iphone, "Likes black tea")] {
+      try await device.database.write { db in
+        try PersonalKnowledgeOperations.correct(
+          claim, with: .init(kind: .taste, claim: text), id: UUID(), at: t0, in: db)
+      }
+    }
+    try await settle(ipad, iphone)
+    let current = try await ipad.database.read { db in
+      try PersonalKnowledgeClaim.fetchAll(db).filter { $0.status == .current }
+    }
+    #expect(current.count == 1)
+    let original = try await ipad.database.read { try PersonalKnowledgeClaim.find(claim).fetchOne($0) }
+    #expect(original?.supersededByID == current.first?.id)
+  }
+
+  @Test func followingOneFeedOnTwoDevicesLeavesOneStream() async throws {
+    let (ipad, iphone) = try await pair { _ in }
+    for device in [ipad, iphone] {
+      try await device.database.write { db in
+        try StreamOperations.save(
+          StreamDraft(name: "Example", publisher: "Example", locator: "https://example.com/new", interestAreaName: "Wine"), in: db)
+      }
+    }
+    try await settle(ipad, iphone)
+    let (streams, areas) = try await ipad.database.read {
+      (try CockpitCore.Stream.fetchCount($0), try InterestArea.fetchCount($0))
+    }
+    #expect(streams == 1)
+    #expect(areas == 1)
+  }
+
+
   @Test func confirmingAnOlderOfferCanApplyItsPolicyOnTheComposingDevice() async throws {
     try await withDependencies {
       $0.cockpitSyncEnabled = { true }
@@ -312,6 +648,20 @@ struct HuntDispatchTests {
       #expect(count == 1)
     }
   }
+
+  @Test func undoingAnArchiveBringsTheMessageBackOnTheOtherDevice() async throws {
+    let ipad = try HuntDevice(), iphone = try HuntDevice()
+    let mail = try await ipad.seedMailbox("m1")
+    _ = try await iphone.seedMailbox("m1")
+    let service = GmailDispositionService(client: HuntCalls().client, now: { t0 })
+    let entry = try #require(try await service.apply(.archive, toContentPieceID: mail, in: ipad.database))
+    _ = try await iphone.deltaSync(to: "h2", departed: ["m1"])
+    try await service.undo(entry, in: ipad.database)
+    _ = try await iphone.deltaSync(to: "h3", changed: ["m1"])
+    #expect(try await ipad.isInToday(mail))
+    #expect(try await iphone.isInToday(mail))
+  }
+
 
   @Test func theOtherDevicesPolicyRespectsAnUndo() async throws {
     try await withDependencies {
@@ -900,6 +1250,21 @@ struct HuntDispatchTests {
     let value = try await device.database.read { try ContentPiece.find(pieceID).fetchOne($0)?.isSubstantivePrimary }
     #expect(value == false)
   }
+  private func offerProcessor(named name: String) -> EmailTreatmentProcessor {
+    EmailTreatmentProcessor(modelClient: StubModelClient { _ in
+      ModelResponse(text: """
+        {"summary":"A wine offer.","find":{"kind":"wine","name":"\(name)","descriptor":"d","rationale":"r"}}
+        """)
+    })
+  }
+
+  private func settle(_ ipad: HuntDevice, _ iphone: HuntDevice) async throws {
+    try await ipad.sync(thenFetch: false)
+    try await iphone.fetch()
+    try await iphone.sync(thenFetch: false)
+    try await ipad.fetch()
+  }
+
   private func pair(
     _ seed: @Sendable (HuntDevice) async throws -> Void
   ) async throws -> (HuntDevice, HuntDevice) {

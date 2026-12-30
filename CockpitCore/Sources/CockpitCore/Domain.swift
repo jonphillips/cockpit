@@ -211,6 +211,7 @@ public struct PersonalKnowledgeClaim: Codable, Equatable, Identifiable, Sendable
   public var teachingID: PersonalKnowledgeTeaching.ID?
   public var status: PersonalKnowledgeClaimStatus
   public var supersededByID: UUID?
+  public var correctsID: UUID?
   public var createdAt: Date
 
   public init(
@@ -222,6 +223,7 @@ public struct PersonalKnowledgeClaim: Codable, Equatable, Identifiable, Sendable
     teachingID: PersonalKnowledgeTeaching.ID? = nil,
     status: PersonalKnowledgeClaimStatus = .current,
     supersededByID: UUID? = nil,
+    correctsID: UUID? = nil,
     createdAt: Date
   ) {
     self.id = id
@@ -232,6 +234,7 @@ public struct PersonalKnowledgeClaim: Codable, Equatable, Identifiable, Sendable
     self.teachingID = teachingID
     self.status = status
     self.supersededByID = supersededByID
+    self.correctsID = correctsID
     self.createdAt = createdAt
   }
 }
