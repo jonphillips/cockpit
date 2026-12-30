@@ -169,7 +169,7 @@ struct HuntDispatchTests {
     #expect(try await !device.isInToday(mail))
   }
 
-  @Test func successfulRecomposeKeepsTheEditionAndReplacesItsEntries() async throws {
+  @Test func successfulRecomposeKeepsTheEditionAndItsSurvivingEntries() async throws {
     let device = try HuntDevice()
     try await device.seedFeedPiece(1)
     _ = try await device.compose(at: t0)
@@ -186,7 +186,7 @@ struct HuntDispatchTests {
     #expect(edition?.state == .open)
     #expect(entries.count == 1)
     #expect(entries.first?.contentPieceID == old.first?.contentPieceID)
-    #expect(entries.first?.id != old.first?.id)
+    #expect(entries.first?.id == old.first?.id)
     let deletes = try await device.database.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM editionDeletes") }
     #expect(deletes == 0)
   }
@@ -396,7 +396,7 @@ struct HuntDispatchTests {
     _ = try? await initial.value
     let id = EditionDay.editionID(for: t0)
     let state = try await database.read { try Edition.find(id).fetchOne($0)?.state }
-    #expect(state == .composing)
+    #expect(state == nil)
     releaseSecond.yield()
     _ = try await retry.value
     let final = try await database.read { try Edition.find(id).fetchOne($0)?.state }

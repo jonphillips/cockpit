@@ -28,6 +28,7 @@ struct EditionCarriedPredecessor: Sendable {
   var rank: Int
   var rationale: String?
   var matchedPersonalKnowledgeClaimID: PersonalKnowledgeClaim.ID?
+  var isFromEssentialStream: Bool
 }
 
 /// Gathers the uncurated tail's candidates — new arrivals plus carryovers — and the context each
@@ -36,25 +37,33 @@ struct EditionCarriedPredecessor: Sendable {
 /// transaction.
 struct EditionPlanner: Sendable {
   func buildPlan(
-    previousEditionID: Edition.ID?, since: Date?, ignoringEditionID: Edition.ID? = nil, in db: Database
+    previousEditionID: Edition.ID?, since: Date?, ignoringEditionID: Edition.ID? = nil,
+    on date: Date? = nil, in db: Database
   ) throws -> EditionPlan {
     let essentialStreamPieceIDs = try EditionOperations.essentialStreamPieceIDs(in: db)
     let excludedContentPieceIDs = try CurationRouting.snapshot(in: db)
       .editionExcludedContentPieceIDs.union(ListedFeeds.contentPieceIDs(in: db))
     let carriedByPiece = try carryovers(
-      previousEditionID: previousEditionID, excluding: excludedContentPieceIDs, in: db)
+      previousEditionID: previousEditionID, on: date, excluding: excludedContentPieceIDs, in: db)
     let newPieceIDs = try newPieceIDs(since: since, ignoringEditionID: ignoringEditionID, excluding: excludedContentPieceIDs, in: db)
 
     let candidatePieceIDs = Array(carriedByPiece.keys) + newPieceIDs
-    let builds = try candidateBuilds(for: candidatePieceIDs, carriedByPiece: carriedByPiece, in: db)
+    let artifactIDs = Set(try Artifact.select(\.contentPieceID).fetchAll(db).compactMap { $0 })
+    let judgedIDs = candidatePieceIDs.filter { artifactIDs.contains($0) }
+    let builds = try candidateBuilds(for: judgedIDs, carriedByPiece: carriedByPiece, in: db)
 
     var candidates: [JudgmentCandidate] = []
     var contexts: [ContentPiece.ID: EditionCandidateContext] = [:]
     for candidate in builds {
       candidates.append(candidate)
       contexts[candidate.id] = EditionCandidateContext(
-        isFromEssentialStream: essentialStreamPieceIDs.contains(candidate.id),
+        isFromEssentialStream: artifactIDs.contains(candidate.id)
+          ? essentialStreamPieceIDs.contains(candidate.id) : false,
         carried: carriedByPiece[candidate.id])
+    }
+    for (id, carried) in carriedByPiece where !artifactIDs.contains(id) {
+      contexts[id] = EditionCandidateContext(
+        isFromEssentialStream: carried.isFromEssentialStream, carried: carried)
     }
 
     let claims = try PersonalKnowledgeClaim.all.fetchAll(db)
@@ -64,20 +73,41 @@ struct EditionPlanner: Sendable {
       contexts: contexts)
   }
 
+}
+
+extension EditionPlanner {
   /// Entries the day-boundary finaliser just marked `carried` on the prior Edition.
-  private func carryovers(
-    previousEditionID: Edition.ID?, excluding excludedContentPieceIDs: Set<ContentPiece.ID>, in db: Database
+  func carryovers(
+    previousEditionID: Edition.ID?, on date: Date?, excluding excludedContentPieceIDs: Set<ContentPiece.ID>, in db: Database
   ) throws -> [ContentPiece.ID: EditionCarriedPredecessor] {
-    guard let previousEditionID else { return [:] }
-    let carriedEntries = try EditionEntry
-      .where { $0.editionID.eq(previousEditionID) && $0.entryState.eq(EditionEntryState.carried) }
-      .fetchAll(db)
+    guard let previousEditionID, let previous = try Edition.find(previousEditionID).fetchOne(db) else { return [:] }
+    let today = EditionDay.start(of: date ?? previous.date.addingTimeInterval(86_400))
+    let editions = try Edition.where { $0.date.lt(today) }.order { $0.date.desc() }.fetchAll(db)
+    let entries = try EditionEntry.fetchAll(db)
+    let byEdition = Dictionary(grouping: entries, by: \.editionID)
+    var latest: [ContentPiece.ID: (EditionEntry, Date)] = [:]
+    for edition in editions {
+      for entry in byEdition[edition.id] ?? [] where latest[entry.contentPieceID] == nil {
+        latest[entry.contentPieceID] = (entry, edition.date)
+      }
+    }
+    let emails = Set(try ContentPiece.where { $0.kind.eq(ContentKind.email) }.select(\.id).fetchAll(db))
+    let artifacts = Set(try Artifact.select(\.contentPieceID).fetchAll(db).compactMap { $0 })
+    let essential = try EditionOperations.essentialStreamPieceIDs(in: db)
+    let substantive = Set(try ContentPiece.where { $0.isSubstantivePrimary.eq(true) }.select(\.id).fetchAll(db))
     var result: [ContentPiece.ID: EditionCarriedPredecessor] = [:]
-    for entry in carriedEntries where !excludedContentPieceIDs.contains(entry.contentPieceID) {
+    for (entry, editionDate) in latest.values where entry.entryState == .carried
+      && !excludedContentPieceIDs.contains(entry.contentPieceID) && !emails.contains(entry.contentPieceID)
+    {
+      let fromEssential = artifacts.contains(entry.contentPieceID)
+        ? essential.contains(entry.contentPieceID) : entry.isFromEssentialStream
+      if !(fromEssential && substantive.contains(entry.contentPieceID))
+        && today.timeIntervalSince(editionDate) > 7 * 86_400 { continue }
       result[entry.contentPieceID] = EditionCarriedPredecessor(
         firstAdmittedEditionID: entry.firstAdmittedEditionID, timesCarried: entry.timesCarried,
         section: entry.section, rank: entry.rank, rationale: entry.rationale,
-        matchedPersonalKnowledgeClaimID: entry.matchedPersonalKnowledgeClaimID)
+        matchedPersonalKnowledgeClaimID: entry.matchedPersonalKnowledgeClaimID,
+        isFromEssentialStream: fromEssential)
     }
     return result
   }
@@ -85,7 +115,7 @@ struct EditionPlanner: Sendable {
   /// Pieces ingested since the previous Edition and never yet surfaced. A piece with any existing
   /// entry (carried, or terminal) is excluded — carryovers arrive via `carryovers`, and a
   /// resolved/dismissed/aged piece is not reconsidered without an explicit request.
-  private func newPieceIDs(
+  func newPieceIDs(
     since: Date?, ignoringEditionID: Edition.ID?, excluding excludedContentPieceIDs: Set<ContentPiece.ID>, in db: Database
   ) throws -> [ContentPiece.ID] {
     let existingEntryPieceIDs: Set<ContentPiece.ID>
@@ -101,11 +131,18 @@ struct EditionPlanner: Sendable {
     } else {
       candidatePieces = try ContentPiece.select(\.id).fetchAll(db)
     }
+    let screenedStreams = try Stream.where { $0.handling.eq(StreamHandling.following) }.select(\.id).fetchAll(db)
+    let screened = Set(try Artifact.where {
+      $0.transport.neq(StreamTransport.gmail) && $0.streamID.in(screenedStreams.map { $0 as Stream.ID? })
+    }.select(\.contentPieceID).fetchAll(db).compactMap { $0 })
     return candidatePieces.filter {
-      !existingEntryPieceIDs.contains($0) && !excludedContentPieceIDs.contains($0)
+      screened.contains($0) && !existingEntryPieceIDs.contains($0) && !excludedContentPieceIDs.contains($0)
     }
   }
 
+}
+
+extension EditionPlanner {
   /// Assemble a `JudgmentCandidate` per piece. One piece can have several (Artifact, Stream) rows;
   /// the representative Stream is an Essential one if any, so its posture is what judgment sees.
   /// Carryovers carry their `carriedEntry` context so the judge re-judges them sighted — it can tell

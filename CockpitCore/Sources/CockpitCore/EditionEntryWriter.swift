@@ -1,4 +1,3 @@
-import Dependencies
 import Foundation
 import SQLiteData
 import os
@@ -10,15 +9,14 @@ private let compositionLog = Logger(
 /// classifications, deterministically. Judgment proposes; this decides: it enforces the Essential
 /// guarantee, carryover, and the backlog relief valve, never the model (IMPLEMENTATION-CONTRACT §3).
 struct EditionEntryWriter: Sendable {
-  @Dependency(\.uuid) private var uuid
-
   func write(
     editionID: Edition.ID,
     plan: EditionPlan,
     outcomesByID: [ContentPiece.ID: JudgmentOutcome],
     preserving: Set<ContentPiece.ID> = [],
     in db: Database
-  ) throws {
+  ) throws -> Set<EditionEntry.ID> {
+    var kept: Set<EditionEntry.ID> = []
     for (pieceID, context) in plan.contexts {
       let outcome = outcomesByID[pieceID]
       let hasError = outcome?.errorDescription != nil
@@ -45,15 +43,18 @@ struct EditionEntryWriter: Sendable {
       let fresh = hasError ? nil : outcome
 
       if let carried = context.carried {
-        try writeCarried(
+        let id = try writeCarried(
           editionID: editionID, pieceID: pieceID, isEssentialProtected: isEssentialProtected,
-          carried: carried, outcome: fresh, in: db)
+          isFromEssentialStream: context.isFromEssentialStream, carried: carried, outcome: fresh, in: db)
+        kept.insert(id)
       } else {
-        try writeNew(
+        if let id = try writeNew(
           editionID: editionID, pieceID: pieceID, isEssentialProtected: isEssentialProtected,
-          outcome: fresh, in: db)
+          isFromEssentialStream: context.isFromEssentialStream, outcome: fresh, in: db)
+        { kept.insert(id) }
       }
     }
+    return kept
   }
 
   /// Carryover is a deterministic guarantee, not a re-decision: a carried piece always gets a
@@ -63,26 +64,29 @@ struct EditionEntryWriter: Sendable {
     editionID: Edition.ID,
     pieceID: ContentPiece.ID,
     isEssentialProtected: Bool,
+    isFromEssentialStream: Bool,
     carried: EditionCarriedPredecessor,
     outcome: JudgmentOutcome?,
     in db: Database
-  ) throws {
+  ) throws -> EditionEntry.ID {
     let timesCarried = carried.timesCarried + 1
     let admitted = outcome?.admit == true
     let section = section(
       isEssentialProtected: isEssentialProtected, timesCarried: timesCarried,
       proposed: admitted ? outcome?.section : nil, fallback: carried.section)
-    try EditionEntry.insert {
+    let id = EditionEntry.id(edition: editionID, piece: pieceID)
+    try EditionEntry.upsert {
       EditionEntry.Draft(
         EditionEntry(
-          id: uuid(), editionID: editionID, contentPieceID: pieceID, section: section,
+          id: id, editionID: editionID, contentPieceID: pieceID, section: section,
           rank: (admitted ? outcome?.rank : nil) ?? carried.rank,
           rationale: (admitted ? outcome?.rationale : nil) ?? carried.rationale,
           matchedPersonalKnowledgeClaimID: (admitted ? outcome?.matchedPersonalKnowledgeClaimID : nil)
             ?? carried.matchedPersonalKnowledgeClaimID,
           entryState: .admitted, firstAdmittedEditionID: carried.firstAdmittedEditionID,
-          timesCarried: timesCarried))
+          timesCarried: timesCarried, isFromEssentialStream: isFromEssentialStream))
     }.execute(db)
+    return id
   }
 
   /// A new piece becomes an entry only if admitted. Essential substantive-primary material is
@@ -92,22 +96,25 @@ struct EditionEntryWriter: Sendable {
     editionID: Edition.ID,
     pieceID: ContentPiece.ID,
     isEssentialProtected: Bool,
+    isFromEssentialStream: Bool,
     outcome: JudgmentOutcome?,
     in db: Database
-  ) throws {
-    guard (outcome?.admit == true) || isEssentialProtected else { return }
+  ) throws -> EditionEntry.ID? {
+    guard (outcome?.admit == true) || isEssentialProtected else { return nil }
     let section = section(
       isEssentialProtected: isEssentialProtected, timesCarried: 0,
       proposed: outcome?.section, fallback: .forYou)
-    try EditionEntry.insert {
+    let id = EditionEntry.id(edition: editionID, piece: pieceID)
+    try EditionEntry.upsert {
       EditionEntry.Draft(
         EditionEntry(
-          id: uuid(), editionID: editionID, contentPieceID: pieceID, section: section,
+          id: id, editionID: editionID, contentPieceID: pieceID, section: section,
           rank: outcome?.rank ?? 0, rationale: outcome?.rationale,
           matchedPersonalKnowledgeClaimID: outcome?.matchedPersonalKnowledgeClaimID,
           entryState: .admitted,
-          firstAdmittedEditionID: editionID, timesCarried: 0))
+          firstAdmittedEditionID: editionID, timesCarried: 0, isFromEssentialStream: isFromEssentialStream))
     }.execute(db)
+    return id
   }
 
   /// Resolve an entry's section, enforcing the Essential relief valve: a protected entry carried

@@ -83,11 +83,10 @@ public struct EditionComposer: Sendable {
     }
     let plan: EditionPlan
     let initialStates: [EditionEntry.ID: EditionEntryState]
-    let created: Bool
     switch preparation {
     case .alreadyComposed: return .alreadyComposed(editionID)
     case .empty: return .nothingToCompose
-    case let .ready(prepared, states, isNew): (plan, initialStates, created) = (prepared, states, isNew)
+    case let .ready(prepared, states): (plan, initialStates) = (prepared, states)
     }
 
     await reportProgress(.classifyingCandidates)
@@ -99,8 +98,7 @@ public struct EditionComposer: Sendable {
       throw CancellationError()
     }
     Self.logCompositionLatency(run, candidates: plan.candidates.count, targetSize: targetSize)
-    guard run.outcomes.contains(where: { $0.errorDescription == nil }) else {
-      if created { await discardUnfinished(editionID, in: database) }
+    guard plan.candidates.isEmpty || run.outcomes.contains(where: { $0.errorDescription == nil }) else {
       throw CompositionError.judgmentFailed(run.outcomes.first?.errorDescription ?? "unknown error")
     }
     await reportProgress(.saving)
@@ -109,7 +107,7 @@ public struct EditionComposer: Sendable {
     }
     try await database.write { db in
       try Task.checkCancellation()
-      try save(run, plan: plan, initialStates: initialStates, editionID: editionID, now: now, in: db)
+      try save(run, plan: plan, initialStates: initialStates, force: force, editionID: editionID, now: now, in: db)
     }
     return .composed(editionID)
   }
@@ -117,54 +115,35 @@ public struct EditionComposer: Sendable {
 }
 
 extension EditionComposer {
-  private func discardUnfinished(_ id: Edition.ID, in database: any DatabaseWriter) async {
-    // Cleanup must still run when the composition task has been cancelled.
-    await Task {
-      try? await database.write { db in
-        guard try Edition.find(id).fetchOne(db)?.state == .composing else { return }
-        try EditionEntry.where { $0.editionID.eq(id) }.delete().execute(db)
-        try Edition.find(id).delete().execute(db)
-      }
-    }.value
-  }
-
   private func prepare(now: Date, force: Bool, in db: Database) throws -> CompositionPreparation {
     let editionID = EditionDay.editionID(for: now)
     let existing = try Edition.find(editionID).fetchOne(db)
     if let existing, existing.state != .composing, !force {
       return .alreadyComposed
     }
-    let previous = try Edition
-      .where { $0.id.neq(editionID) }
+    let earlier = try Edition
+      .where { $0.date.lt(EditionDay.start(of: now)) }
       .order { $0.date.desc() }
-      .fetchOne(db)
-    if let previous, previous.state != .closed {
+      .fetchAll(db)
+    for previous in earlier where previous.state != .closed {
       try EditionOperations.finalize(previous, in: db)
     }
+    let previous = earlier.first
     let plan = try self.planner.buildPlan(
       previousEditionID: previous?.id, since: previous?.date,
-      ignoringEditionID: editionID, in: db)
-    guard !plan.candidates.isEmpty else {
-      if existing != nil {
+      ignoringEditionID: editionID, on: now, in: db)
+    guard !plan.contexts.isEmpty else {
+      if force, existing != nil {
         try EditionEntry.where { $0.editionID.eq(editionID) }.delete().execute(db)
-        try Edition.find(editionID).delete().execute(db)
       }
       return .empty
     }
     let entries = try EditionEntry.where { $0.editionID.eq(editionID) }.fetchAll(db)
-    if existing == nil {
-      try Edition.insert {
-        Edition.Draft(Edition(
-          id: editionID, date: EditionDay.start(of: now), state: .composing,
-          targetSize: self.targetSize, promptVersion: JudgmentEngine.promptVersion,
-          modelName: JudgmentModel.displayName))
-      }.execute(db)
-    }
-    return .ready(plan, Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0.entryState) }), existing == nil)
+    return .ready(plan, Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0.entryState) }))
   }
 
   private func save(
-    _ run: JudgmentRun, plan: EditionPlan, initialStates: [EditionEntry.ID: EditionEntryState],
+    _ run: JudgmentRun, plan: EditionPlan, initialStates: [EditionEntry.ID: EditionEntryState], force: Bool,
     editionID: Edition.ID, now: Date, in db: Database
   ) throws {
     let outcomesByID = Dictionary(uniqueKeysWithValues: run.outcomes.map { ($0.contentPieceID, $0) })
@@ -173,16 +152,20 @@ extension EditionComposer {
     let current = try EditionEntry.where { $0.editionID.eq(editionID) }.fetchAll(db)
     var preservedPieces: Set<ContentPiece.ID> = []
     for entry in current {
-      if initialStates[entry.id] != entry.entryState,
-        [.dismissed, .resolved, .aged].contains(entry.entryState)
+      if (!force && entry.resolution != nil)
+        || (initialStates[entry.id] != entry.entryState && [.dismissed, .resolved, .aged].contains(entry.entryState))
       {
         preservedPieces.insert(entry.contentPieceID)
-      } else {
-        try EditionEntry.find(entry.id).delete().execute(db)
       }
     }
-    try self.writer.write(
+    try Edition.upsert {
+      Edition.Draft(Edition(id: editionID, date: EditionDay.start(of: now), state: .open))
+    }.execute(db)
+    let kept = try self.writer.write(
       editionID: editionID, plan: plan, outcomesByID: outcomesByID, preserving: preservedPieces, in: db)
+    for entry in current where !kept.contains(entry.id) && !preservedPieces.contains(entry.contentPieceID) {
+      try EditionEntry.find(entry.id).delete().execute(db)
+    }
     try Edition.find(editionID).update {
       $0.estimatedCostUSD = #bind(run.estimatedCost.map { NSDecimalNumber(decimal: $0).doubleValue })
       $0.promptVersion = #bind(JudgmentEngine.promptVersion)
@@ -230,5 +213,5 @@ extension EditionComposer {
 private enum CompositionPreparation: Sendable {
   case alreadyComposed
   case empty
-  case ready(EditionPlan, [EditionEntry.ID: EditionEntryState], Bool)
+  case ready(EditionPlan, [EditionEntry.ID: EditionEntryState])
 }
