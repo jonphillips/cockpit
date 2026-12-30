@@ -16,7 +16,7 @@ moves it into a milestone or effort and sets `docs/NEXT_UP.md`.
      § Moving a populated library to Production, from Yes Chef's cutover). That discards the queue and pushes the
      library as it stands. Don't drain the 1.12-era queue.
   2. **Which ContentPieces sync.** Decided 2026-12-29: only the ones that matter (DECISIONS §45).
-  3. **What [before-sync](efforts/archive/before-sync.md) leaves to the rollout.** Its five dispatches come first.
+  3. **What [before-sync](efforts/archive/before-sync.md) leaves to the rollout.** Its five dispatches are done.
      - The build that turns sync on must have it on from its first launch. A new install that starts with sync off writes its own feeds
        and stories before it downloads anything.
      - The iPad goes first, and claims composing. The iPhone's Cockpit is deleted and installed fresh, never updated into sync.

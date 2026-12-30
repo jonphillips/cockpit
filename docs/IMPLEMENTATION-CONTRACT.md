@@ -105,7 +105,7 @@ AppliedDisposition(id, providerMessageID, action, policyID,
 GmailDispositionAttempt(providerID, id, operation, attemptedAt)
 ```
 
-**Changing in `docs/efforts/archive/before-sync.md`** (DECISIONS §45, §46). Each line is true once its dispatch merges:
+**Changed by `docs/efforts/archive/before-sync.md`** (DECISIONS §45, §46), all built:
 
 - *Dispatch 1.* `ContentPiece` is device-local. `SharedContentPiece` (`contentPieceID`, then the same columns) is its synced copy, for
   pieces in Later, Library or an Edition, or with a Find or a teaching. Sender corrections, routing rules and `DispositionPolicy` get a
