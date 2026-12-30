@@ -16,12 +16,14 @@ moves it into a milestone or effort and sets `docs/NEXT_UP.md`.
      § Moving a populated library to Production, from Yes Chef's cutover). That discards the queue and pushes the
      library as it stands. Don't drain the 1.12-era queue.
   2. **Which ContentPieces sync.** Decided 2026-12-29: only the ones that matter (DECISIONS §45).
-- **The before-sync brief (next plan PR).** Jon answered the three sync decisions on 2026-12-29 (DECISIONS §45), so the open bugs in
-  [bugs.md](bugs.md) can be briefed. The architect settles in the brief: derived IDs for `EditionEntry`, `Stream` and `InterestArea`,
-  and Essential recorded on the Edition entry when it's admitted, so no device needs the Artifact to know it.
-- **Does a message that comes back to Gmail's Inbox come back to Today?** (**other-device-undo**; doesn't need sync.) ADR-0002 D9 says
-  no, so an Archive undone on the iPad stays gone on the iPhone. *Recommended:* yes, unless Jon cleared it in Cockpit. Jon decides
-  with the before-sync brief.
+  3. **What [before-sync](efforts/before-sync.md) leaves to the rollout.** Its five dispatches come first.
+     - The build that turns sync on must have it on from its first launch. A new install that starts with sync off writes its own feeds
+       and stories before it downloads anything.
+     - The iPad goes first, and claims composing. The iPhone's Cockpit is deleted and installed fresh, never updated into sync.
+     - CloudKit schema for the new tables: `sharedContentPieces`, `composingDevices`, `listedPieceMarks` and the four settings
+       (jon-platform `persistence-and-sync.md` § Adding a synced table or column).
+     - Check on real devices: a new install waits and then matches the iPad; a sign-out and back in keeps Today; Compose on This iPhone
+       moves the job; saving a record iCloud already has answers `serverRecordChanged`, which the hunt assumed and never measured.
 - **S-c4 — Food-role recipe extraction (on-device).** Next once S-join (Jon's device round trip)
   clears; `docs/milestones/M6-gate5-find-handoff-slice-plan.md`.
 - **After M6.** Every M6 ledger item except S-join/S-c4 has merged. The architect's next plan PR

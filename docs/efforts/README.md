@@ -10,6 +10,8 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 ## Live
 
+- [before-sync.md](before-sync.md) — **Dispatched** · Fixes the hunt's last 13 bugs so sync can be turned on: only pieces that matter
+  sync, the Edition survives a second device, one device composes, nothing is doubled, and mail that returns to the Inbox returns to Today.
 - [offer-watch.md](offer-watch.md) — **Blocked** (the S-w2 filter trial) · A read-only client on Jon's Mac alerts his iPad and iPhone about
   mail from senders he lists, then adds an on-device filter for other offers and polling of restaurants' own sites,
   each proven silently first.

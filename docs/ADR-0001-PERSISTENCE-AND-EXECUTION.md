@@ -110,6 +110,11 @@ See `docs/IMPLEMENTATION-CONTRACT.md` §6. Text is not a payload and is not gove
 Personal Knowledge teaching, through a separate synced table. Sender corrections and routing rules sync, as DispositionPolicies and
 DailyLinks do. Not built yet: `makeSyncEngine` still lists `ContentPiece` and none of the four settings.*
 
+*Amended 2026-12-29 by DECISIONS §46. The separate table is `sharedContentPieces`. Signing out of iCloud, or switching accounts, never
+deletes local data. A new device finishes its first download before it writes anything. A synced table's primary key is a UUID, derived
+wherever two devices could make the same row, because the key becomes the CloudKit record name, which isn't encrypted. Not built yet:
+`docs/efforts/before-sync.md`.*
+
 Cockpit owns its container, schema, and `makeSyncEngine`. Syncable: Streams, InterestAreas,
 ContentPieces, Editions, EditionEntries, memberships, PersonalKnowledgeClaims and their explicit
 Reader-teaching provenance, PendingFinds, DispositionPolicies, DailyLinks. DailyLinks (M6 S-t4)

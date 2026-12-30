@@ -1850,7 +1850,33 @@ gets its own.
 
 **Still out.** Turning sync on. Automatic takeover. Syncing Artifacts, Today attention or the Undo log.
 
-**Amends.** §13 and ADR-0001 D2 and D6. The brief comes from the next plan PR; the open bugs are in `docs/bugs.md`.
+**Amends.** §13 and ADR-0001 D2 and D6. Brief: `docs/efforts/before-sync.md`.
+
+---
+
+## 46. Leaving iCloud loses nothing, and mail that returns to the Inbox returns to Today — RESOLVED when its plan PR merges (2026-12-29, Jon)
+
+**Evidence.** The 2026-12-29 bug hunt. Signing out of iCloud and back in empties Today for good, because SQLiteData deletes the synced
+rows and the mail can't be linked again (**icloud-sign-out**). An Archive undone on the iPad never returns to Today on the iPhone
+(**other-device-undo**). A new device's first writes beat what iCloud already has (**writes-before-first-fetch**).
+
+**Decision.**
+
+- **Signing out of iCloud keeps everything on the device.** Local SQLite is the source of truth, and Jon is the only person who uses
+  these devices. Switching to a different iCloud account also keeps everything, and turns sync off, so nothing goes to that account
+  until Jon turns it on.
+- **A message that comes back to Gmail's Inbox comes back to Today,** unless Jon cleared it in Cockpit. Trash policies leave it alone.
+- **A new device downloads before it writes.** Until the first download finishes, Cockpit shows that it's waiting. If it can't finish,
+  Jon can use Cockpit without iCloud on that device.
+- **With sync off, each device stands alone.** It composes, polls and runs its own policies, as now. §45's one composing device applies
+  once sync is on.
+
+**Why not something else.** Clearing the device at sign-out is SQLiteData's default, and it protects a shared device. Here it would
+destroy Today, the Undo log and every Artifact, none of which sync.
+
+**Still out.** Turning sync on. Syncing Today's Clears between devices.
+
+**Amends.** ADR-0001 D6 and ADR-0002 D9. Brief: `docs/efforts/before-sync.md`.
 
 ---
 
