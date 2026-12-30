@@ -11,6 +11,32 @@ import Testing
 
 @Suite(.serialized, .dependencies { $0.uuid = UUIDGenerator { UUID() } })
 struct HuntDispatchTests {
+  @Test func composingOnASecondDeviceLeavesTheFirstDevicesRunAlone() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let (ipad, iphone) = try await pair { device in
+        try await device.seedFeedPiece(1)
+        try await device.database.write { db in
+          try ComposingDeviceOperations.finishDownload(at: t0, in: db)
+          try ComposingDeviceOperations.designate(name: "iPad", at: t0, in: db)
+        }
+      }
+      try await iphone.database.write { try ComposingDeviceOperations.finishDownload(at: t0, in: $0) }
+      #expect(try await iphone.compose(at: t0) == .doesNotCompose)
+      _ = try await ipad.compose(at: t0)
+      let count = try await ipad.database.read { try EditionEntry.fetchCount($0) }
+      #expect(count == 1)
+    }
+  }
+
+  @Test func signingOutOfICloudAndBackInKeepsMailInToday() async throws {
+    let device = try HuntDevice()
+    let mail = try await device.ingestMail(id: "m1", subject: "Lunch?")
+    await CockpitSyncDelegate().syncEngine(device.engine, accountChanged: .signOut)
+    #expect(try await device.isInToday(mail))
+  }
+
   @Test func redrivingACrashedCompositionKeepsTheEditionRow() async throws {
     let ipad = try HuntDevice()
     try await ipad.seedFeedPiece(1)

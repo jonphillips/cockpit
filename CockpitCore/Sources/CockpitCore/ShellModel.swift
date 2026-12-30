@@ -78,6 +78,7 @@ public enum SettingsRoute: Hashable, Sendable {
   case reader(contentPieceID: UUID)
   case gmailAuthorizationProbe
   case morningPrep
+  case composing
   case offerAlerts
   case offerAlert(messageID: String)
 }

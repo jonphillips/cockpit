@@ -19,6 +19,9 @@ enum MorningPrepWiring {
     let emailTreatmentProcessor = EmailTreatmentProcessor()
 
     let client = MorningPrepClient(
+      isWaitingForDownload: {
+        (try? await activeDatabase.read { try ComposingDeviceOperations.isWaiting(in: $0) }) ?? true
+      },
       lastMailSync: { try await GmailAutoSyncPolicy.lastSyncedAt(in: database) },
       syncMail: { try await syncMail(in: database) },
       syncMailWithProgress: { progress in try await syncMail(in: database, progress: progress) },
@@ -101,6 +104,9 @@ enum MorningPrepWiring {
   /// apply disposition policies; the tap path only needs to make the source available to Reader.
   static func syncMailOnce() async throws {
     @Dependency(\.defaultDatabase) var database
+    guard try await !database.read({ try ComposingDeviceOperations.isWaiting(in: $0) }) else {
+      throw CancellationError()
+    }
     let token = try await GmailDispositionWiring.refreshedAccessToken()
     _ = try await GmailInboxIngestor(client: .live(accessToken: token)).ingest(into: database)
   }

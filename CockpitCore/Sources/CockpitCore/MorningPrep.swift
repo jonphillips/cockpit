@@ -57,6 +57,14 @@ public final class MorningPrep {
   }
 
   public func run(_ request: MorningPrepRequest) async -> MorningPrepRun {
+    if await client.isWaitingForDownload() {
+      let date = now()
+      var run = MorningPrepRun(trigger: request.trigger, startedAt: date, endedAt: date, state: .finished)
+      run.mail = .failed("Waiting for the first iCloud download.")
+      store.save(run, now: date)
+      records = store.records
+      return run
+    }
     if request.trigger == .backgroundRefresh { await scheduleNextRefresh() }
     if let activeTask, let activeID {
       return await joinOrStart(request, activeTask: activeTask, activeID: activeID)

@@ -38,6 +38,7 @@ public struct GmailDispositionPolicyService: Sendable {
   ) async throws -> (entries: [GmailDispositionLogEntry], result: GmailPolicyResult) {
     let pieceIDs = try await database.read { db in
       try GmailDispositionPolicyOperations.matchingPieceIDs(in: db)
+        .filter { try ComposingDeviceOperations.permitsPolicy(for: $0, in: db) }
     }
     var entries: [GmailDispositionLogEntry] = []
     var result = GmailPolicyResult()
@@ -87,7 +88,8 @@ public struct GmailDispositionPolicyService: Sendable {
     forContentPieceID id: ContentPiece.ID, in database: any DatabaseWriter
   ) async throws -> [GmailDispositionLogEntry] {
     let matches = try await database.read { db in
-      try GmailDispositionPolicyOperations.matchingPieceIDs(in: db).contains(id)
+      try ComposingDeviceOperations.permitsPolicy(for: id, in: db)
+        && GmailDispositionPolicyOperations.matchingPieceIDs(in: db).contains(id)
     }
     guard matches, let entry = try await disposition.apply(.trash, toContentPieceID: id, in: database)
     else { return [] }

@@ -104,6 +104,9 @@ extension TodayView {
           isShowingRecentTrashes = true
         }
         Divider()
+        if let name = tailModel.composingDeviceName {
+          Text("Your \(name) composes the tail.")
+        } else {
         Button(
           tailModel.edition == nil ? "Compose Tail" : "Recompose Tail",
           systemImage: tailModel.edition == nil ? "sparkles" : "arrow.clockwise"
@@ -118,6 +121,7 @@ extension TodayView {
           }
         }
         .disabled(tailModel.isComposing)
+        }
       } label: {
         Image(systemName: "ellipsis")
       }

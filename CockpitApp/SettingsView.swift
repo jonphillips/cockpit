@@ -7,6 +7,7 @@ struct SettingsView: View {
   let followingModel: FollowingModel
   let dailyLinkModel: DailyLinkModel
   let morningPrep: MorningPrep
+  let startup: CockpitStartup
   let offerAlerts: OfferAlertsModel
   @State private var gmailAuthorizationProbe = GmailAuthorizationProbe()
   @State private var dispositionPolicyModel = GmailDispositionPolicyModel()
@@ -15,6 +16,16 @@ struct SettingsView: View {
     @Bindable var model = model
     NavigationStack(path: $model.settingsPath) {
       List {
+        if startup.syncEnabled {
+          Section("Composing") {
+            Text(startup.designationName ?? "No composing device")
+            if startup.designationName != startup.deviceName {
+              Button("Compose on This \(startup.deviceName)") {
+                Task { await startup.designate() }
+              }
+            }
+          }
+        }
         Section("You") {
           NavigationLink(value: SettingsRoute.personalKnowledge(claimID: nil)) {
             Label("You", systemImage: "person.text.rectangle")

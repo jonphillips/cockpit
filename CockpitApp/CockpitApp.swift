@@ -11,6 +11,7 @@ import UserNotifications
 @main
 struct CockpitApp: App {
   @UIApplicationDelegateAdaptor(CockpitAppDelegate.self) private var appDelegate
+  @State private var startup: CockpitStartup
   init() {
     prepareDependencies {
       try! $0.bootstrapDatabase()
@@ -20,14 +21,30 @@ struct CockpitApp: App {
       $0.gmailReplyClient = GmailReplyWiring.liveClient
       $0.findReferralHandoffClient = FindReferralHandoffWiring.liveClient
     }
+    _startup = State(initialValue: CockpitStartup())
     Task.detached(priority: .utility) { TrackerDomainList.warm() }
     _ = MorningPrepWiring.shared
-    Task { await CockpitCloudSync.startIfEnabled() }
   }
 
   var body: some Scene {
     WindowGroup {
-      CockpitRootView(offerAlerts: appDelegate.offerAlertsModel)
+      Group {
+        if startup.ready {
+          CockpitRootView(offerAlerts: appDelegate.offerAlertsModel, startup: startup)
+        } else if let error = startup.error {
+          ContentUnavailableView {
+            Label("Couldn’t get your things from iCloud", systemImage: "icloud.slash")
+          } description: {
+            Text(error)
+          } actions: {
+            Button("Try Again") { Task { await startup.start() } }
+            Button("Use Without iCloud") { startup.useWithoutCloud() }
+          }
+        } else {
+          ProgressView("Getting your things from iCloud")
+            .task { await startup.start() }
+        }
+      }
         .onOpenURL { url in
           _ = GIDSignIn.sharedInstance.handle(url)
         }
@@ -73,6 +90,7 @@ final class CockpitAppDelegate: NSObject, UIApplicationDelegate, @preconcurrency
 @MainActor
 private struct CockpitRootView: View {
   let offerAlerts: OfferAlertsModel
+  let startup: CockpitStartup
   @State private var shellModel = ShellModel()
   @State private var followingModel = FollowingModel()
   @State private var editionModel = EditionModel()
@@ -86,8 +104,8 @@ private struct CockpitRootView: View {
   @State private var feedSelection: FeedsSelection? = .all
   @Environment(\.scenePhase) private var scenePhase
 
-  init(offerAlerts: OfferAlertsModel) {
-    self.offerAlerts = offerAlerts
+  init(offerAlerts: OfferAlertsModel, startup: CockpitStartup) {
+    self.startup = startup; self.offerAlerts = offerAlerts
     let morningPrep = MorningPrepWiring.shared
     let listedFeedsModel = ListedFeedsModel()
     let dispositionQueue = GmailDispositionQueue.shared
@@ -96,8 +114,7 @@ private struct CockpitRootView: View {
     _todayModel = State(initialValue: TodayModel(
       listedFeedsModel: listedFeedsModel, dispositionQueue: dispositionQueue))
     _readingQueueModel = State(initialValue: TodayReadingQueueModel(dispositionQueue: dispositionQueue))
-    _morningPrep = State(initialValue: morningPrep)
-    _followingModel = State(initialValue: FollowingModel(morningPrep: morningPrep))
+    _morningPrep = State(initialValue: morningPrep); _followingModel = State(initialValue: FollowingModel(morningPrep: morningPrep))
   }
 
   var body: some View {
@@ -138,7 +155,7 @@ private struct CockpitRootView: View {
       Tab("Settings", systemImage: "gearshape", value: .settings) {
         SettingsView(
           model: shellModel, followingModel: followingModel,
-          dailyLinkModel: dailyLinkModel, morningPrep: morningPrep, offerAlerts: offerAlerts)
+          dailyLinkModel: dailyLinkModel, morningPrep: morningPrep, startup: startup, offerAlerts: offerAlerts)
       }
     }
     .tabViewStyle(.sidebarAdaptable)

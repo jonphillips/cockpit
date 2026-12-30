@@ -36,6 +36,9 @@ extension DependencyValues {
     try CockpitMigrations.makeMigrator().migrate(database)
     defaultDatabase = database
     defaultSyncEngine = try CockpitCloudSync.makeSyncEngine(for: database)
+    try database.write { db in
+      try ComposingDeviceOperations.initialize(deviceID: UUID(), in: db)
+    }
     // After the SyncEngine installs its change-tracking triggers, so the reclassified treatments
     // reach devices that have no Gmail artifacts to reclassify from.
     try database.write { db in
@@ -212,6 +215,7 @@ enum CockpitMigrations {
     }
     registerBeforeSync(in: &migrator)
     registerEditionSync(in: &migrator)
+    registerComposingDevice(in: &migrator)
     return migrator
   }
 }

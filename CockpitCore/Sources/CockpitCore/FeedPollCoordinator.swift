@@ -18,7 +18,10 @@ public enum FeedPollCoordinator {
       try await measuredDatabaseWrite(to: database, clock: writeClock, record: recordWrite) { db in
         try StreamOperations.insertSeedsIfMissing(in: db)
       }
-      let streams = try await database.read { db in try StreamOperations.activeStreams(in: db) }
+      let streams = try await database.read { db in
+        let composing = try ComposingDeviceOperations.canCompose(in: db)
+        return try StreamOperations.activeStreams(in: db).filter { composing || $0.handling == .listed }
+      }
       var succeeded = 0
       var attempted = 0
       let batchSize = max(1, maximumConcurrent)
