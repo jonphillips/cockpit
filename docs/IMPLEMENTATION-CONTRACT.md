@@ -105,6 +105,17 @@ AppliedDisposition(id, providerMessageID, action, policyID,
 GmailDispositionAttempt(providerID, id, operation, attemptedAt)
 ```
 
+**Changing in `docs/efforts/before-sync.md`** (DECISIONS §45, §46). Each line is true once its dispatch merges:
+
+- *Dispatch 1.* `ContentPiece` is device-local. `SharedContentPiece` (`contentPieceID`, then the same columns) is its synced copy, for
+  pieces in Later, Library or an Edition, or with a Find or a teaching. Sender corrections, routing rules and `DispositionPolicy` get a
+  derived `id`. `ListedPieceMark(id, contentPieceID, mark, markedAt?)` replaces `listedPieceStates`.
+- *Dispatch 2.* `EditionEntry.id` is derived from its Edition and piece. `EditionEntry` gains `isFromEssentialStream` and `resolution?`.
+- *Dispatch 3.* `ComposingDevice(id, deviceID, deviceName, designatedAt)` syncs and has one row. `DeviceState(deviceID,
+  firstDownloadAt?)` is device-local.
+- *Dispatch 4.* `Stream.id` and `InterestArea.id` are derived for new rows. `PersonalKnowledgeClaim` gains `correctsID?`, and
+  `TodayAttention` gains `reason`.
+
 `ContentPiece.isSubstantivePrimaryCorrected` marks a value Jon set himself. Judgment never writes over it.
 
 `GmailDispositionAttempt` is device-local and never synced: the record that an Archive or Trash was asked for, kept until Gmail's
@@ -190,6 +201,11 @@ Legal transitions and only these:
 - any state → `carried` at the day boundary if not terminal.
 
 Terminal: `dismissed`, `resolved`, `aged`.
+
+**Across devices** (`docs/efforts/before-sync.md` Dispatch 2). Jon's Dismiss or Save for Later beats a `carried` written by another
+device, even a later one, and ends every later entry for that piece in the same chain. An Edition reaches other devices only once it's
+`open`. Every earlier Edition is closed before a new one is composed, including one that arrived late.
+
 Add to Library is orthogonal and never changes `entryState`.
 
 **Carryover budget.** A non-Essential entry may be carried at most 3 times, then `aged`. Tunable.
