@@ -104,23 +104,23 @@ extension TodayView {
           isShowingRecentTrashes = true
         }
         Divider()
-        if let name = composingDeviceName {
-          Text("Your \(name) composes the tail.")
+        if let composingNote {
+          Text(composingNote)
         } else {
-        Button(
-          tailModel.edition == nil ? "Compose Tail" : "Recompose Tail",
-          systemImage: tailModel.edition == nil ? "sparkles" : "arrow.clockwise"
-        ) {
-          if tailModel.edition == nil {
-            Task {
-              await tailModel.composeIfNeeded()
-              await didChangeQueue()
+          Button(
+            tailModel.edition == nil ? "Compose Tail" : "Recompose Tail",
+            systemImage: tailModel.edition == nil ? "sparkles" : "arrow.clockwise"
+          ) {
+            if tailModel.edition == nil {
+              Task {
+                await tailModel.composeIfNeeded()
+                await didChangeQueue()
+              }
+            } else {
+              isConfirmingTailRecompose = true
             }
-          } else {
-            isConfirmingTailRecompose = true
           }
-        }
-        .disabled(tailModel.isComposing)
+          .disabled(tailModel.isComposing)
         }
       } label: {
         Image(systemName: "ellipsis")

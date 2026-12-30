@@ -26,7 +26,7 @@ public struct EditionComposer: Sendable {
     case alreadyComposed(Edition.ID)
     /// A new Edition was composed and opened.
     case composed(Edition.ID)
-    /// No candidates for the day; no Edition row is created.
+    /// Sync is on and another device composes; nothing was read or written.
     case doesNotCompose
     /// No candidates for the day; no Edition row is created.
     case nothingToCompose

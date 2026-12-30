@@ -14,10 +14,12 @@ struct TodayView: View {
   let didChangeQueue: @MainActor () async -> Void
 
   @FetchOne(ComposingDevice.all) var designation: ComposingDevice?
-  @FetchOne(DeviceState.all) var deviceState: DeviceState?
-  var composingDeviceName: String? {
-    guard tailModel.composingDeviceName != nil else { return nil }
-    return designation?.deviceName ?? "another device"
+  /// Replaces the compose buttons on a device that doesn't compose. The designation is read first, so
+  /// the view follows a switch made on either device.
+  var composingNote: String? {
+    let name = designation?.deviceName
+    guard !tailModel.composesHere else { return nil }
+    return name.map { "Your \($0) composes the tail." } ?? "Choose which device composes in Settings."
   }
 
   @Environment(\.horizontalSizeClass) var horizontalSizeClass

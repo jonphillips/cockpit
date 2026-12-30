@@ -35,6 +35,34 @@ struct HuntDispatchTests {
     }
   }
 
+  @Test @MainActor func confirmingInTheReaderElsewhereLeavesTheMailToTheComposingDevice() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+      $0.gmailDispositionClient = HuntCalls().client
+    } operation: {
+      let device = try HuntDevice()
+      let mail = try await device.ingestMail(id: "offer", subject: "Offer")
+      let find = JudgmentFind(kind: "wine", name: "Red", descriptor: "d", rationale: "r", sourceURL: nil, hints: [:])
+      try await device.database.write { db in
+        try ComposingDeviceOperations.finishDownload(at: t0, in: db)
+        try ComposingDevice.insert {
+          ComposingDevice.Draft(id: ComposingDeviceOperations.singletonID, deviceID: piece(99),
+            deviceName: "iPad", designatedAt: t0)
+        }.execute(db)
+        try ContentPiece.find(mail).update { $0.emailTreatment = #bind(EmailTreatment.offer) }.execute(db)
+        try PendingFindOperations.persist([find], for: mail, in: db)
+        try GmailDispositionPolicyOperations.establish(.offerWithFind, at: t0, in: db)
+      }
+      try await withDependencies { $0.defaultDatabase = device.database } operation: {
+        let model = ContentPieceReaderModel(contentPieceID: mail, dispositionQueue: GmailDispositionQueue())
+        try await model.$content.load()
+        try await model.$pendingFindContent.load()
+        #expect(await !model.confirmPendingFind())
+        #expect(model.pendingFind == nil)
+      }
+    }
+  }
+
   @Test func switchingAccountsKeepsLocalDataAndDisablesSync() async throws {
     let key = CockpitCloudSync.disabledOnDeviceKey
     let previous = UserDefaults.standard.object(forKey: key)

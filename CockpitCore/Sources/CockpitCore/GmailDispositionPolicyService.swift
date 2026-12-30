@@ -90,9 +90,7 @@ public struct GmailDispositionPolicyService: Sendable {
     forContentPieceID id: ContentPiece.ID, in database: any DatabaseWriter
   ) async throws -> [GmailDispositionLogEntry] {
     let matches = try await database.read { db in
-      try !ComposingDeviceOperations.isWaiting(in: db)
-        && ComposingDeviceOperations.canCompose(in: db)
-        && GmailDispositionPolicyOperations.matchingPieceIDs(in: db).contains(id)
+      try GmailDispositionPolicyOperations.appliesAfterConfirmation(toContentPieceID: id, in: db)
     }
     guard matches, let entry = try await disposition.apply(.trash, toContentPieceID: id, in: database)
     else { return [] }

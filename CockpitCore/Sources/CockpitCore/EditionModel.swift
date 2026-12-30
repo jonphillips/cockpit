@@ -165,11 +165,8 @@ public final class EditionModel {
     self.timeout = timeout
   }
 
-  public var composingDeviceName: String? {
-    try? database.read { db in
-      guard try !ComposingDeviceOperations.canCompose(in: db) else { return nil as String? }
-      return try ComposingDeviceOperations.designation(in: db)?.deviceName ?? "another device"
-    }
+  public var composesHere: Bool {
+    (try? database.read { try ComposingDeviceOperations.canCompose(in: $0) }) ?? true
   }
 
   public var edition: Edition? { current.edition }

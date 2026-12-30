@@ -594,6 +594,22 @@ struct MorningPrepTests {
     #expect(reopened.scheduleFailure == "Background App Refresh is unavailable")
   }
 
+  @Test("A background refresh that finds the first download unfinished still schedules the next one")
+  func waitingBackgroundRefreshSchedulesNext() async {
+    let scheduled = Mutex(0)
+    let model = MorningPrep(
+      client: MorningPrepClient(
+        isWaitingForDownload: { true }, lastMailSync: { nil }, syncMail: { 0 }, lastFeedPoll: { nil },
+        pollFeeds: { _, _ in (0, 0) }, processOffers: { _ in (0, 0) }),
+      scheduler: MorningPrepSchedulerClient { _ in scheduled.withLock { $0 += 1 } },
+      scheduleStore: .inMemory(), store: .inMemory())
+
+    let run = await model.run(.init(trigger: .backgroundRefresh))
+
+    #expect(run.mail == .failed("Waiting for the first iCloud download."))
+    #expect(scheduled.withLock { $0 } == 1)
+  }
+
   @Test("A background refresh stops when today's unattended run is already ready")
   func alreadyReadyBackgroundRefresh() async throws {
     var calendar = Calendar(identifier: .gregorian)
