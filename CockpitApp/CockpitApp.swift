@@ -13,6 +13,7 @@ struct CockpitApp: App {
   @UIApplicationDelegateAdaptor(CockpitAppDelegate.self) private var appDelegate
   @State private var startup: CockpitStartup
   init() {
+    CockpitCloudSync.restoreExplicitEnablement()
     prepareDependencies {
       try! $0.bootstrapDatabase()
       $0.backgroundTime = BackgroundTimeWiring.client
@@ -21,7 +22,8 @@ struct CockpitApp: App {
       $0.gmailReplyClient = GmailReplyWiring.liveClient
       $0.findReferralHandoffClient = FindReferralHandoffWiring.liveClient
     }
-    _startup = State(initialValue: CockpitStartup())
+    _startup = State(initialValue: CockpitStartup.shared)
+    Task { await CockpitStartup.shared.start() }
     Task.detached(priority: .utility) { TrackerDomainList.warm() }
     _ = MorningPrepWiring.shared
   }
@@ -105,7 +107,8 @@ private struct CockpitRootView: View {
   @Environment(\.scenePhase) private var scenePhase
 
   init(offerAlerts: OfferAlertsModel, startup: CockpitStartup) {
-    self.startup = startup; self.offerAlerts = offerAlerts
+    self.startup = startup
+    self.offerAlerts = offerAlerts
     let morningPrep = MorningPrepWiring.shared
     let listedFeedsModel = ListedFeedsModel()
     let dispositionQueue = GmailDispositionQueue.shared
@@ -114,7 +117,8 @@ private struct CockpitRootView: View {
     _todayModel = State(initialValue: TodayModel(
       listedFeedsModel: listedFeedsModel, dispositionQueue: dispositionQueue))
     _readingQueueModel = State(initialValue: TodayReadingQueueModel(dispositionQueue: dispositionQueue))
-    _morningPrep = State(initialValue: morningPrep); _followingModel = State(initialValue: FollowingModel(morningPrep: morningPrep))
+    _morningPrep = State(initialValue: morningPrep)
+    _followingModel = State(initialValue: FollowingModel(morningPrep: morningPrep))
   }
 
   var body: some View {
@@ -225,34 +229,3 @@ private extension CockpitRootView {
   }
 }
 
-@MainActor
-private struct FindsTab: TabContent {
-  typealias TabValue = ShellModel.Destination
-
-  let model: PendingFindListModel
-
-  var body: some TabContent<TabValue> {
-    Tab("Finds", systemImage: "sparkle.magnifyingglass", value: .finds) {
-      FindsView(model: model)
-    }
-    .badge(model.needsDecisionCount)
-  }
-}
-
-@MainActor
-private extension View {
-  func offerWatchRouting(model: OfferAlertsModel, shellModel: ShellModel) -> some View {
-    onChange(of: model.pendingMessageID) { _, messageID in
-      guard let messageID else { return }
-      shellModel.pushSettings(.offerAlert(messageID: messageID))
-      model.clearPendingTap()
-    }
-    .task {
-      if let messageID = model.pendingMessageID,
-        !shellModel.settingsPath.contains(.offerAlert(messageID: messageID)) {
-        shellModel.pushSettings(.offerAlert(messageID: messageID))
-        model.clearPendingTap()
-      }
-    }
-  }
-}

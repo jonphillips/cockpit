@@ -1,6 +1,4 @@
-import CloudKit
 import CockpitCore
-import CloudSyncKit
 import Dependencies
 import Foundation
 import Observation
@@ -10,38 +8,43 @@ import UIKit
 @MainActor
 @Observable
 final class CockpitStartup {
+  static let shared = CockpitStartup()
   private(set) var ready = false
   private(set) var error: String?
-  private(set) var designationName: String?
   private(set) var syncEnabled = false
-  private(set) var starting = false
+  private var startupTask: Task<Void, Never>?
   var deviceName: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
   @ObservationIgnored @Dependency(\.defaultDatabase) private var database
   @ObservationIgnored @Dependency(\.defaultSyncEngine) private var engine
   @ObservationIgnored @Dependency(\.cockpitSyncEnabled) private var enabled
 
   func start() async {
-    guard !starting else { return }
-    starting = true
-    defer { starting = false }
+    if let startupTask { await startupTask.value; return }
+    guard !ready else { return }
+    let task = Task { await self.startOnce() }
+    startupTask = task
+    await task.value
+    startupTask = nil
+  }
+
+  private func startOnce() async {
     error = nil
     syncEnabled = enabled()
     guard syncEnabled else { ready = true; return }
     do {
+      let waiting = try await database.read { try ComposingDeviceOperations.isWaiting(in: $0) }
       let result = await CockpitCloudSync.startIfEnabled()
-      guard result == .started else {
-        error = String(describing: result)
+      if result != .started {
+        if waiting { error = String(describing: result) }
+        else { ready = true }
         return
       }
-      let waiting = try await database.read { try ComposingDeviceOperations.isWaiting(in: $0) }
-      if waiting {
+      let engine = engine
+      try await ComposingDeviceOperations.downloadIfNeeded(in: database) {
         try await engine.fetchChanges()
-        let date = Date()
-        try await database.write { try ComposingDeviceOperations.finishDownload(at: date, in: $0) }
       }
       let name = deviceName
       try await database.write { db in try ComposingDeviceOperations.claimIfIPad(name: name, in: db) }
-      designationName = try await database.read { try ComposingDeviceOperations.designation(in: $0)?.deviceName }
       ready = true
     } catch {
       self.error = error.localizedDescription
@@ -53,7 +56,6 @@ final class CockpitStartup {
     let date = Date()
     do {
       try await database.write { try ComposingDeviceOperations.designate(name: name, at: date, in: $0) }
-      designationName = try await database.read { try ComposingDeviceOperations.designation(in: $0)?.deviceName }
     } catch {
       self.error = error.localizedDescription
     }
@@ -63,6 +65,7 @@ final class CockpitStartup {
     engine.stop()
     CockpitCloudSync.disableOnThisDevice()
     syncEnabled = false
+    try? CockpitStorage.applyLaunchClassifications(in: database)
     error = nil
     ready = true
   }

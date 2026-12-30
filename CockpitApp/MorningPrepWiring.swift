@@ -97,6 +97,7 @@ enum MorningPrepWiring {
   }
 
   static func handleBackgroundRefresh() async {
+    await CockpitStartup.shared.start()
     _ = await shared.run(.init(trigger: .backgroundRefresh, timeBudget: MorningPrep.unattendedBudget))
   }
 

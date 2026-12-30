@@ -11,6 +11,75 @@ import Testing
 
 @Suite(.serialized, .dependencies { $0.uuid = UUIDGenerator { UUID() } })
 struct HuntDispatchTests {
+  @Test func switchingAccountsKeepsLocalDataAndDisablesSync() async throws {
+    let key = CockpitCloudSync.disabledOnDeviceKey
+    let previous = UserDefaults.standard.object(forKey: key)
+    defer {
+      if let previous { UserDefaults.standard.set(previous, forKey: key) }
+      else { UserDefaults.standard.removeObject(forKey: key) }
+    }
+    let device = try HuntDevice()
+    try await device.launch()
+    try await device.database.write { try StreamOperations.insertSeedsIfMissing(in: $0) }
+    await device.engine.handleEvent(
+      .accountChange(changeType: .switchAccounts(
+        previousUser: CKRecord.ID(recordName: "old"), currentUser: CKRecord.ID(recordName: "new"))),
+      syncEngine: device.engine.private)
+    #expect(UserDefaults.standard.bool(forKey: key))
+    #expect(try await device.database.read { try CockpitCore.Stream.fetchCount($0) } > 0)
+  }
+
+  @Test func firstDownloadFailureWaitsAndOnlyIPadClaims() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let device = try HuntDevice()
+      await #expect(throws: (any Error).self) {
+        try await ComposingDeviceOperations.downloadIfNeeded(in: device.database) {
+          throw CancellationError()
+        }
+      }
+      #expect(try await device.database.read { try ComposingDeviceOperations.isWaiting(in: $0) })
+      try await ComposingDeviceOperations.downloadIfNeeded(in: device.database, fetch: {})
+      try await device.database.write { db in
+        try ComposingDeviceOperations.claimIfIPad(name: "iPhone", in: db)
+      }
+      #expect(try await device.database.read { try ComposingDeviceOperations.designation(in: $0) } == nil)
+      try await device.database.write { db in
+        try ComposingDeviceOperations.claimIfIPad(name: "iPad", in: db)
+      }
+      #expect(try await device.database.read { try ComposingDeviceOperations.canCompose(in: $0) })
+      #expect(try await device.database.read { try ComposingDeviceOperations.designation(in: $0)?.deviceName } == "iPad")
+    }
+  }
+
+  @Test func nonComposingDevicePollsOnlyListedStreams() async throws {
+    try await withDependencies {
+      $0.cockpitSyncEnabled = { true }
+    } operation: {
+      let device = try HuntDevice()
+      try await device.database.write { db in
+        try ComposingDeviceOperations.finishDownload(at: t0, in: db)
+        try ComposingDevice.insert {
+          ComposingDevice.Draft(id: ComposingDeviceOperations.singletonID, deviceID: piece(99),
+            deviceName: "iPad", designatedAt: t0)
+        }.execute(db)
+        try StreamOperations.insertSeedsIfMissing(in: db)
+        try CockpitCore.Stream.find(StreamSeed.streams[0].id).update {
+          $0.handling = #bind(StreamHandling.listed)
+        }.execute(db)
+      }
+      let calls = HuntCalls()
+      let client = FeedClient { url in
+        calls.add(url.absoluteString)
+        return Data("<rss><channel><title>Feed</title></channel></rss>".utf8)
+      }
+      _ = await FeedPollCoordinator.poll(maximumConcurrent: 4, totalTimeout: .seconds(2),
+        client: client, database: device.database)
+      #expect(calls.all == [StreamSeed.streams[0].locator])
+    }
+  }
+
   @Test func composingOnASecondDeviceLeavesTheFirstDevicesRunAlone() async throws {
     try await withDependencies {
       $0.cockpitSyncEnabled = { true }
@@ -56,6 +125,14 @@ struct HuntDispatchTests {
       try await GmailDispositionService(client: calls.client, now: { t0.addingTimeInterval(20) })
         .undo(entry, in: ipad.database)
       _ = try await policy.applyEnabledPolicies(in: iphone.database)
+      try await iphone.database.write { db in
+        try ComposingDeviceOperations.finishDownload(at: t0, in: db)
+        try ComposingDeviceOperations.designate(name: "iPhone", at: t0.addingTimeInterval(30), in: db)
+      }
+      try await iphone.sync()
+      try await ipad.fetch()
+      _ = try await policy.applyEnabledPolicies(in: iphone.database)
+      _ = try await policy.applyEnabledPolicies(in: ipad.database)
       #expect(calls.all == ["trash:code", "untrash:code"])
     }
   }
@@ -105,7 +182,9 @@ struct HuntDispatchTests {
       try await ipad.sync()
       let iphone = try HuntDevice(cloudOf: ipad)
       try await iphone.launch()
-      let prep = downloadPrep(for: iphone)
+      let prep = downloadPrep(for: iphone) {
+        try? await iphone.database.write { db in try PendingFindOperations.persist([find], for: mail, in: db) }
+      }
       _ = await prep.run(.init(trigger: .manualPrepare))
       #expect(try await iphone.database.read { try PendingFind.fetchCount($0) } == 0)
       try await iphone.fetch()
@@ -122,7 +201,12 @@ struct HuntDispatchTests {
   @Test func signingOutOfICloudAndBackInKeepsMailInToday() async throws {
     let device = try HuntDevice()
     let mail = try await device.ingestMail(id: "m1", subject: "Lunch?")
-    await CockpitSyncDelegate().syncEngine(device.engine, accountChanged: .signOut(previousUser: CKRecord.ID(recordName: "previous")))
+    try await device.launch()
+    try await device.database.write { try StreamOperations.insertSeedsIfMissing(in: $0) }
+    await device.engine.handleEvent(
+      .accountChange(changeType: .signOut(previousUser: CKRecord.ID(recordName: "previous"))),
+      syncEngine: device.engine.private)
+    #expect(try await device.database.read { try CockpitCore.Stream.fetchCount($0) } > 0)
     #expect(try await device.isInToday(mail))
   }
 
@@ -664,7 +748,9 @@ struct HuntDispatchTests {
 
 
 @MainActor
-private func downloadPrep(for device: HuntDevice) -> MorningPrep {
+private func downloadPrep(
+  for device: HuntDevice, process: @escaping @Sendable () async -> Void = {}
+) -> MorningPrep {
   let database = device.database
   return MorningPrep(client: MorningPrepClient(
     isWaitingForDownload: {
@@ -677,6 +763,6 @@ private func downloadPrep(for device: HuntDevice) -> MorningPrep {
         return (1, 1)
       } catch { return (0, 1) }
     },
-    processOffers: { _ in (0, 0) }
+    processOffers: { _ in await process(); return (0, 0) }
   ), store: .inMemory())
 }

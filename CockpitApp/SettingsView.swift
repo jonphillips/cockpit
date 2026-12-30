@@ -1,6 +1,7 @@
 import CockpitCore
 import LLMClientKit
 import SwiftUI
+import SQLiteData
 
 struct SettingsView: View {
   let model: ShellModel
@@ -9,6 +10,8 @@ struct SettingsView: View {
   let morningPrep: MorningPrep
   let startup: CockpitStartup
   let offerAlerts: OfferAlertsModel
+  @FetchOne(ComposingDevice.all) private var designation: ComposingDevice?
+  @FetchOne(DeviceState.all) private var deviceState: DeviceState?
   @State private var gmailAuthorizationProbe = GmailAuthorizationProbe()
   @State private var dispositionPolicyModel = GmailDispositionPolicyModel()
 
@@ -18,8 +21,8 @@ struct SettingsView: View {
       List {
         if startup.syncEnabled {
           Section("Composing") {
-            Text(startup.designationName ?? "No composing device")
-            if startup.designationName != startup.deviceName {
+            Text(designation?.deviceName ?? "No composing device")
+            if designation?.deviceID != deviceState?.deviceID {
               Button("Compose on This \(startup.deviceName)") {
                 Task { await startup.designate() }
               }

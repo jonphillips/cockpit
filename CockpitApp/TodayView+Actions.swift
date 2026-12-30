@@ -104,7 +104,7 @@ extension TodayView {
           isShowingRecentTrashes = true
         }
         Divider()
-        if let name = tailModel.composingDeviceName {
+        if let name = composingDeviceName {
           Text("Your \(name) composes the tail.")
         } else {
         Button(

@@ -1,5 +1,6 @@
 import CockpitCore
 import SwiftUI
+import SQLiteData
 import UIKit
 
 struct TodayView: View {
@@ -11,6 +12,13 @@ struct TodayView: View {
   @Bindable var shellModel: ShellModel
   @Binding var feedSelection: FeedsSelection?
   let didChangeQueue: @MainActor () async -> Void
+
+  @FetchOne(ComposingDevice.all) var designation: ComposingDevice?
+  @FetchOne(DeviceState.all) var deviceState: DeviceState?
+  var composingDeviceName: String? {
+    guard tailModel.composingDeviceName != nil else { return nil }
+    return designation?.deviceName ?? "another device"
+  }
 
   @Environment(\.horizontalSizeClass) var horizontalSizeClass
   @Environment(\.scenePhase) var scenePhase

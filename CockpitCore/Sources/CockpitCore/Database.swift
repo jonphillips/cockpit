@@ -41,7 +41,14 @@ extension DependencyValues {
     }
     // After the SyncEngine installs its change-tracking triggers, so the reclassified treatments
     // reach devices that have no Gmail artifacts to reclassify from.
+    try CockpitStorage.applyLaunchClassifications(in: database)
+  }
+}
+
+extension CockpitStorage {
+  public static func applyLaunchClassifications(in database: any DatabaseWriter) throws {
     try database.write { db in
+      guard try !ComposingDeviceOperations.isWaiting(in: db) else { return }
       _ = try EmailTreatmentOperations.applyClassifierRevisionIfNeeded(in: db)
       _ = try EmailTreatmentOperations.applyCorrectionsIfNeeded(in: db)
     }

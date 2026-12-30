@@ -65,6 +65,17 @@ public enum ComposingDeviceOperations {
     }
   }
 
+  public static func downloadIfNeeded(
+    in database: any DatabaseWriter, fetch: @Sendable () async throws -> Void,
+    now: @Sendable () -> Date = Date.init
+  ) async throws {
+    guard try await database.read({ try isWaiting(in: $0) }) else { return }
+    try await fetch()
+    let date = now()
+    try await database.write { try finishDownload(at: date, in: $0) }
+    try CockpitStorage.applyLaunchClassifications(in: database)
+  }
+
   public static func finishDownload(at date: Date, in db: Database) throws {
     try DeviceState.find(singletonID).update { $0.firstDownloadAt = #bind(date) }.execute(db)
   }
