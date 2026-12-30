@@ -11,6 +11,40 @@ import Testing
 
 @Suite(.serialized, .dependencies { $0.uuid = UUIDGenerator { UUID() } })
 struct HuntDispatchTests {
+  /// Removing a piece from Later and adding it back, with a send starting in between.
+  @Test func puttingAPieceBackInLaterDuringASendKeepsItInICloud() async throws {
+    let ipad = try HuntDevice()
+    try await ipad.launch()
+    try await ipad.seedFeedPiece(1)
+    try await ipad.database.write { try DestinationOperations.saveForLater(piece(1), at: t0, in: $0) }
+    try await ipad.sync()
+    try await ipad.slowInserts(into: "laterMemberships")
+
+    try await ipad.database.write { try DestinationOperations.removeFromLater(piece(1), in: $0) }
+    let send = await ipad.startSendBehindAWrite()
+    try await ipad.database.write { try DestinationOperations.saveForLater(piece(1), at: t0, in: $0) }
+    try await send.value
+    for _ in 1...3 { try await ipad.sync() }
+
+    let local = try await ipad.database.read { try LaterMembership.find(piece(1)).fetchOne($0) }
+    #expect(local != nil)
+    #expect(ipad.engine.private.state.pendingRecordZoneChanges.isEmpty)
+    #expect(ipad.hasCloudRecord(piece(1), "laterMemberships"))
+  }
+
+  /// Control, expected to pass: no send in between.
+  @Test func controlPuttingAPieceBackInLater() async throws {
+    let ipad = try HuntDevice()
+    try await ipad.launch()
+    try await ipad.seedFeedPiece(1)
+    try await ipad.database.write { try DestinationOperations.saveForLater(piece(1), at: t0, in: $0) }
+    try await ipad.sync()
+    try await ipad.database.write { try DestinationOperations.removeFromLater(piece(1), in: $0) }
+    try await ipad.database.write { try DestinationOperations.saveForLater(piece(1), at: t0, in: $0) }
+    try await ipad.sync()
+    #expect(ipad.hasCloudRecord(piece(1), "laterMemberships"))
+  }
+
   @Test func followingAgainResumesSettingsAndAnEditedAddressCanBeFollowedSeparately() async throws {
     let device = try HuntDevice()
     try await device.database.write { db in
