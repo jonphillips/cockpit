@@ -65,3 +65,54 @@ struct NewYorkListTests {
     #expect(try await database.read { try PendingFind.find(findID).fetchOne($0)?.state } == .pending)
   }
 }
+
+private actor PausedReminder {
+  private var started = false
+  private var waiting: CheckedContinuation<Void, Never>?
+  private var release: CheckedContinuation<Void, Never>?
+  private(set) var count = 0
+
+  func add() async {
+    count += 1
+    started = true
+    waiting?.resume()
+    waiting = nil
+    await withCheckedContinuation { release = $0 }
+  }
+
+  func waitForStart() async {
+    if started { return }
+    await withCheckedContinuation { waiting = $0 }
+  }
+
+  func finish() { release?.resume(); release = nil }
+}
+
+extension NewYorkListTests {
+  @Test func concurrentTapDoesNotWriteTwice() async throws {
+    let pieceID = UUID(), findID = UUID(), gate = PausedReminder()
+    try await database.write { db in
+      try ContentPiece.insert { ContentPiece.Draft(id: pieceID, kind: .article, title: "Source",
+        publisher: "Example", canonicalURL: "https://example.com/source", createdAt: .distantPast) }.execute(db)
+      try PendingFind.insert { PendingFind.Draft(PendingFind(id: findID, contentPieceID: pieceID,
+        kind: "product", name: "Soap", descriptor: "Citrus", rationale: "")) }.execute(db)
+    }
+    let client = NewYorkListClient(requestAccess: { true }, lists: { [] },
+      add: { reminder, _ in
+        #expect(reminder.notes == "Citrus\nSource\nhttps://example.com/source")
+        await gate.add()
+      }, selected: { "list" }, select: { _ in })
+    let sender = NewYorkListSender()
+    let database = database
+    let first = Task { try await sender.send(findID, client: client, database: database) }
+    await gate.waitForStart()
+    try await sender.send(findID, client: client, database: database)
+    await gate.finish()
+    try await first.value
+    #expect(await gate.count == 1)
+    try await database.write { db in
+      try PendingFindOperations.confirm(findID, in: db)
+      #expect(try PendingFind.find(findID).fetchOne(db)?.state == .onErrandList)
+    }
+  }
+}

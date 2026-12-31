@@ -135,7 +135,7 @@ private extension ReaderView {
       requestTransactionalCorrection: { isConfirmingTransactionalCorrection = true },
       openTeaching: { teachingPassage = nil; isShowingTeaching = true },
       openNotes: { noteSheet = .list },
-      noteCount: notesModel.content.notes.count,
+      noteCount: notesModel.content.totalCount,
       sendToYesChef: sendReaderFindToYesChef,
       archiveSource: archiveReaderSource,
       trashSource: trashReaderSource,

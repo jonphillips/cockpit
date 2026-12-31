@@ -52,7 +52,7 @@ struct OfferReviewCard: View {
           Button(find.state == .confirmed ? "Kept" : "Keep", systemImage: "checkmark", action: keep)
             .buttonStyle(.borderedProminent)
             .tint(find.state == .confirmed ? .green : role.color)
-            .disabled(find.state == .referred || find.state == .handedOff)
+            .disabled(find.state != .pending && find.state != .confirmed && find.state != .dismissed)
         }
       }
       HStack {

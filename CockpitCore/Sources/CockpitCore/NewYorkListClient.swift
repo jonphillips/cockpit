@@ -12,9 +12,9 @@ public struct NewYorkList: Equatable, Identifiable, Sendable {
 public struct NewYorkReminder: Equatable, Sendable {
   public let title: String
   public let notes: String
-  public init(find: PendingFind, sourceTitle: String) {
+  public init(find: PendingFind, sourceTitle: String, sourceURL: String? = nil) {
     title = find.name
-    notes = [find.descriptor, sourceTitle, find.sourceURL].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+    notes = [find.descriptor, sourceTitle, find.sourceURL ?? sourceURL].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
   }
 }
 
@@ -105,7 +105,7 @@ public actor NewYorkListSender {
       guard find.state == .confirmed || find.state == .pending,
         let piece = try ContentPiece.find(find.contentPieceID).fetchOne(db)
       else { throw NewYorkListFailure.unavailableFind }
-      return NewYorkReminder(find: find, sourceTitle: piece.title)
+      return NewYorkReminder(find: find, sourceTitle: piece.title, sourceURL: piece.canonicalURL)
     }
     guard let reminder else { return }
     guard client.hasAccess() else { throw NewYorkListFailure.accessDenied }

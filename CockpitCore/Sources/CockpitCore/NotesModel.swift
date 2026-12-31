@@ -11,6 +11,7 @@ public struct NotesRequest: CockpitFetchKeyRequest {
 
   public struct Value: Equatable, Sendable {
     public var notes: [Note] = []
+    public var totalCount = 0
     public var availablePieces: Set<UUID> = []
     public init() {}
   }
@@ -19,9 +20,10 @@ public struct NotesRequest: CockpitFetchKeyRequest {
     let all = try Note.all.fetchAll(db)
     let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
     var result = Value()
-    result.notes = all.filter { note in
-      (pieceID == nil || note.contentPieceID == pieceID) &&
-        (query.isEmpty || [note.passage, note.words].compactMap { $0 }
+    let scoped = all.filter { pieceID == nil || $0.contentPieceID == pieceID }
+    result.totalCount = scoped.count
+    result.notes = scoped.filter { note in
+      (query.isEmpty || [note.passage, note.words].compactMap { $0 }
           .contains { $0.localizedCaseInsensitiveContains(query) })
     }.sorted { $0.createdAt == $1.createdAt ? $0.id.uuidString < $1.id.uuidString : $0.createdAt > $1.createdAt }
     let ids = Set(result.notes.compactMap(\.contentPieceID))
@@ -81,5 +83,12 @@ public final class NotesModel {
   public func delete(_ id: UUID) async {
     do { try await database.write { db in try Note.find(id).delete().execute(db) }; errorMessage = nil }
     catch { errorMessage = error.localizedDescription }
+  }
+}
+
+extension NotesModel {
+  public func beginTeaching(passage: String, source: NoteSource) async -> Bool {
+    guard source.contentPieceID != nil else { return false }
+    return await add(passage: passage, words: nil, source: source)
   }
 }

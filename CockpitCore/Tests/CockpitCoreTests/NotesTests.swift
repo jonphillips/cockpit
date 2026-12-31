@@ -5,7 +5,11 @@ import Foundation
 import SQLiteData
 import Testing
 
-@Suite(.serialized, .dependencies { try $0.bootstrapDatabase() })
+@Suite(.serialized, .dependencies {
+  try $0.bootstrapDatabase()
+  $0.uuid = .incrementing
+  $0.date.now = .distantPast
+})
 struct NotesTests {
   @Dependency(\.defaultDatabase) var database
 
@@ -56,6 +60,36 @@ struct NotesTests {
     }
   }
 
+  @Test func savesEveryNoteFormAndPrivacyFlag() async throws {
+    try await database.write { db in
+      for (passage, words) in [("Passage" as String?, nil as String?), (nil, "Words"), ("Passage", "Words")] {
+        let text = try #require(NoteText(passage: passage, words: words))
+        let id = UUID()
+        try NoteOperations.add(text, source: .init(excludesPassageFromExport: true), id: id, at: .distantPast, in: db)
+        let saved = try #require(try Note.find(id).fetchOne(db))
+        #expect(saved.passage == passage)
+        #expect(saved.words == words)
+        #expect(saved.excludesPassageFromExport)
+      }
+    }
+  }
+
+  @Test func reusesExtractedFindWithDifferentSourceURL() async throws {
+    let pieceID = UUID(), existingID = UUID()
+    try await database.write { db in
+      try ContentPiece.insert { ContentPiece.Draft(id: pieceID, kind: .article, title: "Fixture",
+        publisher: "Example", createdAt: .distantPast) }.execute(db)
+      try PendingFind.insert { PendingFind.Draft(PendingFind(id: existingID, contentPieceID: pieceID,
+        kind: "product", name: "Soap", descriptor: "Citrus", rationale: "")) }.execute(db)
+      try NoteOperations.keepFind(name: "Soap", kind: "product", passage: "Soap",
+        source: .init(contentPieceID: pieceID, url: "https://example.com/newsletter"),
+        noteID: UUID(), at: .distantPast, in: db)
+      #expect(try PendingFind.all.fetchAll(db).count == 1)
+      #expect(try PendingFind.find(existingID).fetchOne(db)?.state == .confirmed)
+      #expect(try Note.all.fetchAll(db).first?.findID == existingID)
+    }
+  }
+
   @Test func keepAndRecomposePreservesNoteAndFindState() async throws {
     let pieceID = UUID(), noteID = UUID()
     try await database.write { db in
@@ -74,13 +108,16 @@ struct NotesTests {
     }
   }
 
-  @Test func teachingReasonRemainsSeparate() async throws {
+  @Test @MainActor func teachingReasonRemainsSeparate() async throws {
     let id = UUID(), teaching = UUID()
     try await database.write { db in
       try ContentPiece.insert { ContentPiece.Draft(id: id, kind: .article, title: "Fixture",
         publisher: "Example", createdAt: .distantPast) }.execute(db)
-      try NoteOperations.add(NoteText(passage: "Quoted passage", words: nil)!,
-        source: .init(contentPieceID: id), id: UUID(), at: .distantPast, in: db)
+    }
+    let model = NotesModel(pieceID: id)
+    #expect(await model.beginTeaching(passage: "Quoted passage", source: .init(contentPieceID: id)))
+    try await database.write { db in
+      #expect(try Note.all.fetchAll(db).contains { $0.passage == "Quoted passage" && $0.words == nil })
       let proposal = PersonalKnowledgeProposal(id: UUID(), kind: .interest,
         claim: "I value examples", scope: "", action: .newClaim, requiresConfirmation: true, rationale: "Reason")
       try PersonalKnowledgeOperations.applyReaderTeaching(proposal, reason: "My reason",

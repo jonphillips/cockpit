@@ -26,7 +26,7 @@ extension ReaderView {
       case .find: noteSheet = .find(passage)
       case .teach:
         Task {
-          if await notesModel.add(passage: passage, words: nil, source: noteSource) {
+          if await notesModel.beginTeaching(passage: passage, source: noteSource) {
             teachingPassage = passage
             isShowingTeaching = true
           }

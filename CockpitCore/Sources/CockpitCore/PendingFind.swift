@@ -119,6 +119,8 @@ public enum PendingFindOperations {
 
   /// Records Jon's explicit decision to keep a proposed Find.
   public static func confirm(_ id: PendingFind.ID, in db: Database) throws {
+    guard let find = try PendingFind.find(id).fetchOne(db),
+      find.state == .pending || find.state == .dismissed || find.state == .confirmed else { return }
     try PendingFind.find(id).update { $0.state = #bind(PendingFindState.confirmed) }.execute(db)
   }
 
