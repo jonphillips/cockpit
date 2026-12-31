@@ -127,7 +127,7 @@ Library membership carries that rule to the other devices. A shorter or less com
 feed description under 100 words doesn't count as fuller. A Stream's later version never shortens a kept page or any Library piece, or
 lowers its completeness.
 
-Notes sync with loose links to pieces and Finds. A note retains its own source and passage, and must contain passage or words. The export exclusion is fixed at creation for personal, transactional or unclassified mail. A Find sent to the New York list enters onErrandList after the reminder is saved. Cockpit stores no reminder identifier.
+Notes sync with loose links to pieces and Finds. A note retains its own source and passage, and must contain passage or words. The export exclusion is fixed at creation for personal, transactional or unclassified mail. A kept page doesn't record whether its browser was opened from such mail, so in the Reader a non-mail piece no Stream delivered here counts as private, for its notes and for a browser opened from it, unless it has notes and none of them is excluded. A Find sent to the New York list enters onErrandList after the reminder is saved. Cockpit stores no reminder identifier.
 
 **The chat export** (DECISIONS §47) is a versioned file per device in the app's iCloud Drive container, written only
 while Share with chat assistants is on for that device and removed when it's turned off. `CockpitMCP` reads it and

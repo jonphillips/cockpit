@@ -39,6 +39,8 @@ public struct ContentPieceReaderRequest: CockpitFetchKeyRequest {
     public let bodyCompleteness: BodyCompleteness?
     public let emailTreatment: EmailTreatment?
     public let isUnread: Bool
+    /// Notes made here, and a browser opened from here, keep their passages out of the chat export.
+    let mayBePrivatePage: Bool
     /// The newest non-empty original source body held by an Artifact. This is intentionally
     /// device-local and is only presented as HTML for email ContentPieces.
     public let rawSourceText: String?
@@ -50,7 +52,7 @@ public struct ContentPieceReaderRequest: CockpitFetchKeyRequest {
     public let laterAddedAt: Date?
     public let libraryAddedAt: Date?
 
-    init(base: BaseRow, rawSourceText: String?, receivedAt: Date, isUnread: Bool) {
+    init(base: BaseRow, rawSourceText: String?, receivedAt: Date, isUnread: Bool, mayBePrivatePage: Bool) {
       id = base.id
       kind = base.kind
       title = base.title
@@ -63,6 +65,7 @@ public struct ContentPieceReaderRequest: CockpitFetchKeyRequest {
       bodyCompleteness = base.bodyCompleteness
       emailTreatment = base.emailTreatment
       self.isUnread = isUnread
+      self.mayBePrivatePage = mayBePrivatePage
       self.rawSourceText = rawSourceText
       localNormalizedText = base.localNormalizedText
       localAvailabilityMode = base.localAvailabilityMode
@@ -124,7 +127,9 @@ public struct ContentPieceReaderRequest: CockpitFetchKeyRequest {
     )
     value.row = Row(
       base: base, rawSourceText: rawSourceText, receivedAt: receivedAt,
-      isUnread: artifacts.contains { $0.transport == .gmail && $0.providerIsUnread == true })
+      isUnread: artifacts.contains { $0.transport == .gmail && $0.providerIsUnread == true },
+      mayBePrivatePage: try KeptPageOperations.mayBePrivatePage(
+        contentPieceID, kind: base.kind, artifacts: artifacts, in: db))
     return value
   }
 }

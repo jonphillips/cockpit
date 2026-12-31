@@ -20,14 +20,7 @@ struct ChatExportEvidence {
         .select(\.contentPieceID).fetchAll(db).compactMap { $0 })
     acquiredPieceIDs = try Artifact.acquiredContentPieceIDs(in: db)
     notesByFindID = Dictionary(grouping: notes.filter { $0.findID != nil }, by: { $0.findID! })
-    var withheld: Set<ContentPiece.ID> = []
-    for note in notes where note.excludesPassageFromExport {
-      if let id = note.contentPieceID { withheld.insert(id) }
-      if let url = note.sourceURL.flatMap({ URL(string: $0) }), KeptPageOperations.isWebPage(url) {
-        withheld.insert(KeptPageOperations.pieceID(for: url))
-      }
-    }
-    withheldPieceIDs = withheld
+    withheldPieceIDs = Set(notes.filter(\.excludesPassageFromExport).flatMap(\.sourcePieceIDs))
   }
 
   func isMail(_ piece: ContentPiece) -> Bool {

@@ -26,7 +26,7 @@ struct NotesTests {
           isSubstantivePrimary: nil, bodyCompleteness: nil, emailTreatment: treatment,
           localNormalizedText: nil, localAvailabilityMode: nil, offlineExpiresAt: nil,
           laterAddedAt: nil, libraryAddedAt: nil),
-        rawSourceText: nil, receivedAt: .distantPast, isUnread: false)
+        rawSourceText: nil, receivedAt: .distantPast, isUnread: false, mayBePrivatePage: false)
       #expect(NoteSource(row: row).excludesPassageFromExport ==
         (treatment == nil || treatment == .personal || treatment == .transactional))
     }
@@ -36,7 +36,7 @@ struct NotesTests {
         isSubstantivePrimary: nil, bodyCompleteness: nil, emailTreatment: nil,
         localNormalizedText: nil, localAvailabilityMode: nil, offlineExpiresAt: nil,
         laterAddedAt: nil, libraryAddedAt: nil),
-      rawSourceText: nil, receivedAt: .distantPast, isUnread: false)
+      rawSourceText: nil, receivedAt: .distantPast, isUnread: false, mayBePrivatePage: false)
     #expect(!NoteSource(row: article).excludesPassageFromExport)
   }
 
