@@ -10,6 +10,7 @@ struct ContentPieceListView: View {
   private var title: String { destination.rawValue }
 
   var body: some View {
+    @Bindable var model = model
     NavigationSplitView(preferredCompactColumn: compactColumnBinding) {
       List(selection: $selectedContentPieceID) {
         ForEach(model.rows) { row in
@@ -34,6 +35,7 @@ struct ContentPieceListView: View {
       .navigationTitle(title)
       .toolbar {
         if destination == .library {
+          Button("Browse", systemImage: "safari") { model.browseButtonTapped() }
           Button("All Notes", systemImage: "note.text") { showingNotes = true }
         }
       }
@@ -51,6 +53,8 @@ struct ContentPieceListView: View {
         ContentUnavailableView("Select a Piece", systemImage: "doc.text")
       }
     }
+    .environment(\.suppressesReaderShortcuts, showingNotes || model.browser != nil)
+    .fullScreenCover(item: $model.browser) { BrowserView(model: $0) }
     .task { await loadDestination() }
   }
 

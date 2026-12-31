@@ -34,7 +34,7 @@ final class TodayOriginalWebViewCoordinator: NSObject, WKNavigationDelegate, WKU
     if loadAllowance.admit(isAppLoad: navigationAction.navigationType == .other) {
       decisionHandler(.allow)
     } else {
-      openExternally(navigationAction.request.url, isUserActivated: navigationAction.navigationType == .linkActivated)
+      leave(webView, for: navigationAction)
       decisionHandler(.cancel)
     }
   }
@@ -45,12 +45,15 @@ final class TodayOriginalWebViewCoordinator: NSObject, WKNavigationDelegate, WKU
     for navigationAction: WKNavigationAction,
     windowFeatures: WKWindowFeatures
   ) -> WKWebView? {
-    openExternally(navigationAction.request.url, isUserActivated: navigationAction.navigationType == .linkActivated)
+    leave(webView, for: navigationAction)
     return nil
   }
 
-  private func openExternally(_ url: URL?, isUserActivated: Bool) {
-    guard let url = EmailLinkPolicy.externalURL(for: url, isUserActivated: isUserActivated) else { return }
+  private func leave(_ webView: WKWebView, for action: WKNavigationAction) {
+    guard let url = EmailLinkPolicy.externalURL(
+      for: action.request.url, isUserActivated: action.navigationType == .linkActivated)
+    else { return }
+    if let reader = webView as? EmailSelectionWebView, reader.openLink(url) { return }
     UIApplication.shared.open(url)
   }
 }

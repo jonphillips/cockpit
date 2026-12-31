@@ -21,6 +21,14 @@ public struct GmailArtifactProvenance: Codable, Equatable, Sendable {
   /// Legacy rows decode as `nil`, which is interpreted as Primary.
   public var inboxCategory: GmailInboxCategory? = nil
   public var receivedAt: Date? = nil
+  public var listPost: String? = nil
+  public var archivedAt: String? = nil
+
+  /// The message's own web address, when it declares an `https` one. `Archived-At` names this message;
+  /// `List-Post` is where to post, which some newsletter services set to the post's own page.
+  public var webVersionURL: URL? {
+    GmailHeaderParser.webAddress(from: archivedAt) ?? GmailHeaderParser.webAddress(from: listPost)
+  }
 
   static func make(accountID: String, message: GmailInboxMessage) -> Self {
     Self(
@@ -36,7 +44,9 @@ public struct GmailArtifactProvenance: Codable, Equatable, Sendable {
       dkimDomain: GmailHeaderParser.dkimDomain(from: message.header(named: "DKIM-Signature")),
       toRecipientCount: GmailHeaderParser.recipientCount(in: message.header(named: "To")),
       ccRecipientCount: GmailHeaderParser.recipientCount(in: message.header(named: "Cc")),
-      inboxCategory: message.inboxCategory, receivedAt: message.internalDate
+      inboxCategory: message.inboxCategory, receivedAt: message.internalDate,
+      listPost: message.header(named: "List-Post"),
+      archivedAt: message.header(named: "Archived-At")
     )
   }
 

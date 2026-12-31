@@ -48,7 +48,7 @@ struct ReaderBodyView: View {
   let contentPieceID: ContentPiece.ID
   let presentation: ReaderBodyPresentation
   let canonicalURL: String?
-  let openURL: OpenURLAction
+  let openOriginal: (URL) -> Void
   let originalWebViewStore: TodayOriginalWebViewStore
   let emailKind: EmailPresentation.Kind?
   let emailZoom: Double
@@ -176,7 +176,7 @@ extension ReaderBodyView {
   @ViewBuilder
   private var openOriginalButton: some View {
     if let canonicalURL, let url = URL(string: canonicalURL) {
-      Button("Open Original", systemImage: "arrow.up.right.square") { openURL(url) }
+      Button("Open Original", systemImage: "arrow.up.right.square") { openOriginal(url) }
     }
   }
 }

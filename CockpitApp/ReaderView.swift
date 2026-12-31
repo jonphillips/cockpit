@@ -13,6 +13,7 @@ struct ReaderView: View {
   @LazyState private var notes: NotesModel
   @Environment(\.dismiss) var dismissScreen
   @Environment(\.openURL) var openURL
+  @Environment(\.suppressesReaderShortcuts) private var suppressesReaderShortcuts
   @State var correctingClaim: PersonalKnowledgeRequest.Row?
   @State var offlineSheet: OfflineAvailabilitySheet?
   @State var replySheet: ReaderReplySheet?
@@ -84,6 +85,8 @@ struct ReaderView: View {
       }
     }
     .dispositionAlert(queue: model.dispositionQueue)
+    // A cover, not a move: the piece stays selected, so nothing that waits for Jon to leave it runs.
+    .fullScreenCover(item: $model.browser) { BrowserView(model: $0) }
     .sheet(isPresented: $isShowingTeaching, onDismiss: {
       model.cancelTeaching()
     }) {
@@ -138,7 +141,8 @@ private extension ReaderView {
       sendToYesChef: sendReaderFindToYesChef,
       archiveSource: archiveReaderSource,
       trashSource: trashReaderSource,
-      isTextEntrySheetPresented: isShowingTeaching || replySheet != nil || noteSheet != nil,
+      isTextEntrySheetPresented: isShowingTeaching || replySheet != nil || noteSheet != nil
+        || correctingClaim != nil || model.browser != nil || suppressesReaderShortcuts,
       dismissEdition: dismissEditionButtonTapped,
       saveForLater: saveForLaterButtonTapped,
       addToLibrary: addToLibraryButtonTapped,

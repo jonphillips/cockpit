@@ -22,6 +22,8 @@ packages:
     path: ../jon-platform/packages/CloudSyncKit
   LLMClientKit:
     path: ../jon-platform/packages/LLMClientKit
+  WebExtractorKit:
+    path: ../jon-platform/packages/WebExtractorKit
   SQLiteData:
     path: ../jon-platform/Vendor/sqlite-data
   Dependencies:
@@ -89,6 +91,8 @@ targets:
         product: CloudSyncKit
       - package: LLMClientKit
         product: LLMClientKit
+      - package: WebExtractorKit
+        product: WebExtractorKit
       - package: SQLiteData
         product: SQLiteData
       - package: Dependencies

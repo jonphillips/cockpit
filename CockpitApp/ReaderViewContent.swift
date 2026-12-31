@@ -25,6 +25,11 @@ extension ReaderView {
           ReaderHeader(row: row, offlinePresentation: readerModel.offlinePresentation)
         }
 
+        if let url = readerModel.webVersionURL {
+          Button("Open on Web", systemImage: "globe") { openLink(url) }
+            .readerEmailColumn(width: emailColumnWidth)
+        }
+
         if let rationale = editionContext?.rationale, !rationale.isEmpty {
           ReaderRationaleView(rationale: rationale, matchedClaim: readerModel.matchedClaim) {
             correctingClaim = $0
@@ -66,7 +71,7 @@ extension ReaderView {
           contentPieceID: contentPieceID,
           presentation: readerModel.bodyPresentation,
           canonicalURL: row.canonicalURL,
-          openURL: openURL,
+          openOriginal: { openLink($0) },
           originalWebViewStore: originalWebViewStore,
           emailKind: isEmail ? emailPresentationKind : nil,
           emailZoom: currentEmailZoom,
