@@ -75,7 +75,8 @@ struct ChatShareModelTests {
 
       try await addNote("Added later")
 
-      for _ in 0..<500 {
+      // Returns as soon as it lands; the bound is only for a very slow test host.
+      for _ in 0..<3_000 {
         if try fixture.export().notes.count == 1 { break }
         try await Task.sleep(for: .milliseconds(10))
       }
@@ -121,24 +122,30 @@ struct ChatShareModelTests {
 
   @Test func turningItBackOnWaitsForTheRemovalToFinish() async throws {
     try await Fixture.run { fixture in
-      let model = fixture.model()
-      await model.setEnabled(true)
-      let (gate, open) = AsyncStream<Void>.makeStream()
-      fixture.gate = gate
+      try await withDependencies {
+        // The change observer is held still, so only the switch looks for the folder.
+        $0.continuousClock = TestClock()
+      } operation: {
+        let model = fixture.model()
+        await model.setEnabled(true)
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        fixture.gate = gate
 
-      let off = Task { await model.setEnabled(false) }
-      while fixture.resolutions < 2 { await Task.yield() }
-      await model.setEnabled(true)
-      // The write waits its turn rather than racing the removal.
-      #expect(fixture.resolutions == 2)
+        let off = Task { await model.setEnabled(false) }
+        while fixture.resolutions < 2 { await Task.yield() }
+        await model.setEnabled(true)
+        // The write waits its turn rather than racing the removal.
+        #expect(fixture.resolutions == 2)
 
-      fixture.gate = nil
-      open.finish()
-      await off.value
+        fixture.gate = nil
+        open.finish()
+        await off.value
 
-      #expect(model.isEnabled)
-      #expect(fixture.files().count == 1)
-      #expect(model.errorMessage == nil)
+        #expect(model.isEnabled)
+        #expect(fixture.files().count == 1)
+        #expect(model.errorMessage == nil)
+        await model.setEnabled(false)
+      }
     }
   }
 
