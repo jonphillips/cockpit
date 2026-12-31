@@ -6,6 +6,8 @@ import SQLiteData
 @MainActor
 @Observable
 public final class PendingFindListModel {
+  @ObservationIgnored @Dependency(\.newYorkListClient) private var newYorkClient
+  @ObservationIgnored @Dependency(\.newYorkListSender) private var newYorkSender
   @ObservationIgnored @Dependency(\.defaultDatabase) var database
   @ObservationIgnored @Dependency(\.gmailDispositionClient) private var dispositionClient
   @ObservationIgnored @Dependency(\.findReferralHandoffClient) private var findReferralClient
@@ -119,7 +121,7 @@ public final class PendingFindListModel {
         switch state {
         case .confirmed: try PendingFindOperations.confirm(id, in: db)
         case .dismissed: try PendingFindOperations.dismiss(id, in: db)
-        case .pending, .referred, .handedOff, .declined: break
+        case .pending, .referred, .handedOff, .declined, .onErrandList: break
         }
       }
       _ = await load()
@@ -230,6 +232,18 @@ public enum FindReferralStrand: Equatable, Sendable {
   public var referralID: UUID {
     switch self {
     case let .unconsumed(id), let .unreadableReply(id): id
+    }
+  }
+}
+
+extension PendingFindListModel {
+  public func sendToNewYorkList(_ id: UUID) async {
+    do {
+      try await newYorkSender.send(id, client: newYorkClient, database: database)
+      errorMessage = nil
+    } catch {
+      errorTitle = "Couldn't Send Find"
+      errorMessage = error.localizedDescription
     }
   }
 }

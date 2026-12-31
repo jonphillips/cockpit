@@ -6,6 +6,13 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-31 — Notes from a highlight, and a New York list (`effort/notes-from-a-highlight-and-a-new`)
+
+- **Result:** Added synced notes and Reader passage actions, with a device-selected Reminders list for Finds.
+- **Verification:** Ran against d7aa2ab (pushed to origin/effort/notes-from-a-highlight-and-a-new). Passed: swift test --package-path CockpitCore; scripts/check-drift.sh; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache. Failed: none. App and test targets compiled, lint passed, 656 core tests passed. Native WebKit selection and CloudKit and EventKit behavior await the device pass.
+- **Waits:** 6 polls (0 short), 0.7M of 7.5M input
+- **Owed:** M7 S-n1, S-n2, S-n3 (one PR)'s device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-30 — Safe to sync: putting a piece back during a send (`effort/before-sync`)
 
 - **Result:** Added the Later restoration regression and control tests for the SQLiteData patch merged in jon-platform #422. The regression uses the existing timing helper, so a delayed send can miss the race.

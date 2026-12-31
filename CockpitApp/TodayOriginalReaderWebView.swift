@@ -48,7 +48,7 @@ final class TodayOriginalWebViewStore {
     configuration.defaultWebpagePreferences.allowsContentJavaScript = false
     configuration.defaultWebpagePreferences.preferredContentMode = .mobile
 
-    let webView = WKWebView(frame: .zero, configuration: configuration)
+    let webView = EmailSelectionWebView(frame: .zero, configuration: configuration)
     let navigationCoordinator = TodayOriginalWebViewCoordinator()
     webView.navigationDelegate = navigationCoordinator
     webView.uiDelegate = navigationCoordinator

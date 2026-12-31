@@ -12,6 +12,8 @@ struct ReaderDispositionToolbar: ToolbarContent {
   var openMessageInfo: () -> Void = {}
   var requestTransactionalCorrection: () -> Void = {}
   var openTeaching: () -> Void = {}
+  var openNotes: () -> Void = {}
+  var noteCount = 0
   var sendToYesChef: () async -> Void = {}
   var archiveSource: () async -> Void = {}
   var trashSource: () async -> Void = {}
@@ -95,6 +97,10 @@ struct ReaderDispositionToolbar: ToolbarContent {
 
     if model.row != nil {
       ToolbarItem(placement: .topBarTrailing) {
+        Button("Notes", systemImage: "note.text", action: openNotes)
+          .badge(noteCount)
+      }
+      ToolbarItem(placement: .topBarTrailing) {
         Button("Teach Cockpit", systemImage: "lightbulb", action: openTeaching)
       }
     }
@@ -126,6 +132,11 @@ private extension ReaderDispositionToolbar {
         Divider()
       }
 
+      ForEach(model.newYorkFinds) { find in
+        Button("Send \(find.name) to New York List", systemImage: "list.bullet") {
+          Task { await model.sendToNewYorkList(find.id) }
+        }
+      }
       if let title = model.yesChefReaderActionTitle {
         Button(title, systemImage: "arrow.up.forward.app") {
           Task { await sendToYesChef() }

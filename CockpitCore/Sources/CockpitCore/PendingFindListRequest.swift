@@ -55,7 +55,7 @@ public struct PendingFindListRequest: CockpitFetchKeyRequest {
         switch selection.state {
         case .pending: section = .needsDecision
         case .confirmed, .referred: section = .saved
-        case .handedOff, .declined: section = .resolved
+        case .handedOff, .declined, .onErrandList: section = .resolved
         case .dismissed: section = .dismissed
         }
       }

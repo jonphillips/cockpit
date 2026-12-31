@@ -7,8 +7,17 @@ public enum PendingFindState: String, Codable, QueryBindable, Sendable {
   case confirmed
   case referred
   case handedOff
+  case onErrandList
   case declined
   case dismissed
+
+  /// Whether Keep applies. A Find that was sent, and not declined, belongs to where it went.
+  public var canKeep: Bool {
+    switch self {
+    case .pending, .confirmed, .declined, .dismissed: true
+    case .referred, .handedOff, .onErrandList: false
+    }
+  }
 }
 
 @Table("pendingFinds")
@@ -116,8 +125,9 @@ public enum PendingFindOperations {
         .map(ContentIdentity.normalizeText).joined(separator: "\u{001F}"))
   }
 
-  /// Records Jon's explicit decision to keep a proposed Find.
+  /// Records Jon's explicit decision to keep a proposed Find. A Find already sent somewhere stays sent.
   public static func confirm(_ id: PendingFind.ID, in db: Database) throws {
+    guard let find = try PendingFind.find(id).fetchOne(db), find.state.canKeep else { return }
     try PendingFind.find(id).update { $0.state = #bind(PendingFindState.confirmed) }.execute(db)
   }
 

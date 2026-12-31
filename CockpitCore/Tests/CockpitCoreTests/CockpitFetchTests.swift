@@ -114,13 +114,14 @@ struct CockpitFetchTests {
       ("DailyLinkRequest", DailyLinkRequest()),
       ("GmailDispositionPolicyRequest", GmailDispositionPolicyRequest()),
       ("ListedFeedsRequest", ListedFeedsRequest(now: Date())),
+      ("NotesRequest", NotesRequest()),
     ]
     let tableNames = [
       "artifacts", "contentPieces", "contentRoleRoutingRules", "dailyLinks", "editionEntries", "editions",
       "emailSenderTreatmentOverrides", "emailTreatmentDetails", "gmailDispositionLogEntries",
       "gmailDispositionPolicies", "gmailSeriesDispositions", "gmailSyncStates", "interestAreas",
       "laterMemberships", "libraryMemberships", "listedPieceMarks", "localAvailabilities",
-      "localNormalizedTexts", "pendingFinds", "personalKnowledgeClaims", "personalKnowledgeTeachings",
+      "localNormalizedTexts", "notes", "pendingFinds", "personalKnowledgeClaims", "personalKnowledgeTeachings",
       "streamPollStates", "streams", "todayAttentions",
     ]
 

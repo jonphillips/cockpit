@@ -228,6 +228,7 @@ enum CockpitMigrations {
     registerEditionSync(in: &migrator)
     registerComposingDevice(in: &migrator)
     registerBeforeSyncDispatchFour(in: &migrator)
+    registerNotes(in: &migrator)
     return migrator
   }
 }

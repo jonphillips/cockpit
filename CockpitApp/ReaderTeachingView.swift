@@ -6,6 +6,7 @@ import SwiftUI
 struct ReaderTeachingView: View {
   @Environment(\.dismiss) private var dismiss
   let model: ContentPieceReaderModel
+  var passage: String? = nil
 
   var body: some View {
     @Bindable var model = model
@@ -36,6 +37,7 @@ struct ReaderTeachingView: View {
   private func teachingForm(model: ContentPieceReaderModel) -> some View {
     @Bindable var model = model
     return Form {
+      if let passage { Section("Passage") { Text(passage) } }
       Section("Why this matters") {
         TextField(
           "Tell Cockpit why this matters",

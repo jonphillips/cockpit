@@ -72,7 +72,7 @@ public enum CockpitCloudSync {
         LaterMembership.self, ListedPieceMark.self, LibraryMembership.self, LibraryNormalizedText.self,
         PersonalKnowledgeClaim.self, PersonalKnowledgeTeaching.self, Edition.self, EditionEntry.self,
         PendingFind.self, EmailSenderTreatmentOverride.self, ContentRoleRoutingRule.self,
-        GmailDispositionPolicy.self, DailyLink.self, ComposingDevice.self,
+        GmailDispositionPolicy.self, DailyLink.self, ComposingDevice.self, Note.self,
       containerIdentifier: configuration.containerIdentifier,
       startImmediately: false,
       delegate: CockpitSyncDelegate(database: database)

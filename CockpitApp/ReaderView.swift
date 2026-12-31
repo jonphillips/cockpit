@@ -10,6 +10,7 @@ struct ReaderView: View {
   let isReachableStreamPiece: Bool
   @State var originalWebViewStore: TodayOriginalWebViewStore
   @LazyState private var model: ContentPieceReaderModel
+  @LazyState private var notes: NotesModel
   @Environment(\.dismiss) var dismissScreen
   @Environment(\.openURL) var openURL
   @State var correctingClaim: PersonalKnowledgeRequest.Row?
@@ -17,9 +18,12 @@ struct ReaderView: View {
   @State var replySheet: ReaderReplySheet?
   @State private var messageInfoSheet: MessageInfo?
   @State var isShowingTeaching = false
+  @State var noteSheet: ReaderNoteSheet?
+  @State var teachingPassage: String?
   @State private var isConfirmingTransactionalCorrection = false
 
   var readerModel: ContentPieceReaderModel { model }
+  var notesModel: NotesModel { notes }
 
   var body: some View {
     @Bindable var model = model
@@ -62,12 +66,28 @@ struct ReaderView: View {
       .opacity(0)
       .accessibilityHidden(true)
     }
+    .onAppear { configureSelectionActions() }
+    .onDisappear { clearSelectionActions() }
     .task { await readerAppeared() }
+    .task { await notesModel.searchChanged() }
+    .sheet(item: $noteSheet) { sheet in
+      switch sheet {
+      case .list:
+        NavigationStack {
+          NotesListView(model: notesModel, source: noteSource)
+            .toolbar { Button("Done") { noteSheet = nil } }
+        }
+      case let .add(passage):
+        NoteEditor(model: notesModel, source: noteSource, passage: passage)
+      case let .find(passage):
+        KeepFindEditor(model: notesModel, source: noteSource, passage: passage, name: passage)
+      }
+    }
     .dispositionAlert(queue: model.dispositionQueue)
     .sheet(isPresented: $isShowingTeaching, onDismiss: {
       model.cancelTeaching()
     }) {
-      ReaderTeachingView(model: model)
+      ReaderTeachingView(model: model, passage: teachingPassage)
     }
     .sheet(item: $correctingClaim) { claim in
       ReaderPersonalKnowledgeCorrectionView(claim: claim)
@@ -112,11 +132,13 @@ private extension ReaderView {
       openMail: openMail,
       openMessageInfo: openMessageInfo,
       requestTransactionalCorrection: { isConfirmingTransactionalCorrection = true },
-      openTeaching: { isShowingTeaching = true },
+      openTeaching: { teachingPassage = nil; isShowingTeaching = true },
+      openNotes: { noteSheet = .list },
+      noteCount: notesModel.content.totalCount,
       sendToYesChef: sendReaderFindToYesChef,
       archiveSource: archiveReaderSource,
       trashSource: trashReaderSource,
-      isTextEntrySheetPresented: isShowingTeaching || replySheet != nil,
+      isTextEntrySheetPresented: isShowingTeaching || replySheet != nil || noteSheet != nil,
       dismissEdition: dismissEditionButtonTapped,
       saveForLater: saveForLaterButtonTapped,
       addToLibrary: addToLibraryButtonTapped,
@@ -165,6 +187,7 @@ extension ReaderView {
     self.queueContext = queueContext
     self.onSourceDisposed = onSourceDisposed
     self.isReachableStreamPiece = isReachableStreamPiece
+    _notes = LazyState { NotesModel(pieceID: contentPieceID) }
     _originalWebViewStore = State(initialValue: originalWebViewStore ?? TodayOriginalWebViewStore())
     _model = LazyState {
       ContentPieceReaderModel(
@@ -203,51 +226,5 @@ private extension ReaderView {
     openURL(url) { accepted in
       if !accepted { model.errorMessage = "Couldn't open Mail" }
     }
-  }
-}
-
-struct ReaderReplySheet: Identifiable {
-  let id = UUID()
-  let model: ReaderReplyModel
-}
-
-struct EditionReaderContext {
-  let model: EditionModel
-  let entryID: EditionEntry.ID
-  let rationale: String?
-  let matchedPersonalKnowledgeClaimID: PersonalKnowledgeClaim.ID?
-  /// The parent list owns split-view selection. Clearing it after a terminal tail action prevents
-  /// a regular-width detail column from re-rendering the resolved row as a plain Reader.
-  let clearSelection: @MainActor () -> Void
-  let didDismiss: (@MainActor () async -> Void)?
-}
-
-struct ReaderQueueContext {
-  let model: TodayReadingQueueModel
-  let row: TodayReadingQueueRequest.Row
-  let archive: @MainActor () async -> Void
-  let trash: @MainActor () async -> Void
-  var showsNextCard = true
-}
-
-struct ReaderRationaleView: View {
-  let rationale: String
-  let matchedClaim: PersonalKnowledgeRequest.Row?
-  let correctClaim: (PersonalKnowledgeRequest.Row) -> Void
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text("Why you're seeing this").font(.caption).foregroundStyle(.secondary)
-      Text(rationale)
-      if let matchedClaim {
-        Button("Correct this understanding", systemImage: "pencil") {
-          correctClaim(matchedClaim)
-        }
-        .font(.caption)
-        .accessibilityHint("Correct the Personal Knowledge claim named by this explanation")
-      }
-    }
-    .padding()
-    .background(.thinMaterial, in: .rect(cornerRadius: 12))
   }
 }

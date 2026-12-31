@@ -60,9 +60,8 @@ struct SettingsView: View {
         }
 
         Section {
-          NavigationLink(value: SettingsRoute.dailyLinks) {
-            Label("Daily links", systemImage: "link")
-          }
+          NavigationLink(value: SettingsRoute.dailyLinks) { Label("Daily links", systemImage: "link") }
+          NewYorkListSettingsLink()
           NavigationLink(value: SettingsRoute.morningPrep) {
             Label("Morning prep", systemImage: "sunrise")
           }
