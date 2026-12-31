@@ -572,7 +572,8 @@ struct GmailSeriesDispositionTests {
 
       await model.undoLastDisposition()
       // An older observation can land just after Undo's own reload, so wait for the row itself.
-      let deadline = ContinuousClock.now + .seconds(2)
+      // Hang safety only; the loop exits as soon as the row arrives.
+      let deadline = ContinuousClock.now + .seconds(30)
       while model.position == nil, ContinuousClock.now < deadline { await Task.yield() }
       expectNoDifference(model.doneCount, 1)
       expectNoDifference(model.doneRoles, [])

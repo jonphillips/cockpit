@@ -29,7 +29,7 @@ extension MorningPrep {
   func execute(_ request: MorningPrepRequest, id: UUID) async -> MorningPrepRun {
     let started = now()
     let budget = request.timeBudget ?? (request.trigger.isUnattended ? Self.unattendedBudget : nil)
-    let deadline = budget.map { monotonicNow().advanced(by: $0) }
+    let deadline = budget.map { clock.now().advanced(by: $0) }
     var run = MorningPrepRun(id: id, trigger: request.trigger, startedAt: started)
     MorningPrepStatementTrace.begin(id)
     store.save(run, now: started)
@@ -38,7 +38,7 @@ extension MorningPrep {
     run.mailStartedAt = mailStartedAt
     persist(run)
     let mailDeadline: ContinuousClock.Instant? = if let deadline {
-      min(deadline, monotonicNow().advanced(by: Self.unattendedMailShare))
+      min(deadline, clock.now().advanced(by: Self.unattendedMailShare))
     } else {
       nil
     }
@@ -101,7 +101,7 @@ extension MorningPrep {
       else if hasExpired(deadline) { result = .outOfTime }
       else {
         do {
-          let count = try await withTimeBudget(until: deadline, now: monotonicNow) {
+          let count = try await withTimeBudget(until: deadline, clock: clock) {
             if let syncMailWithProgress = self.client.syncMailWithProgress {
               return try await syncMailWithProgress(GmailInboxProgressReporter(report: progress))
             }
@@ -128,7 +128,7 @@ extension MorningPrep {
       } else if hasExpired(deadline) {
         result = .outOfTime
       } else {
-        let values = try await withTimeBudget(until: deadline, now: monotonicNow) {
+        let values = try await withTimeBudget(until: deadline, clock: clock) {
           if let pollFeedsWithProgress = self.client.pollFeedsWithProgress {
             let reporter = MorningPrepWriteProgressReporter(report: progress)
             return await pollFeedsWithProgress(4, .seconds(10), reporter)
@@ -152,7 +152,7 @@ extension MorningPrep {
       result = .outOfTime
     } else {
       do {
-        let values = try await withTimeBudget(until: deadline, now: monotonicNow) { await self.client.processOffers(10) }
+        let values = try await withTimeBudget(until: deadline, clock: clock) { await self.client.processOffers(10) }
         result = .completed(done: values.done, waiting: values.waiting)
       } catch is MorningPrepTimeBudgetExpired { result = .outOfTime }
       catch { result = .completed(done: 0, waiting: 0) }
@@ -161,7 +161,7 @@ extension MorningPrep {
   }
 
   private func hasExpired(_ deadline: ContinuousClock.Instant?) -> Bool {
-    deadline.map { monotonicNow() >= $0 } ?? false
+    deadline.map { clock.now() >= $0 } ?? false
   }
 
   private func persist(_ run: MorningPrepRun) { store.save(run, now: now()) }
@@ -195,16 +195,16 @@ extension MorningPrep {
 private struct MorningPrepTimeBudgetExpired: Error {}
 
 private func withTimeBudget<T: Sendable>(
-  until deadline: ContinuousClock.Instant?, now: @escaping @Sendable () -> ContinuousClock.Instant,
+  until deadline: ContinuousClock.Instant?, clock: MorningPrepClock,
   operation: @escaping @Sendable () async throws -> T
 ) async throws -> T {
   guard let deadline else { return try await operation() }
-  let duration = now().duration(to: deadline)
+  let duration = clock.now().duration(to: deadline)
   guard duration > .zero else { throw MorningPrepTimeBudgetExpired() }
   return try await withThrowingTaskGroup(of: T.self) { group in
     group.addTask { try await operation() }
     group.addTask {
-      try await Task.sleep(for: duration)
+      try await clock.sleep(duration)
       throw MorningPrepTimeBudgetExpired()
     }
     let result: T?

@@ -220,6 +220,7 @@ struct EditionTests {
     try await seedPiece(id: UUID(1152), streamID: streamID, createdAt: base)
 
     let gate = CancellationIgnoringGate()
+    let timeoutSleep = ManualSleep()
     let slowStub = StubModelClient { _ in
       // `withCheckedContinuation` deliberately does not react to task cancellation. This models
       // a model framework that keeps its request alive after the timeout asks it to stop.
@@ -227,12 +228,14 @@ struct EditionTests {
       return ModelResponse(text: "{\"judgments\":[]}")
     }
     let model = withDependencies { $0.modelClient = slowStub } operation: {
-      EditionModel(timeout: .seconds(1))
+      EditionModel(timeout: .seconds(1), timeoutSleep: { duration in try await timeoutSleep.sleep(duration) })
     }
 
     let task = Task { await model.composeIfNeeded() }
     await gate.waitUntilEntered()
+    await timeoutSleep.waitUntilEntered()
     expectNoDifference(model.compositionState, .composing(.screeningCandidates))
+    await timeoutSleep.fire()
     await task.value
 
     expectNoDifference(model.compositionState, .failed)
@@ -873,5 +876,31 @@ struct EditionTests {
     expectNoDifference(storedEntry.section, .forYou)
     #expect(storedEntry.rationale?.isEmpty == false)
     #expect(storedEntry.entryState == .carried || storedEntry.entryState == .admitted)
+  }
+}
+
+private actor ManualSleep {
+  private var entered = false
+  private var fired = false
+  private var enteredWaiters: [CheckedContinuation<Void, Never>] = []
+  private var fireWaiters: [CheckedContinuation<Void, Never>] = []
+
+  func sleep(_ duration: Duration) async throws {
+    entered = true
+    enteredWaiters.forEach { $0.resume() }
+    enteredWaiters.removeAll()
+    if !fired { await withCheckedContinuation { fireWaiters.append($0) } }
+    try Task.checkCancellation()
+  }
+
+  func waitUntilEntered() async {
+    if entered { return }
+    await withCheckedContinuation { enteredWaiters.append($0) }
+  }
+
+  func fire() {
+    fired = true
+    fireWaiters.forEach { $0.resume() }
+    fireWaiters.removeAll()
   }
 }

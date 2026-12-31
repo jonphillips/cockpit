@@ -102,7 +102,9 @@ private actor CompositionTimeoutRace<Value: Sendable> {
 }
 
 private func runWithinTimeout<T: Sendable>(
-  _ timeout: Duration, operation: @escaping @Sendable () async throws -> T
+  _ timeout: Duration,
+  sleep: @escaping @Sendable (Duration) async throws -> Void,
+  operation: @escaping @Sendable () async throws -> T
 ) async throws -> T {
   let race = CompositionTimeoutRace<T>()
   return try await withTaskCancellationHandler {
@@ -119,7 +121,7 @@ private func runWithinTimeout<T: Sendable>(
       }
       let timeoutTask = Task.detached {
         do {
-          try await Task.sleep(for: timeout)
+          try await sleep(timeout)
           await race.resolve(.failure(EditionCompositionTimeoutError.exceeded))
         } catch is CancellationError {
           // Another terminal outcome won the race.
@@ -159,10 +161,12 @@ public final class EditionModel {
   public private(set) var compositionState: EditionCompositionState = .idle
   public var errorMessage: String?
   private let timeout: Duration
+  private let timeoutSleep: @Sendable (Duration) async throws -> Void
   private var attemptID: UUID?
 
-  public init(timeout: Duration = EditionModel.compositionTimeout) {
-    self.timeout = timeout
+  public init(timeout: Duration = EditionModel.compositionTimeout,
+    timeoutSleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+    self.timeout = timeout; self.timeoutSleep = timeoutSleep
   }
 
   public var composesHere: Bool {
@@ -216,7 +220,7 @@ public final class EditionModel {
         await self?.report(progress, for: attemptID)
       })
     do {
-      let result = try await runWithinTimeout(timeout) {
+      let result = try await runWithinTimeout(timeout, sleep: timeoutSleep) {
         if force {
           return try await composer.recompose(now: compositionNow, in: compositionDatabase)
         } else {

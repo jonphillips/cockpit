@@ -1,6 +1,23 @@
 import Foundation
 import Observation
 
+public struct MorningPrepClock: Sendable {
+  public var now: @Sendable () -> ContinuousClock.Instant
+  public var sleep: @Sendable (Duration) async throws -> Void
+
+  public init(
+    now: @escaping @Sendable () -> ContinuousClock.Instant,
+    sleep: @escaping @Sendable (Duration) async throws -> Void
+  ) {
+    self.now = now
+    self.sleep = sleep
+  }
+
+  public static let live = Self(
+    now: { ContinuousClock().now },
+    sleep: { try await Task.sleep(for: $0) })
+}
+
 @MainActor
 @Observable
 public final class MorningPrep {
@@ -20,7 +37,7 @@ public final class MorningPrep {
   let store: MorningPrepRecordStore
   let now: @Sendable () -> Date
   let calendar: @Sendable () -> Calendar
-  let monotonicNow: @Sendable () -> ContinuousClock.Instant
+  let clock: MorningPrepClock
   var activeTask: Task<MorningPrepRun, Never>?
   var activeTrigger: MorningPrepTrigger?
   var activeID: UUID?
@@ -36,7 +53,7 @@ public final class MorningPrep {
     store: MorningPrepRecordStore = .live(),
     now: @escaping @Sendable () -> Date = Date.init,
     calendar: @escaping @Sendable () -> Calendar = { .current },
-    monotonicNow: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock().now }
+    clock: MorningPrepClock = .live
   ) {
     self.client = client
     self.scheduler = scheduler
@@ -44,7 +61,7 @@ public final class MorningPrep {
     self.store = store
     self.now = now
     self.calendar = calendar
-    self.monotonicNow = monotonicNow
+    self.clock = clock
     self.scheduleFailure = scheduleStore.failure
     self.records = store.records.map { run in
       guard run.state == .running else { return run }

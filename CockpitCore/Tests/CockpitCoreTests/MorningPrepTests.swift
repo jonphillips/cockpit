@@ -57,9 +57,9 @@ struct MorningPrepTests {
       lastFeedPoll: { nil },
       pollFeeds: { _, _ in feedCalls.withLock { $0 += 1 }; return (1, 1) },
       processOffers: { _ in (0, 0) })
-    let model = MorningPrep(client: client, store: .inMemory(), monotonicNow: {
-      elapsed.withLock { $0 } ? start.advanced(by: .seconds(13)) : start
-    })
+    let model = MorningPrep(client: client, store: .inMemory(), clock: .init(
+      now: { elapsed.withLock { $0 } ? start.advanced(by: .seconds(13)) : start },
+      sleep: { _ in try await CancellationSleep().sleep() }))
 
     let run = await model.run(.init(trigger: .automation, timeBudget: .seconds(20)))
 
@@ -83,9 +83,9 @@ struct MorningPrepTests {
       lastFeedPoll: { nil }, pollFeeds: { _, _ in (0, 0) }, processOffers: { _ in (0, 0) })
     // Mail ends 13 s in. With a 12 s cap this would read as out of time; without a budget it's
     // Mail's own failure.
-    let model = MorningPrep(client: client, store: .inMemory(), monotonicNow: {
-      elapsed.withLock { $0 } ? start.advanced(by: .seconds(13)) : start
-    })
+    let model = MorningPrep(client: client, store: .inMemory(), clock: .init(
+      now: { elapsed.withLock { $0 } ? start.advanced(by: .seconds(13)) : start },
+      sleep: { _ in try await CancellationSleep().sleep() }))
 
     let run = await model.run(.init(trigger: .manual))
 
@@ -197,7 +197,9 @@ struct MorningPrepTests {
       lastFeedPoll: { nil }, pollFeeds: { _, _ in (0, 0) }, processOffers: { _ in (0, 0) })
     let model = MorningPrep(
       client: client, store: .inMemory(),
-      monotonicNow: { expired.withLock { $0 } ? now.advanced(by: .seconds(2)) : now })
+      clock: .init(
+        now: { expired.withLock { $0 } ? now.advanced(by: .seconds(2)) : now },
+        sleep: { _ in try await CancellationSleep().sleep() }))
 
     let run = await model.run(.init(trigger: .automation, timeBudget: .seconds(1)))
 
@@ -217,7 +219,7 @@ struct MorningPrepTests {
       pollFeeds: { _, _ in feedCalls.withLock { $0 += 1 }; return (1, 1) },
       processOffers: { _ in (0, 0) }
     )
-    let model = MorningPrep(client: client, store: .inMemory())
+    let model = MorningPrep(client: client, store: .inMemory(), clock: stillClock())
     let run = await model.run(.init(trigger: .automation))
 
     #expect(run.mail == .notAuthorized)
@@ -241,7 +243,9 @@ struct MorningPrepTests {
     )
     let model = MorningPrep(
       client: client, store: .inMemory(),
-      monotonicNow: { didFinishMail.withLock { $0 } ? instant.advanced(by: .seconds(1)) : instant })
+      clock: .init(
+        now: { didFinishMail.withLock { $0 } ? instant.advanced(by: .seconds(1)) : instant },
+        sleep: { _ in try await CancellationSleep().sleep() }))
     let run = await model.run(.init(trigger: .automation, timeBudget: .milliseconds(10)))
 
     #expect(run.mail == .synced(1))
@@ -257,11 +261,22 @@ struct MorningPrepTests {
     let client = MorningPrepClient(
       lastMailSync: { nil }, syncMail: { await gate.pause(); return 1 },
       lastFeedPoll: { nil }, pollFeeds: { _, _ in (1, 1) }, processOffers: { _ in (1, 0) })
-    let model = MorningPrep(client: client, store: .inMemory())
+    let timeoutSleep = ManualSleep()
+    let didTimeout = Mutex(false)
+    let model = MorningPrep(client: client, store: .inMemory(), now: {
+      Date(timeIntervalSince1970: 100 + (didTimeout.withLock { $0 } ? 0.02 : 0))
+    }, clock: .init(
+      now: { ContinuousClock().now }, sleep: { duration in
+        try await timeoutSleep.sleep(duration)
+        didTimeout.withLock { $0 = true }
+      }))
     let original = Task { await model.run(.init(trigger: .manual)) }
     await gate.waitUntilEntered()
 
-    let joined = await model.run(.init(trigger: .automation, timeBudget: .milliseconds(20)))
+    let joining = Task { await model.run(.init(trigger: .automation, timeBudget: .milliseconds(20))) }
+    await timeoutSleep.waitUntilEntered()
+    await timeoutSleep.fire()
+    let joined = await joining.value
 
     #expect(joined.outcome == .joined)
     #expect(joined.mail == .outOfTime)
@@ -269,7 +284,7 @@ struct MorningPrepTests {
     #expect(joined.summaries == .outOfTime)
     #expect(joined.joinedRunID != nil)
     // The row starts when the request arrived, not when it stopped waiting.
-    #expect((joined.endedAt ?? joined.startedAt).timeIntervalSince(joined.startedAt) >= 0.015)
+    #expect(joined.endedAt == joined.startedAt.addingTimeInterval(0.02))
     #expect(model.records.filter { $0.outcome == .joined }.count == 1)
     #expect(model.todayStatus() == .running)
     await gate.release()
@@ -282,7 +297,8 @@ struct MorningPrepTests {
     let client = MorningPrepClient(
       lastMailSync: { nil }, syncMail: { await gate.pause(); return 2 },
       lastFeedPoll: { nil }, pollFeeds: { _, _ in (3, 3) }, processOffers: { _ in (1, 0) })
-    let model = MorningPrep(client: client, store: .inMemory())
+    let sleep = CancellationSleep()
+    let model = MorningPrep(client: client, store: .inMemory(), clock: stillClock(sleep: sleep))
     let original = Task { await model.run(.init(trigger: .manual)) }
     await gate.waitUntilEntered()
     let joining = Task { await model.run(.init(trigger: .automation, timeBudget: .seconds(1))) }
@@ -354,7 +370,7 @@ struct MorningPrepTests {
       pollFeeds: { _, _ in (1, 1) },
       processOffers: { _ in (0, 0) }
     )
-    let model = MorningPrep(client: client, store: .inMemory())
+    let model = MorningPrep(client: client, store: .inMemory(), clock: stillClock())
     let first = Task { await model.run(.init(trigger: .automation)) }
     await gate.waitUntilEntered()
     let waiter = Task { await model.run(.init(trigger: .open)) }
@@ -384,7 +400,7 @@ struct MorningPrepTests {
       processOffers: { _ in (0, 0) })
     // Unattended runs have a time budget. A clock that stands still keeps a slow test host from spending it.
     let instant = ContinuousClock().now
-    let model = MorningPrep(client: client, store: .inMemory(), monotonicNow: { instant })
+    let model = MorningPrep(client: client, store: .inMemory(), clock: stillClock(at: instant))
 
     let failed = await model.run(.init(trigger: .automation))
     let retried = await model.run(.init(trigger: .automation))
@@ -503,7 +519,7 @@ struct MorningPrepTests {
     let client = MorningPrepClient(
       lastMailSync: { nil }, syncMail: { 2 }, lastFeedPoll: { nil },
       pollFeeds: { _, _ in (3, 3) }, processOffers: { _ in (0, 0) })
-    let model = MorningPrep(client: client, store: store, now: { beforeOpen })
+    let model = MorningPrep(client: client, store: store, now: { beforeOpen }, clock: stillClock())
     let result = await model.run(.init(trigger: .automation))
     #expect(result.endedAt != nil)
     #expect(result.state == .finished)
@@ -923,5 +939,53 @@ private actor AsyncGate {
     isReleased = true
     waiters.forEach { $0.resume() }
     waiters.removeAll()
+  }
+}
+
+private actor CancellationSleep {
+  private let gate = AsyncGate()
+
+  func sleep() async throws {
+    await withTaskCancellationHandler {
+      await gate.pause()
+    } onCancel: {
+      Task { await self.gate.release() }
+    }
+    throw CancellationError()
+  }
+}
+
+private func stillClock(
+  at instant: ContinuousClock.Instant = ContinuousClock().now,
+  sleep: CancellationSleep = CancellationSleep()
+) -> MorningPrepClock {
+  MorningPrepClock(now: { instant }, sleep: { _ in try await sleep.sleep() })
+}
+
+private actor ManualSleep {
+  private var entered = false
+  private var fired = false
+  private var enteredWaiters: [CheckedContinuation<Void, Never>] = []
+  private var fireWaiters: [CheckedContinuation<Void, Never>] = []
+
+  func sleep(_ duration: Duration) async throws {
+    entered = true
+    enteredWaiters.forEach { $0.resume() }
+    enteredWaiters.removeAll()
+    if !fired {
+      await withCheckedContinuation { fireWaiters.append($0) }
+    }
+    try Task.checkCancellation()
+  }
+
+  func waitUntilEntered() async {
+    if entered { return }
+    await withCheckedContinuation { enteredWaiters.append($0) }
+  }
+
+  func fire() {
+    fired = true
+    fireWaiters.forEach { $0.resume() }
+    fireWaiters.removeAll()
   }
 }
