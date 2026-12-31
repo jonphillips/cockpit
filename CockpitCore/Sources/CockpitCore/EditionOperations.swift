@@ -54,7 +54,7 @@ public enum EditionOperations {
   static func finalize(_ edition: Edition, in db: Database) throws {
     guard edition.state != .closed else { return }
     let essentialPieceIDs = try essentialStreamPieceIDs(in: db)
-    let artifactPieceIDs = Set(try Artifact.select(\.contentPieceID).fetchAll(db).compactMap { $0 })
+    let artifactPieceIDs = try Artifact.acquiredContentPieceIDs(in: db)
     let substantiveIDs = Set(try ContentPiece.where { $0.isSubstantivePrimary.eq(true) }.select(\.id).fetchAll(db))
     let entries = try EditionEntry.where { $0.editionID.eq(edition.id) }.fetchAll(db)
     for entry in entries where entry.entryState == .admitted || entry.entryState == .seen {

@@ -121,8 +121,9 @@ GmailDispositionAttempt(providerID, id, operation, attemptedAt)
 
 **A kept web page** (DECISIONS §47) is an `article` ContentPiece under the address's derived identity, an Artifact with transport `web`
 that records the capture, and Library membership. A `web` Artifact is not an acquisition: composition and routing ignore it, so keeping a
-page never puts a piece into Today, Process or an Edition, and never changes a carried one. A shorter or less complete capture never
-replaces text already held. A Stream that later delivers the same address follows that Stream's own rules.
+page never puts a piece into Today, Process or an Edition, and never changes a carried one. A piece kept before any Stream delivered it
+stays out of Editions when one does. A shorter or less complete capture never replaces text already held, a Stream's later version never
+shortens a kept page, and no Stream's version lowers a Library piece's completeness.
 
 Notes sync with loose links to pieces and Finds. A note retains its own source and passage, and must contain passage or words. The export exclusion is fixed at creation for personal, transactional or unclassified mail. A Find sent to the New York list enters onErrandList after the reminder is saved. Cockpit stores no reminder identifier.
 

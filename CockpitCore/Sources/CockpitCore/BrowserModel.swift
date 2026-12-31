@@ -56,6 +56,10 @@ public final class BrowserModel: Identifiable {
     return components.url ?? startURL
   }
 
-  /// The page on screen, or the link that opened the browser while nothing has loaded.
-  public func safariURL(currentPage: URL?) -> URL? { currentPage ?? startURL }
+  /// The page on screen. While that is still the link that opened the browser, or nothing has loaded,
+  /// Safari gets the link as Jon tapped it, not the upgraded one.
+  public func safariURL(currentPage: URL?) -> URL? {
+    guard let currentPage, currentPage != loadURL else { return startURL }
+    return currentPage
+  }
 }

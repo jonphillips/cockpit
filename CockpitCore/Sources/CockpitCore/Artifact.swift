@@ -54,6 +54,19 @@ extension Artifact {
     Set(try Artifact.where { $0.transport.neq(StreamTransport.web) }
       .select(\.contentPieceID).fetchAll(db).compactMap { $0 })
   }
+
+  /// The pieces Jon kept from the browser before any source delivered them here. A kept page never
+  /// enters an Edition, including when a Stream turns up with the same address afterwards.
+  static func keptFirstContentPieceIDs(in db: Database) throws -> Set<ContentPiece.ID> {
+    let captures = try Artifact.where { $0.transport.eq(StreamTransport.web) }
+      .select { ($0.contentPieceID, $0.acquiredAt) }.fetchAll(db)
+    let delivered = try Artifact.where {
+      $0.transport.neq(StreamTransport.web) && $0.contentPieceID.in(captures.map(\.0))
+    }.select { ($0.contentPieceID, $0.acquiredAt) }.fetchAll(db)
+    return Set(captures.compactMap { piece, keptAt in
+      delivered.contains { $0.0 == piece && $0.1 <= keptAt } ? nil : piece
+    })
+  }
 }
 
 /// The fields used by screen and routing reads. Keeping this selection separate prevents a fetch

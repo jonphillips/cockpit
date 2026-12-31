@@ -148,6 +148,7 @@ struct BrowserSessionTests {
     let browser = BrowserModel(url: link, excludesPassageFromExport: false)
     #expect(browser.loadURL?.absoluteString == "https://example.com/a?b=c")
     #expect(browser.safariURL(currentPage: nil) == link)
+    #expect(browser.safariURL(currentPage: browser.loadURL) == link)
     let page = URL(string: "https://example.com/next")!
     #expect(browser.safariURL(currentPage: page) == page)
   }

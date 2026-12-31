@@ -136,8 +136,10 @@ extension EditionPlanner {
     let screened = Set(try Artifact.where {
       $0.transport.neq(StreamTransport.gmail) && $0.streamID.in(screenedStreams.map { $0 as Stream.ID? })
     }.select(\.contentPieceID).fetchAll(db).compactMap { $0 })
+    let kept = try Artifact.keptFirstContentPieceIDs(in: db)
     return candidatePieces.filter {
       screened.contains($0) && !existingEntryPieceIDs.contains($0) && !excludedContentPieceIDs.contains($0)
+        && !kept.contains($0)
     }
   }
 

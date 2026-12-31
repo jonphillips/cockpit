@@ -65,7 +65,9 @@ struct BrowserCaptureTests {
     await browser.keepPageTapped(page())
     await browser.addNoteTapped(page(url: address + "/?utm_medium=email#part", selection: "soap"))
     #expect(await browser.saveNote(try noteCapture(browser), words: ""))
-    try #expect(await notes().first?.contentPieceID == pieceID)
+    let note = try #require(try await notes().first)
+    #expect(note.contentPieceID == pieceID)
+    #expect(note.sourceURL == address + "/?utm_medium=email#part")
   }
 
   // MARK: Keep Page
@@ -159,6 +161,49 @@ struct BrowserCaptureTests {
     }
   }
 
+  // MARK: A Stream delivering the same address
+
+  @Test func aFeedNeverShortensAKeptPage() async throws {
+    await browser().keepPageTapped(page())
+    try await ingestFeed(description: "Short teaser.")
+    try await database.read { db in
+      try #expect(NormalizedTextOperations.text(for: pieceID, in: db)?.hasPrefix("A full account") == true)
+      try #expect(ContentPiece.find(pieceID).fetchOne(db)?.bodyCompleteness == .full)
+    }
+  }
+
+  /// The other device holds the synced Library text but no record of the capture.
+  @Test func aFeedNeverLowersALibraryPiecesCompleteness() async throws {
+    await browser().keepPageTapped(page())
+    try await database.write { db in try Artifact.all.delete().execute(db) }
+    try await ingestFeed(description: "Short. Subscribe to read the rest.")
+    try await database.read { db in
+      try #expect(NormalizedTextOperations.text(for: pieceID, in: db)?.hasPrefix("A full account") == true)
+      try #expect(ContentPiece.find(pieceID).fetchOne(db)?.bodyCompleteness == .full)
+    }
+  }
+
+  @Test func aPageKeptBeforeItsFeedDeliveredItStaysOut() async throws {
+    await browser().keepPageTapped(page())
+    try await ingestFeed()
+    try await database.read { db in
+      try #expect(EditionPlanner().buildPlan(previousEditionID: nil, since: nil, in: db).candidates.isEmpty)
+    }
+  }
+
+  @Test func keepingAPieceAFeedAlreadyMadeLeavesItDueForTheEdition() async throws {
+    let fed = try await ingestFeed()
+    try await database.write { db in
+      try Artifact.all.update { $0.acquiredAt = #bind(Date(timeIntervalSince1970: 1)) }.execute(db)
+    }
+    await browser().keepPageTapped(page())
+    try await database.read { db in
+      let plan = try EditionPlanner().buildPlan(previousEditionID: nil, since: nil, in: db)
+      expectNoDifference(plan.candidates.map(\.id), [fed])
+      expectNoDifference(plan.candidates.first?.stream.name, "Example")
+    }
+  }
+
   // MARK: Out of composition
 
   @Test func aKeptPageStaysOutOfTodayProcessAndEditions() async throws {
@@ -181,6 +226,28 @@ struct BrowserCaptureTests {
       #expect(piece.subjects == nil)
       try #expect(PendingFind.fetchCount(db) == 0)
     }
+  }
+
+  @Test func closingTheDayNeverAgesAKeptEssentialPiece() async throws {
+    let edition = Edition(id: UUID(), date: Date(timeIntervalSince1970: 0), state: .open)
+    let id = pieceID
+    try await database.write { db in
+      try ContentPiece.insert {
+        ContentPiece.Draft(ContentPiece(
+          id: id, kind: .article, title: "Carried", publisher: "Example", canonicalURL: address,
+          isSubstantivePrimary: true, createdAt: edition.date))
+      }.execute(db)
+      try Edition.insert { Edition.Draft(edition) }.execute(db)
+      try EditionEntry.insert {
+        EditionEntry.Draft(EditionEntry(
+          id: EditionEntry.id(edition: edition.id, piece: id), editionID: edition.id, contentPieceID: id,
+          section: .essentials, rank: 1, entryState: .seen, firstAdmittedEditionID: edition.id,
+          timesCarried: EditionPolicy.carryoverBudget, isFromEssentialStream: true))
+      }.execute(db)
+    }
+    await browser().keepPageTapped(page())
+    try await database.write { db in try EditionOperations.finalize(edition, in: db) }
+    try await database.read { db in try #expect(EditionEntry.all.fetchOne(db)?.entryState == .carried) }
   }
 
   /// A carried Essential piece can reach this device with no Artifact of its own.
@@ -352,7 +419,10 @@ struct BrowserCaptureTests {
     try await database.read { db in try Note.order { $0.passage }.fetchAll(db) }
   }
 
-  private func ingestFeed() async throws -> ContentPiece.ID {
+  @discardableResult
+  private func ingestFeed(
+    description: String = "The feed carried the whole article, at far greater length than the page does."
+  ) async throws -> ContentPiece.ID {
     let stream = Stream(
       id: UUID(), name: "Example", publisher: "Example Weekly", transport: .rss,
       locator: "https://www.example.com/feed")
@@ -360,7 +430,7 @@ struct BrowserCaptureTests {
     let rss = """
       <?xml version="1.0"?><rss version="2.0"><channel><title>Example</title><item>
       <title>Invented soap</title><link>\(address)</link>
-      <description>The feed carried the whole article, at far greater length than the page does.</description>
+      <description>\(description)</description>
       </item></channel></rss>
       """
     let ingestor = FeedIngestor(client: FeedClient { _ in Data(rss.utf8) })

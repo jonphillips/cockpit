@@ -33,7 +33,8 @@ public enum KeptPageOperations {
     return NoteSource(
       contentPieceID: try ContentPiece.find(id).fetchOne(db)?.id,
       title: displayTitle(title, url: url), publisher: publisher(of: url),
-      url: ContentIdentity.normalizedURLString(url), excludesPassageFromExport: excludesPassageFromExport)
+      // The page's own address: its fragment can be where the passage is.
+      url: url.absoluteString, excludesPassageFromExport: excludesPassageFromExport)
   }
 
   @discardableResult
@@ -58,6 +59,20 @@ public enum KeptPageOperations {
       of: id, address: address, html: html, replacing: isFuller, artifactID: artifactID, at: date, in: db)
     try DestinationOperations.addToLibrary(id, at: date, in: db)
     return id
+  }
+
+  /// Whether a Stream's later version of this piece must leave the held text alone. A page Jon kept
+  /// is never shortened. A capture is recorded only on the device that made it, so a Library piece's
+  /// text also never drops to a less complete version on any device.
+  static func protectsHeldText(
+    for id: ContentPiece.ID, against text: String?, completeness: BodyCompleteness?,
+    held: BodyCompleteness?, in db: Database
+  ) throws -> Bool {
+    guard let heldText = try NormalizedTextOperations.text(for: id, in: db) else { return false }
+    let isLessComplete = rank(completeness) < rank(held)
+    let captures = try Artifact.where { $0.contentPieceID.eq(id) && $0.transport.eq(StreamTransport.web) }
+    if try captures.fetchCount(db) > 0 { return isLessComplete || (text?.count ?? 0) < heldText.count }
+    return try isLessComplete && LibraryMembership.find(id).fetchOne(db) != nil
   }
 
   /// A shorter or less complete capture never replaces text already held.
@@ -91,11 +106,9 @@ public enum KeptPageOperations {
       }.execute(db)
       return
     }
+    // `acquiredAt` stays the first keep, which decides whether the capture or a source came first.
     guard replacing else { return }
-    try Artifact.find(capture.id).update {
-      $0.rawSourceText = #bind(html)
-      $0.acquiredAt = #bind(date)
-    }.execute(db)
+    try Artifact.find(capture.id).update { $0.rawSourceText = #bind(html) }.execute(db)
   }
 
   private static func rank(_ completeness: BodyCompleteness?) -> Int {
