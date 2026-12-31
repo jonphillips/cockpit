@@ -43,6 +43,11 @@ struct PendingFindListRow: View {
           Task { await model.dismiss(row.id) }
         }
       }
+      if row.state == .confirmed || row.state == .pending {
+        Button("Send to New York List", systemImage: "list.bullet") {
+          Task { await model.sendToNewYorkList(row.id) }
+        }
+      }
       if canSendToYesChef {
         Button("Send to Yes Chef", systemImage: "arrow.up.forward.app") {
           Task { await model.sendToYesChef(row.id) }
@@ -112,6 +117,7 @@ private struct PendingFindRowLabel: View {
     case .confirmed: "Saved"
     case .referred: "Sent to Yes Chef"
     case .handedOff: "Added to Yes Chef"
+    case .onErrandList: "On your New York list"
     case .declined: "Declined by Yes Chef"
     case .dismissed: "Dismissed"
     }

@@ -5,9 +5,11 @@ import SQLiteData
 public struct PendingFindForContentPieceRequest: CockpitFetchKeyRequest {
   public struct Value: Equatable, Sendable {
     public var find: PendingFind?
+    public var finds: [PendingFind] = []
     public var recipeFind: PendingFind?
-    public init(find: PendingFind? = nil, recipeFind: PendingFind? = nil) {
+    public init(find: PendingFind? = nil, finds: [PendingFind] = [], recipeFind: PendingFind? = nil) {
       self.find = find
+      self.finds = finds
       self.recipeFind = recipeFind
     }
   }
@@ -33,6 +35,7 @@ public struct PendingFindForContentPieceRequest: CockpitFetchKeyRequest {
       ?? recipeFinds.first { $0.state == .confirmed }
     return Value(
       find: finds.first { $0.state == .pending },
+      finds: finds,
       recipeFind: recipeFind
     )
   }

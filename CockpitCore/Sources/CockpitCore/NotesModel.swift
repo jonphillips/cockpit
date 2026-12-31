@@ -1,0 +1,85 @@
+import Dependencies
+import Foundation
+import Observation
+import SQLiteData
+
+public struct NotesRequest: CockpitFetchKeyRequest {
+  public static let observedTables = ["notes", "contentPieces"]
+  public var pieceID: UUID?
+  public var search: String
+  public init(pieceID: UUID? = nil, search: String = "") { self.pieceID = pieceID; self.search = search }
+
+  public struct Value: Equatable, Sendable {
+    public var notes: [Note] = []
+    public var availablePieces: Set<UUID> = []
+    public init() {}
+  }
+
+  public func fetch(_ db: Database) throws -> Value {
+    let all = try Note.all.fetchAll(db)
+    let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+    var result = Value()
+    result.notes = all.filter { note in
+      (pieceID == nil || note.contentPieceID == pieceID) &&
+        (query.isEmpty || [note.passage, note.words].compactMap { $0 }
+          .contains { $0.localizedCaseInsensitiveContains(query) })
+    }.sorted { $0.createdAt == $1.createdAt ? $0.id.uuidString < $1.id.uuidString : $0.createdAt > $1.createdAt }
+    let ids = Set(result.notes.compactMap(\.contentPieceID))
+    result.availablePieces = Set(try ContentPiece.select(\.id).fetchAll(db)).intersection(ids)
+    return result
+  }
+}
+
+@MainActor
+@Observable
+public final class NotesModel {
+  @ObservationIgnored @Dependency(\.defaultDatabase) private var database
+  @ObservationIgnored @Dependency(\.uuid) private var uuid
+  @ObservationIgnored @Dependency(\.date.now) private var now
+  @ObservationIgnored @CockpitFetch public var content = NotesRequest.Value()
+  public let pieceID: UUID?
+  public var search = ""
+  public var errorMessage: String?
+
+  public init(pieceID: UUID? = nil) {
+    self.pieceID = pieceID
+    _content = CockpitFetch(wrappedValue: .init(), NotesRequest(pieceID: pieceID))
+  }
+
+  public func searchChanged() async {
+    do { try await $content.load(NotesRequest(pieceID: pieceID, search: search)) }
+    catch is CancellationError {} catch { errorMessage = error.localizedDescription }
+  }
+
+  @discardableResult
+  public func add(passage: String?, words: String?, source: NoteSource = .init()) async -> Bool {
+    guard let text = NoteText(passage: passage, words: words) else { return false }
+    let id = uuid(), date = now
+    do {
+      try await database.write { db in try NoteOperations.add(text, source: source, id: id, at: date, in: db) }
+      return true
+    } catch { errorMessage = error.localizedDescription; return false }
+  }
+
+  public func keepFind(name: String, kind: String, passage: String, source: NoteSource) async -> Bool {
+    let id = uuid(), date = now
+    do {
+      try await database.write { db in
+        try NoteOperations.keepFind(name: name, kind: kind, passage: passage, source: source,
+          noteID: id, at: date, in: db)
+      }
+      return true
+    } catch { errorMessage = error.localizedDescription; return false }
+  }
+
+  public func edit(_ id: UUID, words: String) async {
+    let date = now
+    do { try await database.write { db in try NoteOperations.editWords(words, for: id, at: date, in: db) }; errorMessage = nil }
+    catch { errorMessage = error.localizedDescription }
+  }
+
+  public func delete(_ id: UUID) async {
+    do { try await database.write { db in try Note.find(id).delete().execute(db) }; errorMessage = nil }
+    catch { errorMessage = error.localizedDescription }
+  }
+}

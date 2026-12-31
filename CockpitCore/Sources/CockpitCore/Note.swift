@@ -1,0 +1,96 @@
+import Foundation
+import SQLiteData
+
+/// A note always contains at least one nonblank field.
+public struct NoteText: Equatable, Sendable {
+  public let passage: String?
+  public let words: String?
+
+  public init?(passage: String?, words: String?) {
+    func clean(_ value: String?) -> String? {
+      guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+      return value
+    }
+    self.passage = clean(passage)
+    self.words = clean(words)
+    guard self.passage != nil || self.words != nil else { return nil }
+  }
+}
+
+public struct NoteSource: Equatable, Sendable {
+  public var contentPieceID: UUID?
+  public var title: String?
+  public var publisher: String?
+  public var url: String?
+  public var excludesPassageFromExport: Bool
+
+  public init(contentPieceID: UUID? = nil, title: String? = nil, publisher: String? = nil,
+    url: String? = nil, excludesPassageFromExport: Bool = false) {
+    self.contentPieceID = contentPieceID
+    self.title = title
+    self.publisher = publisher
+    self.url = url
+    self.excludesPassageFromExport = excludesPassageFromExport
+  }
+
+  public init(row: ContentPieceReaderRequest.Row) {
+    self.init(contentPieceID: row.id, title: row.title, publisher: row.publisher, url: row.canonicalURL,
+      excludesPassageFromExport: row.kind == .email &&
+        (row.emailTreatment == nil || row.emailTreatment == .personal || row.emailTreatment == .transactional))
+  }
+}
+
+@Table("notes")
+public struct Note: Equatable, Identifiable, Sendable {
+  public let id: UUID
+  public var contentPieceID: UUID?
+  public var findID: UUID?
+  public var passage: String?
+  public var words: String?
+  public var sourceTitle: String?
+  public var sourcePublisher: String?
+  public var sourceURL: String?
+  public var excludesPassageFromExport: Bool
+  public let createdAt: Date
+  public var updatedAt: Date
+}
+
+public enum NoteOperations {
+  public static func add(_ text: NoteText, source: NoteSource = .init(), findID: UUID? = nil,
+    id: UUID, at date: Date, in db: Database) throws {
+    let note = Note(id: id, contentPieceID: source.contentPieceID, findID: findID,
+      passage: text.passage, words: text.words, sourceTitle: source.title,
+      sourcePublisher: source.publisher, sourceURL: source.url,
+      excludesPassageFromExport: source.excludesPassageFromExport, createdAt: date, updatedAt: date)
+    try Note.insert { Note.Draft(note) }.execute(db)
+  }
+
+  public static func editWords(_ words: String?, for id: UUID, at date: Date, in db: Database) throws {
+    guard let note = try Note.find(id).fetchOne(db),
+      let text = NoteText(passage: note.passage, words: words) else { throw NoteFailure.empty }
+    try Note.find(id).update {
+      $0.words = #bind(text.words)
+      $0.updatedAt = #bind(date)
+    }.execute(db)
+  }
+
+  public enum NoteFailure: Error { case empty }
+
+  /// Lossless: the note retains the passage independently of future Find refreshes.
+  public static func keepFind(name: String, kind: String, passage: String, source: NoteSource,
+    noteID: UUID, at date: Date, in db: Database) throws {
+    guard let pieceID = source.contentPieceID, let text = NoteText(passage: passage, words: nil),
+      !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+      !kind.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NoteFailure.empty }
+    let id = PendingFindOperations.id(kind: kind, name: name, sourceURL: source.url, for: pieceID)
+    if try PendingFind.find(id).fetchOne(db) == nil {
+      try PendingFind.insert { PendingFind.Draft(PendingFind(id: id, contentPieceID: pieceID,
+        kind: kind, name: name, descriptor: passage, rationale: "", sourceURL: source.url,
+        state: .confirmed)) }.execute(db)
+    } else if let existing = try PendingFind.find(id).fetchOne(db),
+      existing.state == .pending || existing.state == .dismissed {
+      try PendingFindOperations.confirm(id, in: db)
+    }
+    try add(text, source: source, findID: id, id: noteID, at: date, in: db)
+  }
+}

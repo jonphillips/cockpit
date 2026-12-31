@@ -92,6 +92,9 @@ PersonalKnowledgeClaim(id, kind, claim, scope, provenance, teachingID?,
                        status, supersededByID?, createdAt)
 PersonalKnowledgeTeaching(id, contentPieceID, reason, createdAt)
 
+Note(id, contentPieceID?, findID?, passage?, words?, sourceTitle?, sourcePublisher?, sourceURL?,
+     excludesPassageFromExport, createdAt, updatedAt)
+
 PendingFind(id, contentPieceID, kind, name, descriptor, rationale,
             sourceURL, hints, state)
 
@@ -115,6 +118,8 @@ GmailDispositionAttempt(providerID, id, operation, attemptedAt)
   firstDownloadAt?)` is device-local.
 - *Dispatch 4.* `Stream.id` and `InterestArea.id` are derived for new rows. `PersonalKnowledgeClaim` gains `correctsID?`, and
   `TodayAttention` gains `reason`.
+
+Notes sync with loose links to pieces and Finds. A note retains its own source and passage, and must contain passage or words. The export exclusion is fixed at creation for personal, transactional or unclassified mail. A Find sent to the New York list enters onErrandList after the reminder is saved. Cockpit stores no reminder identifier.
 
 `ContentPiece.isSubstantivePrimaryCorrected` marks a value Jon set himself. Judgment never writes over it.
 

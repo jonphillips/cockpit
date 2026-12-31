@@ -7,6 +7,7 @@ public enum PendingFindState: String, Codable, QueryBindable, Sendable {
   case confirmed
   case referred
   case handedOff
+  case onErrandList
   case declined
   case dismissed
 }

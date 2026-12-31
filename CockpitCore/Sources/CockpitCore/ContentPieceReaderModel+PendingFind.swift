@@ -1,3 +1,4 @@
+import Dependencies
 import Foundation
 import SQLiteData
 
@@ -103,5 +104,20 @@ extension ContentPieceReaderModel {
     } catch {
       errorMessage = error.localizedDescription
     }
+  }
+}
+
+extension ContentPieceReaderModel {
+  public var newYorkFinds: [PendingFind] {
+    pendingFindContent.finds.filter { $0.state == .confirmed || $0.state == .pending }
+  }
+
+  public func sendToNewYorkList(_ id: UUID) async {
+    do {
+      @Dependency(\.newYorkListClient) var client
+      @Dependency(\.newYorkListSender) var sender
+      try await sender.send(id, client: client, database: database)
+      errorMessage = nil
+    } catch { errorMessage = error.localizedDescription }
   }
 }
