@@ -80,6 +80,26 @@ struct CockpitMCPTests {
     }
   }
 
+  @Test func oneOversizedNoteComesBackAsAnExcerpt() async throws {
+    var export = fixture
+    export.notes = [.init(date: made, passage: String(repeating: "soap ", count: 30_000))]
+    try await withServer(data: try export.encoded()) { server in
+      let answer = try await call(server, "find_notes", ["query": .string("soap")])
+      #expect(answer.items.count == 1)
+      #expect(answer.truncated)
+      #expect(answer.omittedCount == 0)
+    }
+  }
+
+  @Test(arguments: ["find_notes", "list_finds"])
+  func noErrorNamesAPathOnThisMac(tool: String) async throws {
+    let home = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let result = try await result(CockpitMCPServer.make(home: home), tool)
+    #expect(result.isError)
+    #expect(!result.text.contains(home.lastPathComponent))
+    #expect(!result.text.contains("/"))
+  }
+
   @Test(arguments: [(2, "newer format"), (0, "older format")], ["find_notes", "list_finds", "list_personal_knowledge"])
   func anotherVersionIsAnError(version: (Int, String), tool: String) async throws {
     var export = fixture

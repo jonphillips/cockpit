@@ -4,9 +4,14 @@ import Foundation
 enum ChatExportText {
   private static let removedAddress = "[address removed]"
 
-  /// Trimmed text with every email address replaced.
+  private static let removedPath = "[path removed]"
+
+  /// Trimmed text with every email address and local file path replaced. A path can hold spaces,
+  /// so the rest of its line goes with it.
   static func scrubbed(_ value: String?) -> String? {
-    value?.trimmedNonEmpty?.replacing(addressPattern, with: removedAddress)
+    value?.trimmedNonEmpty?
+      .replacing(pathPattern) { "\($0.output.1)\(removedPath)" }
+      .replacing(addressPattern, with: removedAddress)
   }
 
   /// A mail piece's publisher is its `From` header, so one holding an address is dropped whole.
@@ -27,7 +32,14 @@ enum ChatExportText {
     return normalized
   }
 
+  /// Also matches an address percent-encoded inside a link.
   private static var addressPattern: Regex<Substring> {
-    /[^\s@<>()\[\]"',;:\/?=&]+@[^\s@<>()\[\]"',;:\/?=&]+\.[^\s@<>()\[\]"',;:\/?=&.]+/
+    /[^\s@<>()\[\]"',;:\/?=&]+(?:@|%(?:25)*40)[^\s@<>()\[\]"',;:\/?=&]+\.[^\s@<>()\[\]"',;:\/?=&.]+/
+  }
+
+  /// A `file:` URL or a device path, but not the same words inside a web address.
+  private static var pathPattern: Regex<(Substring, Substring)> {
+    /(^|[\s"'(\[<=:])(?:file:|~\/|\/(?:Users|private|var|Volumes|tmp|Library|Applications|System)\/)[^\n]*/
+      .anchorsMatchLineEndings()
   }
 }

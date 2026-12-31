@@ -119,6 +119,29 @@ struct ChatShareModelTests {
     }
   }
 
+  @Test func turningItBackOnWaitsForTheRemovalToFinish() async throws {
+    try await Fixture.run { fixture in
+      let model = fixture.model()
+      await model.setEnabled(true)
+      let (gate, open) = AsyncStream<Void>.makeStream()
+      fixture.gate = gate
+
+      let off = Task { await model.setEnabled(false) }
+      while fixture.resolutions < 2 { await Task.yield() }
+      await model.setEnabled(true)
+      // The write waits its turn rather than racing the removal.
+      #expect(fixture.resolutions == 2)
+
+      fixture.gate = nil
+      open.finish()
+      await off.value
+
+      #expect(model.isEnabled)
+      #expect(fixture.files().count == 1)
+      #expect(model.errorMessage == nil)
+    }
+  }
+
   private func addNote(_ words: String) async throws {
     @Dependency(\.uuid) var uuid
     let id = uuid()
@@ -134,6 +157,13 @@ private final class Fixture {
   let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
   let defaults = UserDefaults(suiteName: UUID().uuidString)!
   private let state = LockIsolated((resolutions: 0, isUnavailable: false))
+  private let held = LockIsolated<AsyncStream<Void>?>(nil)
+
+  /// While set, finding the folder waits for this stream to end.
+  var gate: AsyncStream<Void>? {
+    get { held.value }
+    set { held.setValue(newValue) }
+  }
 
   var folder: ChatAccessFolder { ChatAccessFolder(containerURL: root, isDevelopment: false) }
   var resolutions: Int { state.value.resolutions }
@@ -147,11 +177,13 @@ private final class Fixture {
     defer { try? FileManager.default.removeItem(at: fixture.root) }
     let folder = fixture.folder
     let state = fixture.state
+    let held = fixture.held
     let resolve: @Sendable () async throws -> ChatAccessFolder = {
       try state.withValue {
         $0.resolutions += 1
         if $0.isUnavailable { throw CocoaError(.fileNoSuchFile) }
       }
+      if let gate = held.value { for await _ in gate {} }
       return folder
     }
     try await withDependencies {

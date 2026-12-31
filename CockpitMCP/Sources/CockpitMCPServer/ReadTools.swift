@@ -57,21 +57,25 @@ enum ReadTools {
     ]
   }
 
-  private static func answer<Item: Encodable & Sendable>(
+  private static func answer<Item: Clippable>(
     _ snapshot: ExportSnapshot, items: [Item], limit: Int?
   ) -> MCPToolResult {
     let limit = min(max(limit ?? defaultLimit, 1), maxLimit)
     var included: [Item] = []
     var bytes = 0
+    var shortened = false
     let encoder = JSONEncoder()
-    for item in items.prefix(limit) {
+    for whole in items.prefix(limit) {
+      let item = whole.clipped()
       bytes += (try? encoder.encode(item).count) ?? 0
       guard bytes <= maxItemBytes else { break }
       included.append(item)
+      shortened = shortened || item != whole
     }
     return .json(ToolAnswer(
       generatedAt: snapshot.value.generatedAt, ageMinutes: snapshot.ageMinutes, device: snapshot.value.device,
-      items: included, truncated: included.count < items.count, omittedCount: items.count - included.count))
+      items: included, truncated: shortened || included.count < items.count,
+      omittedCount: items.count - included.count))
   }
 
   private static func tool(

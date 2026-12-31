@@ -93,6 +93,19 @@ struct ChatExportTests {
     #expect(ChatExportText.webURL(url) == nil)
   }
 
+  @Test(arguments: [
+    ("See https://example.com/contact?to=pat%40example.com", "See https://example.com/contact?to=[address removed]"),
+    ("to=pat%2540example.com", "to=[address removed]"),
+    ("Draft at file:///private/var/mobile/Containers/draft.pdf", "Draft at [path removed]"),
+    ("Saved (/Users/someone/Library/Application Support/x.txt)\nThen lunch", "Saved ([path removed]\nThen lunch"),
+    ("~/Documents/list.txt", "[path removed]"),
+    ("https://example.com/Library/Users/guide", "https://example.com/Library/Users/guide"),
+    ("A profile: the writer's file on soap", "A profile: the writer's file on soap"),
+  ])
+  func textLosesAddressesAndLocalPaths(input: String, expected: String) {
+    #expect(ChatExportText.scrubbed(input) == expected)
+  }
+
   @Test func anAtSignInAPathIsNotAnEmailAddress() {
     #expect(ChatExportText.webURL("https://example.com/@writer/post") == "https://example.com/@writer/post")
   }

@@ -38,21 +38,10 @@ actor CockpitExportStore {
     return ExportSnapshot(value: value, ageMinutes: max(0, Int(now().timeIntervalSince(value.generatedAt) / 60)))
   }
 
+  /// Every failure is reworded here: a system error can carry a path on this Mac, and a tool's
+  /// error goes to the assistant.
   private func latest() async throws -> CockpitChatExport {
-    if reader == nil {
-      let folder = try ChatAccessHelperFolder.existing(
-        containerIdentifier: CockpitChatExport.containerIdentifier, isDevelopment: isDevelopment, home: home)
-      reader = ChatAccessExportReader(folder: folder, materializationDeadline: deadline, materialize: materialize)
-    }
-    let data: Data
-    do {
-      data = try await reader!.readLatest().data
-    } catch ChatAccessExportReaderError.noExport {
-      throw ReadToolError(
-        "No Cockpit export yet. On the iPad, turn on Settings → Share with chat assistants.")
-    } catch ChatAccessExportReaderError.materializationTimedOut {
-      throw ReadToolError("The Cockpit export is still downloading from iCloud. Try again in a minute.")
-    }
+    let data = try await latestData()
     if let cached, cached.data == data { return cached.value }
     do {
       let value = try CockpitChatExport.decode(data)
@@ -63,6 +52,31 @@ actor CockpitExportStore {
         version > CockpitChatExport.currentVersion
           ? "This Cockpit export uses a newer format. Reinstall the Cockpit helper."
           : "This Cockpit export uses an older format. Open Cockpit and tap Refresh in Settings.")
+    } catch {
+      throw ReadToolError("The Cockpit export couldn't be read. Tap Refresh in Cockpit's Settings.")
+    }
+  }
+
+  private func latestData() async throws -> Data {
+    if reader == nil {
+      guard let folder = try? ChatAccessHelperFolder.existing(
+        containerIdentifier: CockpitChatExport.containerIdentifier, isDevelopment: isDevelopment, home: home)
+      else {
+        throw ReadToolError(
+          "This Mac doesn't have Cockpit's iCloud Drive folder yet. Check that iCloud Drive is on, "
+            + "then turn on Settings → Share with chat assistants on the iPad.")
+      }
+      reader = ChatAccessExportReader(folder: folder, materializationDeadline: deadline, materialize: materialize)
+    }
+    do {
+      return try await reader!.readLatest().data
+    } catch ChatAccessExportReaderError.noExport {
+      throw ReadToolError(
+        "No Cockpit export yet. On the iPad, turn on Settings → Share with chat assistants.")
+    } catch ChatAccessExportReaderError.materializationTimedOut {
+      throw ReadToolError("The Cockpit export is still downloading from iCloud. Try again in a minute.")
+    } catch {
+      throw ReadToolError("The Cockpit export couldn't be read. Try again in a minute.")
     }
   }
 }

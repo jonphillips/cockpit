@@ -27,7 +27,7 @@ public final class ChatShareModel {
   @ObservationIgnored private let refresher: ChatAccessExportRefresh
   @ObservationIgnored private var observation: Task<Void, Never>?
   @ObservationIgnored private var pending: Pass?
-  @ObservationIgnored private var isExporting = false
+  @ObservationIgnored private var isBusy = false
   @ObservationIgnored private var idleWaiters: [CheckedContinuation<Void, Never>] = []
   public private(set) var isEnabled: Bool
   private var removalError: String?
@@ -112,12 +112,17 @@ extension ChatShareModel {
     await export(.always)
   }
 
-  /// One write at a time. A request made during one is run after it, so no change is dropped.
+  /// One write or removal at a time. A write asked for during either runs after it, so no change is
+  /// dropped and a removal can't take a newer export with it.
   private func export(_ pass: Pass) async {
     guard isEnabled else { return }
     pending = pending.map { $0.rawValue > pass.rawValue ? $0 : pass } ?? pass
-    guard !isExporting else { return }
-    isExporting = true
+    await writePending()
+  }
+
+  private func writePending() async {
+    guard !isBusy else { return }
+    isBusy = true
     while isEnabled, let next = pending {
       pending = nil
       switch next {
@@ -125,7 +130,11 @@ extension ChatShareModel {
       case .always: await refresher.refresh()
       }
     }
-    isExporting = false
+    finishWork()
+  }
+
+  private func finishWork() {
+    isBusy = false
     let waiters = idleWaiters
     idleWaiters = []
     for waiter in waiters { waiter.resume() }
@@ -153,7 +162,15 @@ extension ChatShareModel {
 
   private func removeExport() async {
     // A write already under way would otherwise put the file back.
-    if isExporting { await withCheckedContinuation { idleWaiters.append($0) } }
+    while isBusy { await withCheckedContinuation { idleWaiters.append($0) } }
+    isBusy = true
+    await deleteExport()
+    finishWork()
+    // Sharing may have been turned back on meanwhile.
+    await writePending()
+  }
+
+  private func deleteExport() async {
     do {
       let folder = try await container.resolveFolder()
       guard !isEnabled else { return }
