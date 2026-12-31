@@ -26,6 +26,8 @@ gates stay, feel gates lapse into daily use, and files are the architect's (jon-
 - **before-sync Dispatch 2:** (risk) Install the Dispatch 2 build on iPad. Part-read yesterday’s tail and dismiss one story → the remaining unread stories are visible. Tap Recompose Tail → unread pieces carry over, dismissed ones do not, and nothing appears twice. ([brief](efforts/archive/before-sync.md))
 - **before-sync Dispatch 4:** (risk) On iPad and iPhone signed into Gmail, Archive a message on iPad and refresh iPhone → gone from Today. Undo on iPad and refresh iPhone → back on Today. ([brief](efforts/archive/before-sync.md))
 - **M7 S-n1, S-n2, S-n3 (one PR):** (risk) iPad. Highlight a product in a newsletter, Keep as Find, then Send to New York List → confirm it appears in Bright Lights for this or the next stay. Check that the email selection menu offers the three actions, and that they still work on the second email you open in Process. ([M7](milestones/M7-notes.md))
+- **M7 S-n4:** (risk) iPad. Tap a link in a subscription newsletter and sign in once → after a relaunch, you are still signed in. With a newsletter set to Trash after reading, open its link and close the browser → the mail is still there until you leave it. ([M7](milestones/M7-notes.md))
+- **M7 S-n5:** (risk) iPad. On a page opened in the Cockpit browser, highlight something and tap Add Note, then highlight again and tap Keep as Find → both take the selection. ([M7](milestones/M7-notes.md))
 
 ## Held and setup
 

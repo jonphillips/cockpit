@@ -6,6 +6,13 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-31 — M7 S-n4, S-n5 — Cockpit’s browser and capture (`m7/s-n4-browser`)
+
+- **Result:** Web links in mail, Open Original and Open on Web open in Cockpit’s own browser, and Library has Browse. On a page, Add Note, Keep as Find, Teach Cockpit and Keep Page use the Reader’s operations; a kept page goes to Library and stays out of Today, Process and Editions.
+- **Verification:** Ran against c7afe80 (pushed to origin/m7/s-n4-browser). Passed: swift test --package-path CockpitCore; scripts/check-drift.sh; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache. Failed: none. 694 CockpitCore tests. No simulator or device driving.
+- **Waits:** no Codex transcript for this branch
+- **Owed:** M7 S-n4, S-n5 (one PR)'s device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-31 — Notes from a highlight, and a New York list (`effort/notes-from-a-highlight-and-a-new`)
 
 - **Result:** Added synced notes and Reader passage actions, with a device-selected Reminders list for Finds.
