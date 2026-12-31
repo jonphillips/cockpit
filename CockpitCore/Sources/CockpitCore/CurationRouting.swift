@@ -227,7 +227,7 @@ public enum CurationRouting {
       ($0.locator, $0)
     })
     var candidatesByContentPieceID: [ContentPiece.ID: [RouteCandidate]] = [:]
-    for artifact in artifacts {
+    for artifact in artifacts where artifact.transport != .web {
       guard let contentPieceID = artifact.contentPieceID else { continue }
       let stream = artifact.streamID.flatMap { streamsByID[$0] }
       candidatesByContentPieceID[contentPieceID, default: []].append(contentsOf: routeCandidates(

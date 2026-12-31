@@ -14,10 +14,10 @@ enum ReaderNoteSheet: Identifiable {
 }
 
 extension ReaderView {
-  var noteSource: NoteSource {
-    // The flag is fixed when the note is made, so a piece that hasn't loaded counts as private.
-    readerModel.row.map(NoteSource.init(row:))
-      ?? NoteSource(contentPieceID: contentPieceID, excludesPassageFromExport: true)
+  var noteSource: NoteSource { readerModel.noteSource }
+
+  func openLink(_ url: URL) {
+    if let url = readerModel.openLink(url) { openURL(url) }
   }
 
   func configureSelectionActions() {
@@ -38,6 +38,8 @@ extension ReaderView {
       }
     } failure: {
       readerModel.errorMessage = $0
+    } openLink: {
+      openLink($0)
     }
   }
 

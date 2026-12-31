@@ -87,10 +87,13 @@ public enum NoteOperations {
 
   public enum NoteFailure: Error { case empty }
 
-  /// Lossless: the note retains the passage independently of future Find refreshes.
-  public static func keepFind(name: String, kind: String, passage: String, source: NoteSource,
-    noteID: UUID, at date: Date, in db: Database) throws {
-    guard let pieceID = source.contentPieceID, let text = NoteText(passage: passage, words: nil),
+  /// Lossless: the note retains the passage independently of future Find refreshes. With nothing
+  /// selected there is no passage to keep, so no note is made.
+  @discardableResult
+  public static func keepFind(name: String, kind: String, passage: String?, source: NoteSource,
+    noteID: UUID, at date: Date, in db: Database) throws -> PendingFind.ID {
+    let text = NoteText(passage: passage, words: nil)
+    guard let pieceID = source.contentPieceID,
       !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       !kind.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NoteFailure.empty }
     let normalize = ContentIdentity.normalizeText
@@ -107,9 +110,10 @@ public enum NoteOperations {
       try PendingFindOperations.confirm(id, in: db)
     } else {
       try PendingFind.insert { PendingFind.Draft(PendingFind(id: id, contentPieceID: pieceID,
-        kind: kind, name: name, descriptor: passage, rationale: "", sourceURL: source.url,
+        kind: kind, name: name, descriptor: text?.passage ?? "", rationale: "", sourceURL: source.url,
         state: .confirmed)) }.execute(db)
     }
-    try add(text, source: source, findID: id, id: noteID, at: date, in: db)
+    if let text { try add(text, source: source, findID: id, id: noteID, at: date, in: db) }
+    return id
   }
 }

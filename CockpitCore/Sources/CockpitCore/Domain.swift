@@ -1,7 +1,9 @@
 import Foundation
 import SQLiteData
 
-public enum StreamTransport: String, Codable, QueryBindable, Sendable { case rss, atom, gmail }
+/// How an Artifact was acquired. `web` is a page Jon kept from Cockpit's browser: no Stream has it,
+/// and it plays no part in composition or routing.
+public enum StreamTransport: String, Codable, QueryBindable, Sendable { case rss, atom, gmail, web }
 
 public enum StreamHandling: String, Codable, QueryBindable, Sendable { case following, listed }
 

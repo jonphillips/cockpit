@@ -48,7 +48,7 @@ struct EditionPlanner: Sendable {
     let newPieceIDs = try newPieceIDs(since: since, ignoringEditionID: ignoringEditionID, excluding: excludedContentPieceIDs, in: db)
 
     let candidatePieceIDs = Array(carriedByPiece.keys) + newPieceIDs
-    let artifactIDs = Set(try Artifact.select(\.contentPieceID).fetchAll(db).compactMap { $0 })
+    let artifactIDs = try Artifact.acquiredContentPieceIDs(in: db)
     let judgedIDs = candidatePieceIDs.filter { artifactIDs.contains($0) }
     let builds = try candidateBuilds(for: judgedIDs, carriedByPiece: carriedByPiece, in: db)
 
@@ -93,7 +93,7 @@ extension EditionPlanner {
       }
     }
     let emails = Set(try ContentPiece.where { $0.kind.eq(ContentKind.email) }.select(\.id).fetchAll(db))
-    let artifacts = Set(try Artifact.select(\.contentPieceID).fetchAll(db).compactMap { $0 })
+    let artifacts = try Artifact.acquiredContentPieceIDs(in: db)
     let essential = try EditionOperations.essentialStreamPieceIDs(in: db)
     let substantive = Set(try ContentPiece.where { $0.isSubstantivePrimary.eq(true) }.select(\.id).fetchAll(db))
     var result: [ContentPiece.ID: EditionCarriedPredecessor] = [:]
@@ -136,8 +136,10 @@ extension EditionPlanner {
     let screened = Set(try Artifact.where {
       $0.transport.neq(StreamTransport.gmail) && $0.streamID.in(screenedStreams.map { $0 as Stream.ID? })
     }.select(\.contentPieceID).fetchAll(db).compactMap { $0 })
+    let kept = try Artifact.keptFirstContentPieceIDs(in: db)
     return candidatePieces.filter {
       screened.contains($0) && !existingEntryPieceIDs.contains($0) && !excludedContentPieceIDs.contains($0)
+        && !kept.contains($0)
     }
   }
 
@@ -156,7 +158,7 @@ extension EditionPlanner {
     guard !pieceIDs.isEmpty else { return [] }
     let rows = try ContentPiece
       .where { $0.id.in(pieceIDs) }
-      .leftJoin(Artifact.all) { $1.contentPieceID.eq($0.id) }
+      .leftJoin(Artifact.all) { $1.contentPieceID.eq($0.id) && $1.transport.neq(StreamTransport.web) }
       .leftJoin(Stream.all) { $1.streamID.eq($2.id) }
       .leftJoin(InterestArea.all) { $2.interestAreaID.eq($3.id) }
       .leftJoin(LocalNormalizedText.all) { $0.id.eq($4.contentPieceID) }

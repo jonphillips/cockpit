@@ -19,8 +19,14 @@ public final class ContentPieceListModel {
   /// Later and Library are browse destinations; their list is the useful compact-width column.
   public var preferredCompactColumn: CompactNavigationColumn = .sidebar
   public var errorMessage: String?
+  public var browser: BrowserModel?
 
   public init() {}
+
+  /// Browse opens with nothing loaded, and comes from no mail.
+  public func browseButtonTapped() {
+    browser = BrowserModel(url: nil, excludesPassageFromExport: false)
+  }
 
   public var rows: [ContentPieceListRequest.Row] {
     content.rows.filter {

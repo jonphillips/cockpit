@@ -1,11 +1,11 @@
-# Next Up — Cockpit’s browser and capture
+# Next Up — Chat assistants read notes, Finds and Personal Knowledge
 
-**Slices:** M7 · S-n4, S-n5 (one PR)
+**Slices:** M7 · S-n6
 
-**Briefs:** [M7-notes.md](milestones/M7-notes.md) § Standing rules and S-n4–S-n5; DECISIONS §47
+**Briefs:** [M7-notes.md](milestones/M7-notes.md) § Standing rules and S-n6; DECISIONS §47
 
 **Done when:** per the briefs
 
 **Owed:** see [device-passes.md](device-passes.md)
 
-**Notes:** Preserve the email reader’s disabled content JavaScript and defer on-leave actions until the piece is closed.
+**Notes:** A note's `excludesPassageFromExport` is the only record that the browser was opened from private mail; a kept page and a Find made with nothing selected carry none, so the brief says what such a Find exports.

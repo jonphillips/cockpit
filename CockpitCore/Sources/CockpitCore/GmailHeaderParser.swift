@@ -29,6 +29,20 @@ enum GmailHeaderParser {
     return header.split(separator: ",").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
   }
 
+  /// The first `https` address in a header such as `<mailto:…>, <https://…>`. A folded header can leave
+  /// white space inside the angle brackets, which is not part of the address.
+  static func webAddress(from header: String?) -> URL? {
+    guard let header else { return nil }
+    let bracketed = header.matches(of: /<([^<>]*)>/).map { String($0.output.1) }
+    for candidate in bracketed.isEmpty ? [header] : bracketed {
+      guard let url = URL(string: candidate.filter { !$0.isWhitespace }, encodingInvalidCharacters: false),
+        url.scheme?.lowercased() == "https", url.host()?.isEmpty == false
+      else { continue }
+      return url
+    }
+    return nil
+  }
+
   /// A stable sender address is the narrow correction key for S5. It deliberately avoids turning
   /// a broader domain/reputation heuristic into durable state.
   static func senderKey(from header: String?) -> String? {

@@ -12,8 +12,8 @@ that shows decides what structure notes need. Don't add kinds, tags, or ratings 
 - [x] S-n1 — Notes: the table, adding from selected text, a piece's notes, and All Notes
 - [x] S-n2 — Keep as Find and Teach Cockpit from selected text
 - [x] S-n3 — Send a Find to the New York list
-- [ ] S-n4 — Links and mail open in Cockpit's browser
-- [ ] S-n5 — Act on a web page, and keep it
+- [x] S-n4 — Links and mail open in Cockpit's browser
+- [x] S-n5 — Act on a web page, and keep it
 - [ ] S-n6 — Chat assistants read notes, Finds and Personal Knowledge
 
 **Dispatch 1** (branch `m7/s-n1-notes`): S-n1, S-n2, S-n3.
@@ -140,7 +140,9 @@ Galavant and Yes Chef are the working references for an iOS app with no Mac pres
   export.
 - The export holds notes, Finds in `confirmed` or `onErrandList`, and current Personal Knowledge claims. No mail body, sender,
   address, or internal path. For a note with `excludesPassageFromExport`, only the words and date: a note with no words is left out.
-  For a Find from private mail, or whose piece this device doesn't hold, only its name and kind.
+  For a Find from private mail, or whose piece this device doesn't hold, only its name and kind. The same goes for a Find on an
+  article no Stream delivered to this device (a page kept in the browser), unless it has a note and none of its notes sets
+  `excludesPassageFromExport`: nothing else records that the browser was opened from private mail.
 - A `CockpitMCP` helper offers three read-only tools: `find_notes`, `list_finds`, `list_personal_knowledge`. It stages and writes
   nothing.
 - Needs the iCloud Documents entitlement and a ubiquity container: name the portal step for Jon in the PR. Take the next free port

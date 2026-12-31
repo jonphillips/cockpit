@@ -11,22 +11,33 @@ final class EmailSelectionWebView: WKWebView {
   private var selectionOwner: UUID?
   private var selectionAction: ((ReaderSelectionAction, String) -> Void)?
   private var selectionFailure: ((String) -> Void)?
+  private var linkAction: ((URL) -> Void)?
 
   func setSelectionActions(
-    owner: UUID, action: @escaping (ReaderSelectionAction, String) -> Void, failure: @escaping (String) -> Void
+    owner: UUID, action: @escaping (ReaderSelectionAction, String) -> Void, failure: @escaping (String) -> Void,
+    openLink: @escaping (URL) -> Void
   ) {
     selectionOwner = owner
     selectionAction = action
     selectionFailure = failure
+    linkAction = openLink
+  }
+
+  /// False when no Reader owns the view, so the link still goes somewhere.
+  func openLink(_ url: URL) -> Bool {
+    guard let linkAction else { return false }
+    linkAction(url)
+    return true
   }
 
   /// Readers can share this view, and SwiftUI runs the next Reader's `onAppear` before the last one's
-  /// `onDisappear`, so only the current owner clears. Both closures hold the Reader, which holds this view.
+  /// `onDisappear`, so only the current owner clears. The closures hold the Reader, which holds this view.
   func clearSelectionActions(owner: UUID) {
     guard selectionOwner == owner else { return }
     selectionOwner = nil
     selectionAction = nil
     selectionFailure = nil
+    linkAction = nil
   }
 
   override func buildMenu(with builder: any UIMenuBuilder) {

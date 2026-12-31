@@ -160,7 +160,14 @@ extension FeedIngestor {
     let kind = FeedContentKind.infer(from: entry.canonicalURL)
     let creator = entry.creator ?? existing?.creator
     let publishedAt = entry.publishedAt ?? existing?.publishedAt
-    let completeness = BodyCompletenessDetector.detect(entry: entry) ?? existing?.bodyCompleteness
+    var text = entry.normalizedText
+    var completeness = BodyCompletenessDetector.detect(entry: entry) ?? existing?.bodyCompleteness
+    if try KeptPageOperations.protectsHeldText(
+      for: id, against: text, completeness: completeness, held: existing?.bodyCompleteness, in: db)
+    {
+      text = nil
+      completeness = existing?.bodyCompleteness
+    }
     let piece: ContentPiece
     if let existing {
       try updateSourceFields(
@@ -174,7 +181,7 @@ extension FeedIngestor {
         createdAt: acquiredAt)
       try ContentPiece.insert { ContentPiece.Draft(piece) }.execute(db)
     }
-    if let text = entry.normalizedText, try NormalizedTextOperations.text(for: id, in: db) != text {
+    if let text, try NormalizedTextOperations.text(for: id, in: db) != text {
       try NormalizedTextOperations.store(text, for: id, in: db)
     }
     try NormalizedTextOperations.supplyLibraryTextIfMissing(for: id, in: db)
