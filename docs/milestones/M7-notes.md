@@ -9,9 +9,9 @@ that shows decides what structure notes need. Don't add kinds, tags, or ratings 
 
 ## Ledger
 
-- [ ] S-n1 — Notes: the table, adding from selected text, a piece's notes, and All Notes
-- [ ] S-n2 — Keep as Find and Teach Cockpit from selected text
-- [ ] S-n3 — Send a Find to the New York list
+- [x] S-n1 — Notes: the table, adding from selected text, a piece's notes, and All Notes
+- [x] S-n2 — Keep as Find and Teach Cockpit from selected text
+- [x] S-n3 — Send a Find to the New York list
 - [ ] S-n4 — Links and mail open in Cockpit's browser
 - [ ] S-n5 — Act on a web page, and keep it
 - [ ] S-n6 — Chat assistants read notes, Finds and Personal Knowledge
