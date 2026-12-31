@@ -10,6 +10,8 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 ## Live
 
+- [tests-off-the-real-clock.md](tests-off-the-real-clock.md) — **Dispatched** (Dispatch 1) · Morning prep's tests and the Edition timeout test
+  stop spending real seconds, so a slow CI runner can't fail or hang them.
 - [offer-watch.md](offer-watch.md) — **Blocked** (the S-w2 filter trial) · A read-only client on Jon's Mac alerts his iPad and iPhone about
   mail from senders he lists, then adds an on-device filter for other offers and polling of restaurants' own sites,
   each proven silently first.
