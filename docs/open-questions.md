@@ -6,6 +6,14 @@ moves it into a milestone or effort and sets `docs/NEXT_UP.md`.
 
 ## Candidates
 
+- **Capture browser (DECISIONS §47, next after M7).** The shape is decided; the brief isn't written. Start from
+  `WebExtractorKit`'s `WebBrowserView`. To settle in the brief: whether keeping a page runs a Find extraction (a new on-demand model
+  call, so `JUDGMENT-CONTRACT.md` changes); how a captured URL shares identity with the same piece from a feed or mail (ADR-0001
+  D3); what body text is kept and whether it syncs; and whether a subscription login survives in the browser.
+- **A newsletter's back catalog (2026-12-31).** Waits on whether its author will send their post export. If they do, an import pulls
+  out Finds for review and only what Jon picks goes to Library. It never enters Today or Process. Without the files, nothing: no
+  scraping.
+- **A place Find → Bright Lights or Galavant (2026-12-31).** A second receiver, so it reopens APP-FAMILY-INTERACTION §7.
 - **Sync rollout: what's current, and how much of it (found 2026-12-11).** CloudKit sync has never been enabled on
   the iPad (`CockpitCloudKitSyncEnabled` is unset). The stopped SyncEngine still queues a pending change for every
   synced-row change, and nothing drains them. On 2026-12-11 that was 38,391 rows (22 MB). On SQLiteData 1.12.0 each one
@@ -20,7 +28,7 @@ moves it into a milestone or effort and sets `docs/NEXT_UP.md`.
      - The build that turns sync on must have it on from its first launch. A new install that starts with sync off writes its own feeds
        and stories before it downloads anything.
      - The iPad goes first, and claims composing. The iPhone's Cockpit is deleted and installed fresh, never updated into sync.
-     - CloudKit schema for the new tables: `sharedContentPieces`, `composingDevices`, `listedPieceMarks` and the four settings
+     - CloudKit schema for the new tables: `sharedContentPieces`, `composingDevices`, `listedPieceMarks`, `notes` (M7) and the four settings
        (jon-platform `persistence-and-sync.md` § Adding a synced table or column).
      - Check on real devices: a new install waits and then matches the iPad; a sign-out and back in keeps Today; Compose on This iPhone
        moves the job; saving a record iCloud already has answers `serverRecordChanged`, which the hunt assumed and never measured.

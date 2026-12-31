@@ -37,6 +37,7 @@ Edition, the finite rolling newspaper materialized once per day, is a domain ent
 - **Artifact** — concrete source material Cockpit received, fetched, or imported, with provenance and provider identity where applicable.
 - **ContentPiece** — Cockpit's stable representation of a distinct piece of published or received material: article, newsletter issue, video, podcast episode, report, PDF, and similar authored content.
 - **Find** — something valuable Cockpit identifies within or because of a ContentPiece. Finds are candidates for specialist Jon Universe apps, not Library contents.
+- **Note** — Jon's own record: a highlighted passage, his words, or both. Not a ContentPiece, a Find, or Personal Knowledge (DECISIONS §47).
 - **Source** — upstream provider material, authoritative originals, provenance, and provider-side actions. Do not use `Source` as a synonym for Stream.
 - **Personal Knowledge** — durable explicit understanding of Jon, currently organized coarsely as Fact, Taste, and Interest.
 - **Current Context** — temporary situational information that may affect relevance but is not Personal Knowledge.

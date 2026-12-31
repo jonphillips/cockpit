@@ -1880,6 +1880,43 @@ destroy Today, the Undo log and every Artifact, none of which sync.
 
 ---
 
+## 47. Notes, a New York list, read access for chat assistants, then capture — RESOLVED when its plan PR merges (2026-12-31, Jon)
+
+**Evidence.** Jon wants Cockpit to be more than a mail processor: a knowledge base, and a home for taste that falls outside music and
+travel. While reading a newsletter he wants to mark a passage and do something with it. His latest example was a toiletry to try in
+New York, which had nowhere to go. He also wants to get his opinions out of his head so AI tools can use them, without yet knowing
+what shape that takes.
+
+**Decision.**
+
+- **A Note is Jon's own record:** a passage he highlighted, words of his own, or both, with a date. It comes from a ContentPiece or
+  stands alone. It has no score, and no model writes one. It keeps its own copy of the passage and of where it came from, so it
+  survives whatever happens to the piece.
+- **A Note is not anything else.** It isn't in Library (§3 stands), it isn't a Find, and it isn't Personal Knowledge. Saving a note
+  teaches Cockpit nothing; Teach Cockpit stays the only way in (§8).
+- **Selected text offers three actions:** Add Note, Keep as Find, and Teach Cockpit. The email reader comes first. Cockpit never paints
+  a highlight into an email (§25).
+- **A Find can go to a New York list.** Jon picks one Reminders list, the shared one Bright Lights already reads for errands
+  (bright-lights ADR-0008), and Cockpit writes a reminder into it. Nothing else follows: no due date, no completion tracking, no task
+  screen. Cockpit is still not a task manager.
+- **Chat assistants can read, not write.** A read-only helper on the Mac (jon-platform ADR-0007, Amendment 1) offers notes, kept
+  Finds, and current Personal Knowledge claims. It never offers a mail body or a sender's address. From personal or transactional
+  mail, only Jon's own words and a Find's name and kind leave the device. Sharing is off until Jon turns it on.
+- **Capture comes next:** an in-app browser that keeps the page on screen when Jon taps. It is a separate place from the Reader, which
+  stays "not a browser" (§20). A captured page goes to Library and never enters Today, Process or an Edition. Cockpit follows no link
+  and reads no page Jon didn't open. Daily links (§29) don't change. It gets its own brief.
+
+**Why not something else.** A share extension first: the shared browser already exists, and an extension is a second target that has to
+share the store. A new app-to-app handoff for the New York list: Reminders already connects the two apps. Painting highlights into
+mail: it breaks §25. A scraper for a subscription's back issues: Substack's terms forbid it.
+
+**Still out.** Importing a newsletter's back catalog. Sending places to Bright Lights or Galavant. Notes a model proposes. Sharing
+notes with another person. Highlighting text in the RSS reader.
+
+**Amends.** §45: a ContentPiece with a Note also matters, and syncs. Brief: `docs/milestones/M7-notes.md`.
+
+---
+
 # Deliberately deferred decisions
 
 These are **not unresolved blockers**. They should wait for implementation/use evidence.
