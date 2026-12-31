@@ -132,7 +132,7 @@ Notes sync with loose links to pieces and Finds. A note retains its own source a
 **The chat export** (DECISIONS §47) is a versioned file per device in the app's iCloud Drive container, written only
 while Share with chat assistants is on for that device and removed when it's turned off. `CockpitMCP` reads it and
 writes nothing. It holds notes, `confirmed` and `onErrandList` Finds, and current claims, with no IDs, mail bodies,
-senders, addresses or paths.
+senders, addresses or paths. Setup is in [chat-access-setup.md](chat-access-setup.md).
 
 - A note with `excludesPassageFromExport`, or on mail that is now personal, transactional or unclassified, gives only
   its words and date. With no words it's left out.
