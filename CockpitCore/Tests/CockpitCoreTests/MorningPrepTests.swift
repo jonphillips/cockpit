@@ -262,11 +262,13 @@ struct MorningPrepTests {
       lastMailSync: { nil }, syncMail: { await gate.pause(); return 1 },
       lastFeedPoll: { nil }, pollFeeds: { _, _ in (1, 1) }, processOffers: { _ in (1, 0) })
     let timeoutSleep = ManualSleep()
+    let receivedDuration = Mutex<Duration?>(nil)
     let didTimeout = Mutex(false)
     let model = MorningPrep(client: client, store: .inMemory(), now: {
       Date(timeIntervalSince1970: 100 + (didTimeout.withLock { $0 } ? 0.02 : 0))
     }, clock: .init(
       now: { ContinuousClock().now }, sleep: { duration in
+        receivedDuration.withLock { $0 = duration }
         try await timeoutSleep.sleep(duration)
         didTimeout.withLock { $0 = true }
       }))
@@ -278,6 +280,7 @@ struct MorningPrepTests {
     await timeoutSleep.fire()
     let joined = await joining.value
 
+    #expect(receivedDuration.withLock { $0 } == .milliseconds(20))
     #expect(joined.outcome == .joined)
     #expect(joined.mail == .outOfTime)
     #expect(joined.feeds == .outOfTime)
