@@ -6,6 +6,12 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-31 — Tests stop racing the real clock (`effort/tests-off-the-real-clock`)
+
+- **Result:** Injected one clock for MorningPrep deadline reads and sleeps, made the Edition timeout controllable in its regression test, and removed real-time waits from the dispatch tests.
+- **Verification:** Ran against aa35d2a (pushed to origin/effort/tests-off-the-real-clock). Passed: swift test --package-path CockpitMCP; swift test --package-path CockpitCore; scripts/check-drift.sh; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache. Failed: none. scripts/verify passed: lint/build, 728 CockpitCore tests, 10 CockpitMCP tests; fast-clock probe passed all 32 MorningPrep tests.
+- **Waits:** 10 polls (0 short), 0.8M of 6.0M input
+
 ## 2026-12-31 — M7 S-n6 — Chat assistants read notes, Finds and Personal Knowledge (`m7/s-n6-chat-read`)
 
 - **Result:** Settings gains Share with chat assistants; while it's on the app writes an export to iCloud Drive, and the new CockpitMCP helper offers find_notes, list_finds and list_personal_knowledge, read-only.

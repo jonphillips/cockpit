@@ -3,7 +3,7 @@
 Status: Dispatched
 Summary: Morning prep's tests, and the one Edition timeout test, stop spending real seconds, so a slow CI runner can't fail or hang them. Morning prep's time budget reads and waits on one injected clock, which tests hold still or fire themselves. The app's budgets and timeouts don't change. No schema, sync, or sharing change.
 
-Takes the *MorningPrep tests on the real clock* line in [bugs.md](../bugs.md) (found in #206). If a step seems to need a budget, a
+Takes the *MorningPrep tests on the real clock* line in [bugs.md](../../bugs.md) (found in #206). If a step seems to need a budget, a
 timeout or a stage's behaviour to change, stop and raise a `question-for-architect`.
 
 ## Evidence (architect, 2026-12-31, at f654de5)
