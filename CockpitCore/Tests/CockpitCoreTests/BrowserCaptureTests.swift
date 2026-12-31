@@ -398,6 +398,42 @@ struct BrowserCaptureTests {
     #expect(saved.allSatisfy { $0.excludesPassageFromExport })
   }
 
+  @Test("A kept page doesn't record its session, so its Reader and Open Original count as private")
+  func aKeptPageIsPrivateInTheReader() async throws {
+    await browser().keepPageTapped(page())
+
+    let reader = try await reader()
+    #expect(reader.noteSource.excludesPassageFromExport)
+    #expect(reader.openLink(URL(string: address)!) == nil)
+    #expect(reader.browser?.excludesPassageFromExport == true)
+  }
+
+  @Test(arguments: [true, false])
+  func aBrowserNoteDecidesForAKeptPage(isPrivate: Bool) async throws {
+    let browser = BrowserModel(url: URL(string: address), excludesPassageFromExport: isPrivate)
+    // Made before the page is kept, so only its address ties it to the piece.
+    await browser.addNoteTapped(page(url: address + "#part", selection: "soap"))
+    #expect(await browser.saveNote(try noteCapture(browser), words: ""))
+    await browser.keepPageTapped(page())
+
+    #expect(try await reader().noteSource.excludesPassageFromExport == isPrivate)
+  }
+
+  @Test func onePrivateNoteOutweighsAPublicOneInTheReader() async throws {
+    for isPrivate in [false, true] {
+      let browser = BrowserModel(url: URL(string: address), excludesPassageFromExport: isPrivate)
+      await browser.keepFindTapped(page(selection: "soap"))
+      #expect(await browser.saveFind(try findCapture(browser), name: "Soap", kind: "product"))
+    }
+    #expect(try await reader().noteSource.excludesPassageFromExport)
+  }
+
+  @Test func aKeptPageAStreamDeliveredIsPublicInTheReader() async throws {
+    await browser().keepPageTapped(page())
+    #expect(try await ingestFeed() == pieceID)
+    #expect(try await !reader().noteSource.excludesPassageFromExport)
+  }
+
   @Test func nothingIsSavedWithoutAWebPageOrReadableText() async throws {
     let browser = browser()
     await browser.keepPageTapped(page(url: "about:blank"))
@@ -426,6 +462,12 @@ struct BrowserCaptureTests {
 
   private func browser() -> BrowserModel {
     BrowserModel(url: URL(string: address), excludesPassageFromExport: false)
+  }
+
+  private func reader() async throws -> ContentPieceReaderModel {
+    let reader = ContentPieceReaderModel(contentPieceID: pieceID)
+    try await reader.$content.load()
+    return reader
   }
 
   private func page(

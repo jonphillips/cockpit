@@ -67,6 +67,8 @@ struct SettingsView: View {
           }
         }
 
+        ChatShareSettingsSection()
+
         Section("Intelligence") {
           NavigationLink(value: SettingsRoute.ai) {
             Label("AI Settings", systemImage: "brain")

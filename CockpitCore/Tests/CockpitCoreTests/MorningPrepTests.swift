@@ -382,7 +382,9 @@ struct MorningPrepTests {
       },
       lastFeedPoll: { nil }, pollFeeds: { _, _ in (1, 1) },
       processOffers: { _ in (0, 0) })
-    let model = MorningPrep(client: client, store: .inMemory())
+    // Unattended runs have a time budget. A clock that stands still keeps a slow test host from spending it.
+    let instant = ContinuousClock().now
+    let model = MorningPrep(client: client, store: .inMemory(), monotonicNow: { instant })
 
     let failed = await model.run(.init(trigger: .automation))
     let retried = await model.run(.init(trigger: .automation))

@@ -35,8 +35,8 @@ public struct NoteSource: Equatable, Sendable {
 
   public init(row: ContentPieceReaderRequest.Row) {
     self.init(contentPieceID: row.id, title: row.title, publisher: row.publisher, url: row.canonicalURL,
-      excludesPassageFromExport: row.kind == .email &&
-        (row.emailTreatment == nil || row.emailTreatment == .personal || row.emailTreatment == .transactional))
+      excludesPassageFromExport: row.mayBePrivatePage
+        || (row.kind == .email && EmailTreatment.withholdsPassage(row.emailTreatment)))
   }
 }
 
@@ -66,6 +66,18 @@ public struct Note: Equatable, Identifiable, Sendable {
     excludesPassageFromExport = source.excludesPassageFromExport
     createdAt = date
     updatedAt = date
+  }
+}
+
+extension Note {
+  /// The piece it's linked to, and the one its web address would have: a note made without keeping the
+  /// page has only the address.
+  var sourcePieceIDs: Set<ContentPiece.ID> {
+    var ids = Set([contentPieceID].compactMap { $0 })
+    if let url = sourceURL.flatMap({ URL(string: $0) }), KeptPageOperations.isWebPage(url) {
+      ids.insert(KeptPageOperations.pieceID(for: url))
+    }
+    return ids
   }
 }
 

@@ -25,6 +25,14 @@ public enum KeptPageOperations {
     return (scheme == "http" || scheme == "https") && url.host()?.isEmpty == false
   }
 
+  /// Whether a piece may be a page kept in a browser opened from private mail. No kept page records that, so
+  /// one no Stream delivered here is presumed private unless its notes all come from public sessions.
+  static func mayBePrivatePage(_ id: ContentPiece.ID, kind: ContentKind, artifacts: [Artifact], in db: Database) throws -> Bool {
+    guard kind != .email, !artifacts.contains(where: { $0.transport != .web }) else { return false }
+    let notes = try Note.fetchAll(db).filter { $0.sourcePieceIDs.contains(id) }
+    return notes.isEmpty || notes.contains(where: \.excludesPassageFromExport)
+  }
+
   /// Where a note made on this page came from. It links to a piece only when Cockpit already holds one.
   public static func noteSource(
     url: URL, title: String, excludesPassageFromExport: Bool, in db: Database

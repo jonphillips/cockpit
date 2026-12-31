@@ -1,7 +1,8 @@
 # Verification
 
 Run `scripts/verify` before marking a PR ready. It always runs the compile-and-lint tier
-(`scripts/check-drift.sh`) and runs `CockpitCore` tests when the package changed. Use
+(`scripts/check-drift.sh`), runs `CockpitCore` tests when that package changed, and runs
+`CockpitMCP` tests when it or `CockpitCore` changed. CI runs only the `CockpitCore` tests. Use
 `scripts/verify --full` to run both tiers regardless of the diff; the nightly run uses this form.
 `~/code/jon-platform/scripts/ran --required` checks the run record; closeout runs it.
 While iterating, run the narrowest relevant test through `~/code/jon-platform/scripts/quiet-run`.

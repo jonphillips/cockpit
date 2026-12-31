@@ -56,7 +56,8 @@ targets:
         aps-environment: development
         com.apple.security.application-groups: [group.com.jonphillips.cockpit-yeschef]
         com.apple.developer.icloud-container-identifiers: [iCloud.com.jonphillips.cockpit]
-        com.apple.developer.icloud-services: [CloudKit]
+        com.apple.developer.icloud-services: [CloudKit, CloudDocuments]
+        com.apple.developer.ubiquity-container-identifiers: [iCloud.com.jonphillips.cockpit]
         com.apple.developer.usernotifications.time-sensitive: true
     info:
       path: CockpitApp/Info.plist

@@ -14,7 +14,7 @@ that shows decides what structure notes need. Don't add kinds, tags, or ratings 
 - [x] S-n3 — Send a Find to the New York list
 - [x] S-n4 — Links and mail open in Cockpit's browser
 - [x] S-n5 — Act on a web page, and keep it
-- [ ] S-n6 — Chat assistants read notes, Finds and Personal Knowledge
+- [x] S-n6 — Chat assistants read notes, Finds and Personal Knowledge
 
 **Dispatch 1** (branch `m7/s-n1-notes`): S-n1, S-n2, S-n3.
 **Dispatch 2** (branch `m7/s-n4-browser`): S-n4, S-n5.

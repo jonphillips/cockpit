@@ -7,7 +7,7 @@ cd "$fixture"
 git init -q
 git config user.name Fixture
 git config user.email fixture@example.com
-mkdir -p scripts CockpitApp CockpitCore
+mkdir -p scripts CockpitApp CockpitCore CockpitMCP
 cp "$root/scripts/verify" scripts/
 echo base > base
 git add .
@@ -26,9 +26,14 @@ check --list
 echo app > CockpitApp/App.swift
 check --list
 echo core > CockpitCore/Core.swift
-expected=$'scripts/check-drift.sh\nswift test --package-path CockpitCore'
+expected=$'scripts/check-drift.sh\nswift test --package-path CockpitCore\nswift test --package-path CockpitMCP'
 check --list
 rm CockpitCore/Core.swift
+echo helper > CockpitMCP/Helper.swift
+expected=$'scripts/check-drift.sh\nswift test --package-path CockpitMCP'
+check --list
+rm CockpitMCP/Helper.swift
+expected=$'scripts/check-drift.sh\nswift test --package-path CockpitCore\nswift test --package-path CockpitMCP'
 check --full --list
 # Deletions and renames out of the package must still select its tests.
 echo core > CockpitCore/Core.swift

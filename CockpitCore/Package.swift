@@ -18,6 +18,7 @@ let package = Package(
     .package(url: "https://github.com/pointfreeco/swift-sharing", from: "2.0.0"),
     .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.0.0"),
     .package(url: "https://github.com/pointfreeco/swift-structured-queries", from: "0.31.0"),
+    .package(path: "../../jon-platform/packages/ChatAccessKit"),
     .package(path: "../../jon-platform/packages/CloudSyncKit"),
     .package(path: "../../jon-platform/packages/LLMClientKit"),
     .package(url: "https://github.com/pointfreeco/swift-custom-dump", from: "1.0.0"),
@@ -27,6 +28,7 @@ let package = Package(
     .target(
       name: "CockpitCore",
       dependencies: [
+        .product(name: "ChatAccessKit", package: "ChatAccessKit"),
         .product(name: "CloudSyncKit", package: "CloudSyncKit"),
         .product(name: "Dependencies", package: "swift-dependencies"),
         .product(name: "LLMClientKit", package: "LLMClientKit"),
@@ -61,6 +63,7 @@ let package = Package(
         "CockpitCore",
         "OfferWatchSupport",
         "JudgmentFixtureSupport",
+        .product(name: "ChatAccessKit", package: "ChatAccessKit"),
         .product(name: "CustomDump", package: "swift-custom-dump"),
         .product(name: "DependenciesTestSupport", package: "swift-dependencies"),
       ],

@@ -32,6 +32,7 @@ struct CockpitApp: App {
       Group {
         if startup.ready {
           CockpitRootView(offerAlerts: appDelegate.offerAlertsModel, startup: startup)
+            .modifier(ChatShareLifecycle())
         } else if let error = startup.error {
           ContentUnavailableView {
             Label("Couldn’t get your things from iCloud", systemImage: "icloud.slash")

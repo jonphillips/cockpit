@@ -127,7 +127,20 @@ Library membership carries that rule to the other devices. A shorter or less com
 feed description under 100 words doesn't count as fuller. A Stream's later version never shortens a kept page or any Library piece, or
 lowers its completeness.
 
-Notes sync with loose links to pieces and Finds. A note retains its own source and passage, and must contain passage or words. The export exclusion is fixed at creation for personal, transactional or unclassified mail. A Find sent to the New York list enters onErrandList after the reminder is saved. Cockpit stores no reminder identifier.
+Notes sync with loose links to pieces and Finds. A note retains its own source and passage, and must contain passage or words. The export exclusion is fixed at creation for personal, transactional or unclassified mail. A kept page doesn't record whether its browser was opened from such mail, so in the Reader a non-mail piece no Stream delivered here counts as private, for its notes and for a browser opened from it, unless it has notes and none of them is excluded. A Find sent to the New York list enters onErrandList after the reminder is saved. Cockpit stores no reminder identifier.
+
+**The chat export** (DECISIONS §47) is a versioned file per device in the app's iCloud Drive container, written only
+while Share with chat assistants is on for that device and removed when it's turned off. `CockpitMCP` reads it and
+writes nothing. It holds notes, `confirmed` and `onErrandList` Finds, and current claims, with no IDs, mail bodies,
+senders, addresses or paths. Setup is in [chat-access-setup.md](chat-access-setup.md).
+
+- A note with `excludesPassageFromExport`, or on mail that is now personal, transactional or unclassified, gives only
+  its words and date. With no words it's left out.
+- A Find gives only its name and kind when it comes from such mail, its piece isn't on this device, or any note on
+  it or its page excludes the passage. So does a Find on a non-mail piece that no Stream delivered here, unless the
+  Find has a note.
+- A publisher from mail is a sender, so it's never exported. A URL with a query, user or email address is left out,
+  as is a Find's URL taken from mail.
 
 `ContentPiece.isSubstantivePrimaryCorrected` marks a value Jon set himself. Judgment never writes over it.
 

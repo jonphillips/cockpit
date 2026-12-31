@@ -132,7 +132,7 @@ extension ContentPieceListRequest {
   public static var observedTables: [String] { ["contentPieces", "artifacts", "streams", "laterMemberships", "libraryMemberships"] }
 }
 extension ContentPieceReaderRequest {
-  public static var observedTables: [String] { ["contentPieces", "artifacts", "laterMemberships", "libraryMemberships", "localNormalizedTexts", "localAvailabilities"] }
+  public static var observedTables: [String] { ["contentPieces", "artifacts", "laterMemberships", "libraryMemberships", "localNormalizedTexts", "localAvailabilities", "notes"] }
 }
 extension CurrentEditionRequest {
   public static var observedTables: [String] { ["editions", "editionEntries", "contentPieces"] }
