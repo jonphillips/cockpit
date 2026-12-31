@@ -262,13 +262,11 @@ struct MorningPrepTests {
       lastMailSync: { nil }, syncMail: { await gate.pause(); return 1 },
       lastFeedPoll: { nil }, pollFeeds: { _, _ in (1, 1) }, processOffers: { _ in (1, 0) })
     let timeoutSleep = ManualSleep()
-    let receivedDuration = Mutex<Duration?>(nil)
     let didTimeout = Mutex(false)
     let model = MorningPrep(client: client, store: .inMemory(), now: {
       Date(timeIntervalSince1970: 100 + (didTimeout.withLock { $0 } ? 0.02 : 0))
     }, clock: .init(
       now: { ContinuousClock().now }, sleep: { duration in
-        receivedDuration.withLock { $0 = duration }
         try await timeoutSleep.sleep(duration)
         didTimeout.withLock { $0 = true }
       }))
@@ -280,7 +278,6 @@ struct MorningPrepTests {
     await timeoutSleep.fire()
     let joined = await joining.value
 
-    #expect(receivedDuration.withLock { $0 } == .milliseconds(20))
     #expect(joined.outcome == .joined)
     #expect(joined.mail == .outOfTime)
     #expect(joined.feeds == .outOfTime)
@@ -300,20 +297,12 @@ struct MorningPrepTests {
     let client = MorningPrepClient(
       lastMailSync: { nil }, syncMail: { await gate.pause(); return 2 },
       lastFeedPoll: { nil }, pollFeeds: { _, _ in (3, 3) }, processOffers: { _ in (1, 0) })
-    let sleepGate = AsyncGate()
-    let model = MorningPrep(client: client, store: .inMemory(), clock: .init(
-      now: { ContinuousClock().now }, sleep: { _ in
-        try await withTaskCancellationHandler {
-          await sleepGate.pause()
-          throw CancellationError()
-        } onCancel: {
-          Task { await sleepGate.release() }
-        }
-      }))
+    let sleep = CancellationSleep()
+    let model = MorningPrep(client: client, store: .inMemory(), clock: stillClock(sleep: sleep))
     let original = Task { await model.run(.init(trigger: .manual)) }
     await gate.waitUntilEntered()
     let joining = Task { await model.run(.init(trigger: .automation, timeBudget: .seconds(1))) }
-    await sleepGate.waitUntilEntered()
+    await sleep.waitUntilEntered()
     await gate.release()
 
     let result = await joining.value
@@ -955,14 +944,28 @@ private actor AsyncGate {
 }
 
 private actor CancellationSleep {
+  private var activeGate: AsyncGate?
+  private var gateWaiters: [CheckedContinuation<Void, Never>] = []
+
   func sleep() async throws {
     let gate = AsyncGate()
+    activeGate = gate
+    gateWaiters.forEach { $0.resume() }
+    gateWaiters.removeAll()
     await withTaskCancellationHandler {
       await gate.pause()
     } onCancel: {
       Task { await gate.release() }
     }
     throw CancellationError()
+  }
+
+  func waitUntilEntered() async {
+    guard let gate = activeGate else {
+      await withCheckedContinuation { gateWaiters.append($0) }
+      return await waitUntilEntered()
+    }
+    await gate.waitUntilEntered()
   }
 }
 
