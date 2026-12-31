@@ -17,17 +17,17 @@ public struct NotesRequest: CockpitFetchKeyRequest {
   }
 
   public func fetch(_ db: Database) throws -> Value {
-    let all = try Note.all.fetchAll(db)
+    let scoped = try pieceID.map { id in try Note.where { $0.contentPieceID.eq(#bind(id)) }.fetchAll(db) }
+      ?? Note.all.fetchAll(db)
     let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
     var result = Value()
-    let scoped = all.filter { pieceID == nil || $0.contentPieceID == pieceID }
     result.totalCount = scoped.count
     result.notes = scoped.filter { note in
       (query.isEmpty || [note.passage, note.words].compactMap { $0 }
           .contains { $0.localizedCaseInsensitiveContains(query) })
     }.sorted { $0.createdAt == $1.createdAt ? $0.id.uuidString < $1.id.uuidString : $0.createdAt > $1.createdAt }
     let ids = Set(result.notes.compactMap(\.contentPieceID))
-    result.availablePieces = Set(try ContentPiece.select(\.id).fetchAll(db)).intersection(ids)
+    result.availablePieces = Set(try ContentPiece.where { $0.id.in(ids) }.select(\.id).fetchAll(db))
     return result
   }
 }
@@ -56,6 +56,7 @@ public final class NotesModel {
   @discardableResult
   public func add(passage: String?, words: String?, source: NoteSource = .init()) async -> Bool {
     guard let text = NoteText(passage: passage, words: words) else { return false }
+    errorMessage = nil
     let id = uuid(), date = now
     do {
       try await database.write { db in try NoteOperations.add(text, source: source, id: id, at: date, in: db) }
@@ -64,6 +65,7 @@ public final class NotesModel {
   }
 
   public func keepFind(name: String, kind: String, passage: String, source: NoteSource) async -> Bool {
+    errorMessage = nil
     let id = uuid(), date = now
     do {
       try await database.write { db in

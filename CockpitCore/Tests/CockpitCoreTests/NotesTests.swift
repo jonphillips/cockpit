@@ -90,6 +90,48 @@ struct NotesTests {
     }
   }
 
+  /// The Find may share the derived ID (same source URL) or not.
+  @Test(arguments: ["https://example.com/newsletter", nil] as [String?])
+  func keepingADismissedFindRestoresIt(extractedURL: String?) async throws {
+    let pieceID = UUID()
+    let source = NoteSource(contentPieceID: pieceID, url: "https://example.com/newsletter")
+    let existingID = PendingFindOperations.id(kind: "product", name: "Soap", sourceURL: extractedURL, for: pieceID)
+    try await database.write { db in
+      try ContentPiece.insert { ContentPiece.Draft(id: pieceID, kind: .article, title: "Fixture",
+        publisher: "Example", createdAt: .distantPast) }.execute(db)
+      try PendingFind.insert { PendingFind.Draft(PendingFind(id: existingID, contentPieceID: pieceID,
+        kind: "product", name: "Soap", descriptor: "Citrus", rationale: "", sourceURL: extractedURL,
+        state: .dismissed)) }.execute(db)
+      try NoteOperations.keepFind(name: "Soap", kind: "product", passage: "Soap", source: source,
+        noteID: UUID(), at: .distantPast, in: db)
+      let finds = try PendingFind.all.fetchAll(db)
+      #expect(finds.map(\.id) == [existingID])
+      #expect(finds.first?.state == .confirmed)
+      #expect(try Note.all.fetchAll(db).first?.findID == existingID)
+    }
+  }
+
+  @Test func keepingOneOfTwoMatchingFindsAddsNoThird() async throws {
+    let pieceID = UUID()
+    try await database.write { db in
+      try ContentPiece.insert { ContentPiece.Draft(id: pieceID, kind: .article, title: "Fixture",
+        publisher: "Example", createdAt: .distantPast) }.execute(db)
+      for url in ["https://example.com/a", "https://example.com/b"] {
+        try PendingFind.insert { PendingFind.Draft(PendingFind(
+          id: PendingFindOperations.id(kind: "product", name: "Soap", sourceURL: url, for: pieceID),
+          contentPieceID: pieceID, kind: "product", name: "Soap", descriptor: "Citrus", rationale: "",
+          sourceURL: url)) }.execute(db)
+      }
+      try NoteOperations.keepFind(name: "Soap", kind: "product", passage: "Soap",
+        source: .init(contentPieceID: pieceID), noteID: UUID(), at: .distantPast, in: db)
+      let finds = try PendingFind.all.fetchAll(db)
+      #expect(finds.count == 2)
+      let kept = finds.filter { $0.state == .confirmed }
+      #expect(kept.count == 1)
+      #expect(try Note.all.fetchAll(db).first?.findID == kept.first?.id)
+    }
+  }
+
   @Test func keepAndRecomposePreservesNoteAndFindState() async throws {
     let pieceID = UUID(), noteID = UUID()
     try await database.write { db in

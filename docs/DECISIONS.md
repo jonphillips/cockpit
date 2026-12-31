@@ -1898,7 +1898,8 @@ what shape that takes.
   a highlight into an email (§25).
 - **A Find can go to a New York list.** Jon picks one Reminders list, the shared one Bright Lights already reads for errands
   (bright-lights ADR-0008), and Cockpit writes a reminder into it. Nothing else follows: no due date, no completion tracking, no task
-  screen. Cockpit is still not a task manager.
+  screen. Cockpit is still not a task manager. Sending is a confirming act, as a referral is, so the Find satisfies the
+  `offerWithFind` barrier.
 - **Chat assistants can read, not write.** A read-only helper on the Mac (jon-platform ADR-0007, Amendment 1) offers notes, kept
   Finds, and current Personal Knowledge claims. It never offers a mail body or a sender's address. From personal or transactional
   mail, only Jon's own words and a Find's name and kind leave the device. Sharing is off until Jon turns it on.

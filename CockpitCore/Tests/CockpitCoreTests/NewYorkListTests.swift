@@ -66,6 +66,21 @@ struct NewYorkListTests {
   }
 }
 
+extension NewYorkListTests {
+  @Test(arguments: [true, false]) @MainActor func settingsShowsTheChoiceWithoutAsking(hasAccess: Bool) {
+    let model = withDependencies {
+      $0.newYorkListClient = NewYorkListClient(
+        hasAccess: { hasAccess },
+        requestAccess: { Issue.record("Asked for access"); return false },
+        lists: { [NewYorkList(id: "list", title: "Errands")] }, add: { _, _ in },
+        selected: { "list" }, select: { _ in })
+    } operation: { NewYorkListSettingsModel() }
+    model.appeared()
+    #expect(model.selected == "list")
+    #expect(model.lists.map(\.id) == (hasAccess ? ["list"] : []))
+  }
+}
+
 private actor PausedReminder {
   private var started = false
   private var waiting: CheckedContinuation<Void, Never>?

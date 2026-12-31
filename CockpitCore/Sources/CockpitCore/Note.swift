@@ -94,21 +94,21 @@ public enum NoteOperations {
       !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       !kind.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NoteFailure.empty }
     let normalize = ContentIdentity.normalizeText
-    let matches = try PendingFind.where { $0.contentPieceID.eq(pieceID) }.fetchAll(db).filter {
-      normalize($0.kind) == normalize(kind) && normalize($0.name) == normalize(name)
-        && $0.state != .dismissed
-    }
-    let id: UUID
-    if matches.count == 1, let existing = matches.first {
-      id = existing.id
-      if existing.state == .pending { try PendingFindOperations.confirm(id, in: db) }
+    let matches = try PendingFind.where { $0.contentPieceID.eq(pieceID) }.order { $0.id }.fetchAll(db)
+      .filter { normalize($0.kind) == normalize(kind) && normalize($0.name) == normalize(name) }
+    let derivedID = PendingFindOperations.id(kind: kind, name: name, sourceURL: source.url, for: pieceID)
+    // A dismissed Find is restored only when nothing else matches.
+    let live = matches.filter { $0.state != .dismissed }
+    let existing = live.first { $0.id == derivedID } ?? live.first
+      ?? matches.first { $0.id == derivedID } ?? matches.first
+    let id = existing?.id ?? derivedID
+    // A refreshed Find can carry a new name under the ID its old one derived.
+    if try PendingFind.find(id).fetchOne(db) != nil {
+      try PendingFindOperations.confirm(id, in: db)
     } else {
-      id = PendingFindOperations.id(kind: kind, name: name, sourceURL: source.url, for: pieceID)
-      if try PendingFind.find(id).fetchOne(db) == nil {
-        try PendingFind.insert { PendingFind.Draft(PendingFind(id: id, contentPieceID: pieceID,
-          kind: kind, name: name, descriptor: passage, rationale: "", sourceURL: source.url,
-          state: .confirmed)) }.execute(db)
-      }
+      try PendingFind.insert { PendingFind.Draft(PendingFind(id: id, contentPieceID: pieceID,
+        kind: kind, name: name, descriptor: passage, rationale: "", sourceURL: source.url,
+        state: .confirmed)) }.execute(db)
     }
     try add(text, source: source, findID: id, id: noteID, at: date, in: db)
   }

@@ -50,13 +50,14 @@ struct GmailDispositionPolicyTests {
     expectNoDifference(applied.isEmpty, true)
   }
 
-  @Test("Confirmed, referred, handed-off, and declined Finds satisfy the offer policy barrier")
+  @Test("Confirmed, referred, handed-off, declined, and errand-list Finds satisfy the offer policy barrier")
   func offerBarrierRequiresConfirmation() async throws {
     let pending = try await seedOffer(id: "find-pending", state: .pending)
     let confirmed = try await seedOffer(id: "find-confirmed", state: .confirmed)
     let referred = try await seedOffer(id: "find-referred", state: .referred)
     let handedOff = try await seedOffer(id: "find-handed-off", state: .handedOff)
     let declined = try await seedOffer(id: "find-declined", state: .declined)
+    let onErrandList = try await seedOffer(id: "find-errand", state: .onErrandList)
     let dismissed = try await seedOffer(id: "find-dismissed", state: .dismissed)
 
     let candidates = try await database.read { db in
@@ -67,6 +68,7 @@ struct GmailDispositionPolicyTests {
     #expect(candidates.contains(referred))
     #expect(candidates.contains(handedOff))
     #expect(candidates.contains(declined))
+    #expect(candidates.contains(onErrandList))
     #expect(!candidates.contains(dismissed))
   }
 

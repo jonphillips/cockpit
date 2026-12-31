@@ -10,6 +10,7 @@ struct ReaderView: View {
   let isReachableStreamPiece: Bool
   @State var originalWebViewStore: TodayOriginalWebViewStore
   @LazyState private var model: ContentPieceReaderModel
+  @LazyState private var notes: NotesModel
   @Environment(\.dismiss) var dismissScreen
   @Environment(\.openURL) var openURL
   @State var correctingClaim: PersonalKnowledgeRequest.Row?
@@ -17,12 +18,12 @@ struct ReaderView: View {
   @State var replySheet: ReaderReplySheet?
   @State private var messageInfoSheet: MessageInfo?
   @State var isShowingTeaching = false
-  @State var notesModel: NotesModel
   @State var noteSheet: ReaderNoteSheet?
   @State var teachingPassage: String?
   @State private var isConfirmingTransactionalCorrection = false
 
   var readerModel: ContentPieceReaderModel { model }
+  var notesModel: NotesModel { notes }
 
   var body: some View {
     @Bindable var model = model
@@ -66,9 +67,7 @@ struct ReaderView: View {
       .accessibilityHidden(true)
     }
     .onAppear { configureSelectionActions() }
-    .onDisappear {
-      (originalWebViewStore.webView as? EmailSelectionWebView)?.selectionAction = nil
-    }
+    .onDisappear { clearSelectionActions() }
     .task { await readerAppeared() }
     .task { await notesModel.searchChanged() }
     .sheet(item: $noteSheet) { sheet in
@@ -139,7 +138,7 @@ private extension ReaderView {
       sendToYesChef: sendReaderFindToYesChef,
       archiveSource: archiveReaderSource,
       trashSource: trashReaderSource,
-      isTextEntrySheetPresented: isShowingTeaching || replySheet != nil,
+      isTextEntrySheetPresented: isShowingTeaching || replySheet != nil || noteSheet != nil,
       dismissEdition: dismissEditionButtonTapped,
       saveForLater: saveForLaterButtonTapped,
       addToLibrary: addToLibraryButtonTapped,
@@ -188,7 +187,7 @@ extension ReaderView {
     self.queueContext = queueContext
     self.onSourceDisposed = onSourceDisposed
     self.isReachableStreamPiece = isReachableStreamPiece
-    _notesModel = State(initialValue: NotesModel(pieceID: contentPieceID))
+    _notes = LazyState { NotesModel(pieceID: contentPieceID) }
     _originalWebViewStore = State(initialValue: originalWebViewStore ?? TodayOriginalWebViewStore())
     _model = LazyState {
       ContentPieceReaderModel(

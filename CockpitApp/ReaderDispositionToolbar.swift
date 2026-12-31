@@ -97,7 +97,8 @@ struct ReaderDispositionToolbar: ToolbarContent {
 
     if model.row != nil {
       ToolbarItem(placement: .topBarTrailing) {
-        Button("Notes (\(noteCount))", systemImage: "note.text", action: openNotes)
+        Button("Notes", systemImage: "note.text", action: openNotes)
+          .badge(noteCount)
       }
       ToolbarItem(placement: .topBarTrailing) {
         Button("Teach Cockpit", systemImage: "lightbulb", action: openTeaching)

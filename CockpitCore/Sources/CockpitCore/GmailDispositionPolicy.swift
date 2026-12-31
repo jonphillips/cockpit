@@ -106,7 +106,7 @@ public enum GmailDispositionPolicyOperations {
     case .offerWithFind:
       let offers = try ContentPiece.where { $0.emailTreatment.eq(EmailTreatment.offer) }.fetchAll(db)
       // A model proposal has no user authority: Jon must confirm the Find before it can satisfy the
-      // policy barrier. A handoff also implies that the Find was confirmed.
+      // policy barrier. Sending it, to an app or the New York list, also confirms it.
       return try offers
         .filter { offer in
           try PendingFind.where {
@@ -114,6 +114,7 @@ public enum GmailDispositionPolicyOperations {
               && ($0.state.eq(PendingFindState.confirmed)
                 || $0.state.eq(PendingFindState.referred)
                 || $0.state.eq(PendingFindState.handedOff)
+                || $0.state.eq(PendingFindState.onErrandList)
                 || $0.state.eq(PendingFindState.declined))
           }.fetchCount(db) > 0
         }

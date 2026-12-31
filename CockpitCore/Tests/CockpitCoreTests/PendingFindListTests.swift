@@ -145,7 +145,7 @@ struct PendingFindListTests {
 
   @Test("Undismiss permits dismissed only")
   func undismissIsGuarded() async throws {
-    let states: [PendingFindState] = [.pending, .confirmed, .referred, .handedOff, .declined, .dismissed]
+    let states: [PendingFindState] = [.pending, .confirmed, .referred, .handedOff, .onErrandList, .declined, .dismissed]
     let ids = states.map { _ in UUID() }
     try await database.write { db in
       for (index, state) in states.enumerated() {
@@ -167,6 +167,27 @@ struct PendingFindListTests {
           }
         }
       }
+    }
+  }
+
+  @Test("Keep never takes back a Find that was sent", arguments: [
+    (PendingFindState.pending, PendingFindState.confirmed), (.confirmed, .confirmed), (.dismissed, .confirmed),
+    (.declined, .confirmed), (.referred, .referred), (.handedOff, .handedOff), (.onErrandList, .onErrandList),
+  ])
+  func confirmIsGuarded(state: PendingFindState, expected: PendingFindState) async throws {
+    let id = UUID(), pieceID = UUID()
+    try await database.write { db in
+      try ContentPiece.insert {
+        ContentPiece.Draft(ContentPiece(
+          id: pieceID, kind: .article, title: "Source", publisher: "Publisher", createdAt: .distantPast))
+      }.execute(db)
+      try PendingFind.insert {
+        PendingFind.Draft(PendingFind(
+          id: id, contentPieceID: pieceID, kind: "product", name: "Find",
+          descriptor: "", rationale: "", state: state))
+      }.execute(db)
+      try PendingFindOperations.confirm(id, in: db)
+      #expect(try PendingFind.find(id).fetchOne(db)?.state == expected)
     }
   }
 

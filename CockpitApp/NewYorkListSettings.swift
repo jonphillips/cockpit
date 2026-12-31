@@ -17,6 +17,7 @@ struct NewYorkListSettings: View {
       if let error = model.errorMessage { Text(error).foregroundStyle(.red) }
     }
     .navigationTitle("New York list")
+    .onAppear { model.appeared() }
   }
 }
 

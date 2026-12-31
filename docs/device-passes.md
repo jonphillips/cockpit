@@ -25,7 +25,7 @@ gates stay, feel gates lapse into daily use, and files are the architect's (jon-
 - **before-sync Dispatch 1:** (risk) iPad: before updating, note a Later item, Library item, sender correction, sub-feed route and dismissed Feeds story. Install and open → all five remain, along with Daily Links and Trash policy switches. ([brief](efforts/archive/before-sync.md))
 - **before-sync Dispatch 2:** (risk) Install the Dispatch 2 build on iPad. Part-read yesterday’s tail and dismiss one story → the remaining unread stories are visible. Tap Recompose Tail → unread pieces carry over, dismissed ones do not, and nothing appears twice. ([brief](efforts/archive/before-sync.md))
 - **before-sync Dispatch 4:** (risk) On iPad and iPhone signed into Gmail, Archive a message on iPad and refresh iPhone → gone from Today. Undo on iPad and refresh iPhone → back on Today. ([brief](efforts/archive/before-sync.md))
-- **M7 S-n1, S-n2, S-n3 (one PR):** (risk) iPad. Highlight a product in a newsletter, Keep as Find, then Send to New York List → confirm it appears in Bright Lights for this or the next stay. Check that the email selection menu offers the three actions with content JavaScript disabled. ([M7](milestones/M7-notes.md))
+- **M7 S-n1, S-n2, S-n3 (one PR):** (risk) iPad. Highlight a product in a newsletter, Keep as Find, then Send to New York List → confirm it appears in Bright Lights for this or the next stay. Check that the email selection menu offers the three actions, and that they still work on the second email you open in Process. ([M7](milestones/M7-notes.md))
 
 ## Held and setup
 

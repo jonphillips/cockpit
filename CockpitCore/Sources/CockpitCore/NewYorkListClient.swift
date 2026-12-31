@@ -140,6 +140,11 @@ public final class NewYorkListSettingsModel {
 
   public init() { selected = client.selected() }
 
+  /// Shows the current choice without asking for access.
+  public func appeared() {
+    if client.hasAccess() { lists = client.lists() }
+  }
+
   public func loadLists() async {
     do {
       guard try await client.requestAccess() else { throw NewYorkListFailure.accessDenied }

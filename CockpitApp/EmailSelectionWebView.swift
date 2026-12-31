@@ -8,7 +8,26 @@ enum ReaderSelectionAction {
 /// Uses WebKit's selection without enabling the email's content scripts or changing its markup.
 @MainActor
 final class EmailSelectionWebView: WKWebView {
-  var selectionAction: ((ReaderSelectionAction, String) -> Void)?
+  private var selectionOwner: UUID?
+  private var selectionAction: ((ReaderSelectionAction, String) -> Void)?
+  private var selectionFailure: ((String) -> Void)?
+
+  func setSelectionActions(
+    owner: UUID, action: @escaping (ReaderSelectionAction, String) -> Void, failure: @escaping (String) -> Void
+  ) {
+    selectionOwner = owner
+    selectionAction = action
+    selectionFailure = failure
+  }
+
+  /// Readers can share this view, and SwiftUI runs the next Reader's `onAppear` before the last one's
+  /// `onDisappear`, so only the current owner clears. Both closures hold the Reader, which holds this view.
+  func clearSelectionActions(owner: UUID) {
+    guard selectionOwner == owner else { return }
+    selectionOwner = nil
+    selectionAction = nil
+    selectionFailure = nil
+  }
 
   override func buildMenu(with builder: any UIMenuBuilder) {
     super.buildMenu(with: builder)
@@ -34,6 +53,4 @@ final class EmailSelectionWebView: WKWebView {
       }
     }
   }
-
-  var selectionFailure: ((String) -> Void)?
 }
