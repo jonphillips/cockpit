@@ -119,6 +119,11 @@ GmailDispositionAttempt(providerID, id, operation, attemptedAt)
 - *Dispatch 4.* `Stream.id` and `InterestArea.id` are derived for new rows. `PersonalKnowledgeClaim` gains `correctsID?`, and
   `TodayAttention` gains `reason`.
 
+**A kept web page** (DECISIONS §47) is an `article` ContentPiece under the address's derived identity, an Artifact with transport `web`
+that records the capture, and Library membership. A `web` Artifact is not an acquisition: composition and routing ignore it, so keeping a
+page never puts a piece into Today, Process or an Edition, and never changes a carried one. A shorter or less complete capture never
+replaces text already held. A Stream that later delivers the same address follows that Stream's own rules.
+
 Notes sync with loose links to pieces and Finds. A note retains its own source and passage, and must contain passage or words. The export exclusion is fixed at creation for personal, transactional or unclassified mail. A Find sent to the New York list enters onErrandList after the reminder is saved. Cockpit stores no reminder identifier.
 
 `ContentPiece.isSubstantivePrimaryCorrected` marks a value Jon set himself. Judgment never writes over it.

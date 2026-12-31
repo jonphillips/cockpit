@@ -45,63 +45,89 @@ struct NotesListView: View {
 
 struct NoteEditor: View {
   @Environment(\.dismiss) private var dismiss
-  let model: NotesModel
-  var source = NoteSource()
-  var passage: String? = nil
-  var editing: Note? = nil
+  let title: String
+  var passage: String?
+  var initialWords = ""
+  /// Read inside the body, so the editor follows its model.
+  let errorMessage: () -> String?
+  var appeared: () -> Void = {}
+  let save: (String) async -> Bool
   @State private var words = ""
 
   var body: some View {
     NavigationStack {
       Form {
-        if let passage = editing?.passage ?? passage { Section("Passage") { Text(passage) } }
+        if let passage { Section("Passage") { Text(passage) } }
         Section("Your words") { TextField("Add a note", text: $words, axis: .vertical).lineLimit(2...8) }
-        if let error = model.errorMessage { Text(error).foregroundStyle(.red) }
+        if let error = errorMessage() { Text(error).foregroundStyle(.red) }
       }
-      .navigationTitle(editing == nil ? "Add Note" : "Edit Note")
+      .navigationTitle(title)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           Button("Save") {
-            Task {
-              if let editing {
-                await model.edit(editing.id, words: words)
-                if model.errorMessage == nil { dismiss() }
-              } else if await model.add(passage: passage, words: words, source: source) { dismiss() }
-            }
+            Task { if await save(words) { dismiss() } }
           }
-          .disabled(NoteText(passage: editing?.passage ?? passage, words: words) == nil)
+          .disabled(NoteText(passage: passage, words: words) == nil)
         }
       }
-      .onAppear { words = editing?.words ?? ""; model.errorMessage = nil }
+      .onAppear { words = initialWords; appeared() }
+    }
+  }
+}
+
+extension NoteEditor {
+  init(model: NotesModel, source: NoteSource = .init(), passage: String? = nil, editing: Note? = nil) {
+    self.init(
+      title: editing == nil ? "Add Note" : "Edit Note", passage: editing?.passage ?? passage,
+      initialWords: editing?.words ?? "", errorMessage: { model.errorMessage },
+      appeared: { model.errorMessage = nil }
+    ) { words in
+      guard let editing else { return await model.add(passage: passage, words: words, source: source) }
+      await model.edit(editing.id, words: words)
+      return model.errorMessage == nil
     }
   }
 }
 
 struct KeepFindEditor: View {
   @Environment(\.dismiss) private var dismiss
-  let model: NotesModel
-  let source: NoteSource
-  let passage: String
-  @State var name: String
+  let passage: String?
+  let errorMessage: () -> String?
+  var footer: String?
+  let save: (_ name: String, _ kind: String) async -> Bool
+  @State private var name: String
   @State private var kind = "product"
+
+  init(
+    passage: String?, name: String, errorMessage: @escaping () -> String?, footer: String? = nil,
+    save: @escaping (_ name: String, _ kind: String) async -> Bool
+  ) {
+    self.passage = passage
+    self.errorMessage = errorMessage
+    self.footer = footer
+    self.save = save
+    _name = State(initialValue: name)
+  }
 
   var body: some View {
     NavigationStack {
       Form {
-        TextField("Name", text: $name)
-        TextField("Kind", text: $kind)
-        Section("Passage") { Text(passage) }
-        if let error = model.errorMessage { Text(error).foregroundStyle(.red) }
+        Section {
+          TextField("Name", text: $name)
+          TextField("Kind", text: $kind)
+        } footer: {
+          if let footer { Text(footer) }
+        }
+        if let passage { Section("Passage") { Text(passage) } }
+        if let error = errorMessage() { Text(error).foregroundStyle(.red) }
       }
       .navigationTitle("Keep as Find")
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           Button("Keep") {
-            Task {
-              if await model.keepFind(name: name, kind: kind, passage: passage, source: source) { dismiss() }
-            }
+            Task { if await save(name, kind) { dismiss() } }
           }
           .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
             kind.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -110,4 +136,3 @@ struct KeepFindEditor: View {
     }
   }
 }
-

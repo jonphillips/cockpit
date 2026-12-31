@@ -47,6 +47,15 @@ public struct Artifact: Codable, Equatable, Identifiable, Sendable {
   }
 }
 
+extension Artifact {
+  /// The pieces a source delivered to this device. A kept web page is a capture, not an acquisition:
+  /// it never makes a piece judgeable or changes what a carried piece is carried as.
+  static func acquiredContentPieceIDs(in db: Database) throws -> Set<ContentPiece.ID> {
+    Set(try Artifact.where { $0.transport.neq(StreamTransport.web) }
+      .select(\.contentPieceID).fetchAll(db).compactMap { $0 })
+  }
+}
+
 /// The fields used by screen and routing reads. Keeping this selection separate prevents a fetch
 /// from materializing `rawSourceText` or `payloadRef` for every artifact.
 @Selection

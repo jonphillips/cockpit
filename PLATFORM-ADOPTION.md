@@ -26,7 +26,7 @@ And:
 | `LLMClientKit` | ADOPT | First model use | No Cockpit-specific provider transport |
 | Semantic-fidelity doctrine | ADOPT | Immediate | Required at significant ingest/AI boundaries |
 | Actionable-AI doctrine | ADOPT | First AI action | AI proposes/interprets; deterministic app operation writes/mutates |
-| `WebExtractorKit` | DEFER | First concrete rendered-web/capture requirement | Feed autodiscovery alone does not justify a browser dependency |
+| `WebExtractorKit` | ADOPT | M7 S-n4 (browser and capture) | `WebBrowserView` and `WebPage.browser()`; consumed by path. Feed autodiscovery still doesn't use it |
 | `LLMHandoffKit` full session/persistence model | DO NOT ADOPT CURRENT FORM | Only if a real external-LLM handoff requires reconsideration | Current semantics remain Galavant-shaped |
 | Shared prompt/profile seam | WATCH | After real Cockpit PK use | Cockpit PK remains app-local first |
 | Model-call provenance seam | WATCH | When existing metadata becomes insufficient | Do not invent parallel Cockpit framework |
@@ -166,7 +166,7 @@ Reconsider shared handoff infrastructure only after multiple real receivers expo
 
 Generic RSS/Atom autodiscovery should be implemented with the lightest deterministic mechanics required.
 
-Adopt `WebExtractorKit` only when Cockpit needs rendered DOM/persistent browsing/capture behavior that the package actually owns.
+`WebExtractorKit` is adopted for Cockpit's browser and Keep Page (DECISIONS §47): persistent browsing, the page's selection and its rendered DOM. What a capture means stays in Cockpit.
 
 ---
 

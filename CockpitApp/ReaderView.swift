@@ -81,7 +81,9 @@ struct ReaderView: View {
       case let .add(passage):
         NoteEditor(model: notesModel, source: noteSource, passage: passage)
       case let .find(passage):
-        KeepFindEditor(model: notesModel, source: noteSource, passage: passage, name: passage)
+        KeepFindEditor(passage: passage, name: passage, errorMessage: { notesModel.errorMessage }) { name, kind in
+          await notesModel.keepFind(name: name, kind: kind, passage: passage, source: noteSource)
+        }
       }
     }
     .dispositionAlert(queue: model.dispositionQueue)

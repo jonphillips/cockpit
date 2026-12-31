@@ -12,8 +12,8 @@ that shows decides what structure notes need. Don't add kinds, tags, or ratings 
 - [x] S-n1 — Notes: the table, adding from selected text, a piece's notes, and All Notes
 - [x] S-n2 — Keep as Find and Teach Cockpit from selected text
 - [x] S-n3 — Send a Find to the New York list
-- [ ] S-n4 — Links and mail open in Cockpit's browser
-- [ ] S-n5 — Act on a web page, and keep it
+- [x] S-n4 — Links and mail open in Cockpit's browser
+- [x] S-n5 — Act on a web page, and keep it
 - [ ] S-n6 — Chat assistants read notes, Finds and Personal Knowledge
 
 **Dispatch 1** (branch `m7/s-n1-notes`): S-n1, S-n2, S-n3.

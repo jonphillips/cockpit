@@ -1,15 +1,46 @@
+import Dependencies
 import Foundation
 import Observation
+import SQLiteData
 
 /// One session of Cockpit's browser. Opening or closing it changes nothing about the piece behind it:
 /// no queue selection moves, so nothing that waits for Jon to leave a piece runs.
 @MainActor
 @Observable
 public final class BrowserModel: Identifiable {
+  public enum Sheet: Identifiable {
+    case note(PageCapture)
+    case find(PageCapture)
+    case teach(ContentPieceReaderModel, passage: String?)
+
+    public var id: String {
+      switch self {
+      case let .note(capture): "note-\(capture.id)"
+      case let .find(capture): "find-\(capture.id)"
+      case let .teach(reader, _): "teach-\(reader.contentPieceID)"
+      }
+    }
+  }
+
+  public struct Confirmation: Equatable, Sendable {
+    public var message: String
+    /// A Find made here that can still go to the New York list.
+    public var findID: PendingFind.ID?
+  }
+
+  @ObservationIgnored @Dependency(\.defaultDatabase) var database
+  @ObservationIgnored @Dependency(\.uuid) var uuid
+  @ObservationIgnored @Dependency(\.date.now) var now
+  @ObservationIgnored @Dependency(\.newYorkListClient) var newYorkListClient
+  @ObservationIgnored @Dependency(\.newYorkListSender) var newYorkListSender
   /// Nil for Browse, which opens with nothing loaded.
   public let startURL: URL?
   /// Fixed when the browser opens, and kept however far Jon browses.
   public let excludesPassageFromExport: Bool
+  public var sheet: Sheet?
+  public var confirmation: Confirmation?
+  public var errorMessage: String?
+  public internal(set) var isWorking = false
 
   public init(url: URL?, excludesPassageFromExport: Bool) {
     startURL = url

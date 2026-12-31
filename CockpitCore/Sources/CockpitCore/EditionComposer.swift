@@ -197,7 +197,7 @@ extension EditionComposer {
 
   /// A synced piece can arrive before this device acquires its source.
   private func unjudgeablePieces(in db: Database) throws -> Set<ContentPiece.ID> {
-    let artifacts = Set(try Artifact.select(\.contentPieceID).fetchAll(db).compactMap { $0 })
+    let artifacts = try Artifact.acquiredContentPieceIDs(in: db)
     let emails = Set(try ContentPiece.where { $0.kind.eq(ContentKind.email) }.select(\.id).fetchAll(db))
     let excluded = try CurationRouting.snapshot(in: db).editionExcludedContentPieceIDs
     return Set(try ContentPiece.select(\.id).fetchAll(db)).subtracting(artifacts).subtracting(emails).subtracting(excluded)
