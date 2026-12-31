@@ -11,9 +11,11 @@ only_rules:
 included:
   - CockpitApp
   - CockpitCore/Sources
+  - CockpitMCP/Sources
 
 excluded:
   - CockpitCore/.build
+  - CockpitMCP/.build
   # Migrations accrete forever and are sequential by nature — not a drift surface.
   # (Same exclusion galavant applies to GalavantSchema/Database.swift.)
   - CockpitCore/Sources/CockpitCore/Database.swift

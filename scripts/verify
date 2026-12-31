@@ -14,7 +14,7 @@ for arg in "$@"; do
 done
 commands=('scripts/check-drift.sh')
 if [[ "$full" == 1 ]]; then
-  commands+=('swift test --package-path CockpitCore')
+  commands+=('swift test --package-path CockpitCore' 'swift test --package-path CockpitMCP')
 else
   base="${base:-$(git merge-base HEAD origin/main)}"
   changed="$(mktemp)"
@@ -23,6 +23,12 @@ else
   git ls-files --others --exclude-standard -z -- CockpitCore/ >> "$changed"
   if [[ -s "$changed" ]]; then
     commands+=('swift test --package-path CockpitCore')
+  fi
+  # The chat helper builds from CockpitCore, so a change there tests it too.
+  git diff --no-renames --name-only -z "$base" -- CockpitMCP/ >> "$changed"
+  git ls-files --others --exclude-standard -z -- CockpitMCP/ >> "$changed"
+  if [[ -s "$changed" ]]; then
+    commands+=('swift test --package-path CockpitMCP')
   fi
 fi
 if [[ "$list" == 1 ]]; then printf '%s\n' "${commands[@]}"; exit 0; fi

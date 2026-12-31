@@ -9,6 +9,11 @@ public enum EmailTreatment: String, Codable, QueryBindable, CaseIterable, Sendab
   case grabBag = "grab-bag"
   case transactional
 
+  /// Mail whose text stays on the device: personal, transactional, or not yet classified (§47).
+  static func withholdsPassage(_ treatment: Self?) -> Bool {
+    treatment == nil || treatment == .personal || treatment == .transactional
+  }
+
   public var displayName: String {
     switch self {
     case .personal: "Personal"

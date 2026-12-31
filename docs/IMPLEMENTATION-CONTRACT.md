@@ -129,6 +129,19 @@ lowers its completeness.
 
 Notes sync with loose links to pieces and Finds. A note retains its own source and passage, and must contain passage or words. The export exclusion is fixed at creation for personal, transactional or unclassified mail. A Find sent to the New York list enters onErrandList after the reminder is saved. Cockpit stores no reminder identifier.
 
+**The chat export** (DECISIONS §47) is a versioned file per device in the app's iCloud Drive container, written only
+while Share with chat assistants is on for that device and removed when it's turned off. `CockpitMCP` reads it and
+writes nothing. It holds notes, `confirmed` and `onErrandList` Finds, and current claims, with no IDs, mail bodies,
+senders, addresses or paths.
+
+- A note with `excludesPassageFromExport`, or on mail that is now personal, transactional or unclassified, gives only
+  its words and date. With no words it's left out.
+- A Find gives only its name and kind when it comes from such mail, its piece isn't on this device, or any note on
+  it or its page excludes the passage. So does a Find on a non-mail piece that no Stream delivered here, unless the
+  Find has a note.
+- A publisher from mail is a sender, so it's never exported. A URL with a query, user or email address is left out,
+  as is a Find's URL taken from mail.
+
 `ContentPiece.isSubstantivePrimaryCorrected` marks a value Jon set himself. Judgment never writes over it.
 
 `GmailDispositionAttempt` is device-local and never synced: the record that an Archive or Trash was asked for, kept until Gmail's

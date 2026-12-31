@@ -35,8 +35,7 @@ public struct NoteSource: Equatable, Sendable {
 
   public init(row: ContentPieceReaderRequest.Row) {
     self.init(contentPieceID: row.id, title: row.title, publisher: row.publisher, url: row.canonicalURL,
-      excludesPassageFromExport: row.kind == .email &&
-        (row.emailTreatment == nil || row.emailTreatment == .personal || row.emailTreatment == .transactional))
+      excludesPassageFromExport: row.kind == .email && EmailTreatment.withholdsPassage(row.emailTreatment))
   }
 }
 
