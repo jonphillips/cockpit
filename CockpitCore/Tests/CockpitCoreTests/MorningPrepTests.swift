@@ -978,31 +978,3 @@ private func stillClock(
 ) -> MorningPrepClock {
   MorningPrepClock(now: { instant }, sleep: { _ in try await sleep.sleep() })
 }
-
-private actor ManualSleep {
-  private var entered = false
-  private var fired = false
-  private var enteredWaiters: [CheckedContinuation<Void, Never>] = []
-  private var fireWaiters: [CheckedContinuation<Void, Never>] = []
-
-  func sleep(_ duration: Duration) async throws {
-    entered = true
-    enteredWaiters.forEach { $0.resume() }
-    enteredWaiters.removeAll()
-    if !fired {
-      await withCheckedContinuation { fireWaiters.append($0) }
-    }
-    try Task.checkCancellation()
-  }
-
-  func waitUntilEntered() async {
-    if entered { return }
-    await withCheckedContinuation { enteredWaiters.append($0) }
-  }
-
-  func fire() {
-    fired = true
-    fireWaiters.forEach { $0.resume() }
-    fireWaiters.removeAll()
-  }
-}
