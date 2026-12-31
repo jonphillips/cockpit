@@ -1919,7 +1919,7 @@ mail: it breaks §25. A scraper for a subscription's back issues: Substack's ter
 **Still out.** Importing a newsletter's back catalog. Sending places to Bright Lights or Galavant. Notes a model proposes. Sharing
 notes with another person. Highlighting text in the RSS reader.
 
-**Amends.** §45: a ContentPiece with a Note also matters, and syncs. Brief: `docs/milestones/M7-notes.md`.
+**Amends.** §45: a ContentPiece with a Note also matters, and syncs. Brief: `docs/milestones/archive/M7-notes.md`.
 
 ---
 
