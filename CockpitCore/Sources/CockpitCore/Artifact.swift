@@ -55,17 +55,23 @@ extension Artifact {
       .select(\.contentPieceID).fetchAll(db).compactMap { $0 })
   }
 
-  /// The pieces Jon kept from the browser before any source delivered them here. A kept page never
-  /// enters an Edition, including when a Stream turns up with the same address afterwards.
+  /// The pieces Jon kept before any source delivered them here. A kept page never enters an Edition,
+  /// including when a Stream turns up with the same address afterwards. Captures stay on the device that
+  /// made them, so a page kept on another device is known here by its Library membership.
   static func keptFirstContentPieceIDs(in db: Database) throws -> Set<ContentPiece.ID> {
+    var keptAt: [ContentPiece.ID: Date] = [:]
+    for membership in try LibraryMembership.fetchAll(db) {
+      keptAt[membership.contentPieceID] = membership.addedAt
+    }
     let captures = try Artifact.where { $0.transport.eq(StreamTransport.web) }
       .select { ($0.contentPieceID, $0.acquiredAt) }.fetchAll(db)
-    let delivered = try Artifact.where {
-      $0.transport.neq(StreamTransport.web) && $0.contentPieceID.in(captures.map(\.0))
-    }.select { ($0.contentPieceID, $0.acquiredAt) }.fetchAll(db)
-    return Set(captures.compactMap { piece, keptAt in
-      delivered.contains { $0.0 == piece && $0.1 <= keptAt } ? nil : piece
-    })
+    for case let (piece?, date) in captures { keptAt[piece] = Swift.min(date, keptAt[piece] ?? date) }
+    guard !keptAt.isEmpty else { return [] }
+    var deliveredAt: [ContentPiece.ID: Date] = [:]
+    let deliveries = try Artifact.where { $0.transport.neq(StreamTransport.web) }
+      .select { ($0.contentPieceID, $0.acquiredAt) }.fetchAll(db)
+    for case let (piece?, date) in deliveries { deliveredAt[piece] = Swift.min(date, deliveredAt[piece] ?? date) }
+    return Set(keptAt.filter { piece, date in deliveredAt[piece].map { $0 > date } ?? true }.keys)
   }
 }
 

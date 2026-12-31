@@ -21,7 +21,11 @@ struct BrowserView: View {
         BrowserActions(model: model, page: page)
       } home: { _ in
         ContentUnavailableView(
-          "Browse", systemImage: "safari", description: Text("Tap the address bar to go somewhere."))
+          "Browse", systemImage: "safari",
+          description: Text(
+            model.startURL == nil
+              ? "Tap the address bar to go somewhere."
+              : "If the page didn't load, try Open in Safari."))
       }
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

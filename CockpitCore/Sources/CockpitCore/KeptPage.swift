@@ -61,19 +61,25 @@ public enum KeptPageOperations {
     return id
   }
 
-  /// Whether a Stream's later version of this piece must leave the held text alone. A page Jon kept
-  /// is never shortened. A capture is recorded only on the device that made it, so a Library piece's
-  /// text also never drops to a less complete version on any device.
+  /// Whether a Stream's later version of this piece must leave the held text alone. A page Jon kept is
+  /// never shortened. A capture is recorded only on the device that made it, and Library text syncs, so
+  /// the rule covers every Library piece: another device's poll would shorten it everywhere.
   static func protectsHeldText(
     for id: ContentPiece.ID, against text: String?, completeness: BodyCompleteness?,
     held: BodyCompleteness?, in db: Database
   ) throws -> Bool {
     guard let heldText = try NormalizedTextOperations.text(for: id, in: db) else { return false }
-    let isLessComplete = rank(completeness) < rank(held)
-    let captures = try Artifact.where { $0.contentPieceID.eq(id) && $0.transport.eq(StreamTransport.web) }
-    if try captures.fetchCount(db) > 0 { return isLessComplete || (text?.count ?? 0) < heldText.count }
-    return try isLessComplete && LibraryMembership.find(id).fetchOne(db) != nil
+    guard rank(completeness) < rank(held) || (text?.count ?? 0) < heldText.count else { return false }
+    return try LibraryMembership.find(id).fetchOne(db) != nil || hasCapture(id, in: db)
   }
+
+  private static func hasCapture(_ id: ContentPiece.ID, in db: Database) throws -> Bool {
+    try Artifact.where { $0.contentPieceID.eq(id) && $0.transport.eq(StreamTransport.web) }.fetchCount(db) > 0
+  }
+
+  /// A feed's description reads as complete because nothing in it says otherwise. Below this many words
+  /// it is a teaser, so it never holds back a longer page whose footer reads as a cutoff.
+  private static let teaserWordMaximum = 100
 
   /// A shorter or less complete capture never replaces text already held.
   private static func storeIfFuller(
@@ -81,7 +87,11 @@ public enum KeptPageOperations {
   ) throws -> Bool {
     let heldText = try NormalizedTextOperations.text(for: id, in: db)
     let captured = BodyCompletenessDetector.detect(bodyHTML: html, descriptionHTML: nil)
-    let isFuller = heldText.map { text.count > $0.count && rank(captured) >= rank(held) } ?? true
+    let isFuller = try heldText.map { heldText in
+      guard text.count > heldText.count else { return false }
+      if rank(captured) >= rank(held) { return true }
+      return try heldText.split(whereSeparator: \.isWhitespace).count < teaserWordMaximum && !hasCapture(id, in: db)
+    } ?? true
     if isFuller { try NormalizedTextOperations.store(text, for: id, in: db) }
     // The Reader shows text only once its completeness is known.
     if isFuller || held == nil {

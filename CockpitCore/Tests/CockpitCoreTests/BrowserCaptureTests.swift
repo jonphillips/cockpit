@@ -183,6 +183,37 @@ struct BrowserCaptureTests {
     }
   }
 
+  /// A short feed description reads as complete, so length has to protect the text on every device.
+  @Test func aFeedNeverShortensAPageKeptOnAnotherDevice() async throws {
+    await browser().keepPageTapped(page())
+    try await database.write { db in try Artifact.all.delete().execute(db) }
+    try await ingestFeed(description: "Short teaser.")
+    try await database.read { db in
+      try #expect(NormalizedTextOperations.text(for: pieceID, in: db)?.hasPrefix("A full account") == true)
+      let synced = try #require(try LibraryNormalizedText.find(pieceID).fetchOne(db)?.utf8)
+      #expect(String(decoding: synced, as: UTF8.self).hasPrefix("A full account"))
+    }
+  }
+
+  /// The page's footer makes it read as cut off, and the feed's teaser reads as complete.
+  @Test func aFeedTeaserNeverHoldsBackAFullerPage() async throws {
+    try await ingestFeed(description: "Short teaser.")
+    let article = String(repeating: "word ", count: 200)
+    await browser().keepPageTapped(page(dom: "<p>\(article)</p><p>Become a subscriber</p>"))
+    try await database.read { db in
+      try #expect(NormalizedTextOperations.text(for: pieceID, in: db)?.hasPrefix("word word") == true)
+    }
+  }
+
+  @Test func aPageKeptOnAnotherDeviceStaysOut() async throws {
+    await browser().keepPageTapped(page())
+    try await database.write { db in try Artifact.all.delete().execute(db) }
+    try await ingestFeed()
+    try await database.read { db in
+      try #expect(EditionPlanner().buildPlan(previousEditionID: nil, since: nil, in: db).candidates.isEmpty)
+    }
+  }
+
   @Test func aPageKeptBeforeItsFeedDeliveredItStaysOut() async throws {
     await browser().keepPageTapped(page())
     try await ingestFeed()

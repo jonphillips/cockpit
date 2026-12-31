@@ -8,4 +8,4 @@
 
 **Owed:** see [device-passes.md](device-passes.md)
 
-**Notes:** A note's `excludesPassageFromExport` is the only record that the browser was opened from private mail; a kept page and a Find made with nothing selected carry none.
+**Notes:** A note's `excludesPassageFromExport` is the only record that the browser was opened from private mail; a kept page and a Find made with nothing selected carry none, so the brief says what such a Find exports.

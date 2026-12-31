@@ -140,7 +140,9 @@ Galavant and Yes Chef are the working references for an iOS app with no Mac pres
   export.
 - The export holds notes, Finds in `confirmed` or `onErrandList`, and current Personal Knowledge claims. No mail body, sender,
   address, or internal path. For a note with `excludesPassageFromExport`, only the words and date: a note with no words is left out.
-  For a Find from private mail, or whose piece this device doesn't hold, only its name and kind.
+  For a Find from private mail, or whose piece this device doesn't hold, only its name and kind. The same goes for a Find on an
+  article no Stream delivered to this device (a page kept in the browser), unless it has a note and none of its notes sets
+  `excludesPassageFromExport`: nothing else records that the browser was opened from private mail.
 - A `CockpitMCP` helper offers three read-only tools: `find_notes`, `list_finds`, `list_personal_knowledge`. It stages and writes
   nothing.
 - Needs the iCloud Documents entitlement and a ubiquity container: name the portal step for Jon in the PR. Take the next free port
