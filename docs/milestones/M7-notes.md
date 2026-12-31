@@ -1,7 +1,8 @@
-# M7 — Notes: highlight, keep, send to New York, and let a chat read it
+# M7 — Notes: highlight, keep, send to New York, browse, and let a chat read it
 
 Summary: Mark a passage while reading and save it as a note, keep it as a Find, or teach from it; send a Find to the New York
-errand list Bright Lights reads; then let Claude and ChatGPT read notes, kept Finds and Personal Knowledge, read-only.
+errand list Bright Lights reads; open mail's links in Cockpit's own browser with the same actions; then let Claude and ChatGPT read
+notes, kept Finds and Personal Knowledge, read-only.
 
 **Decision record:** DECISIONS §47. This is an experiment: after a few weeks of real notes, Jon asks a chat to use them, and what
 that shows decides what structure notes need. Don't add kinds, tags, or ratings ahead of it.
@@ -11,10 +12,13 @@ that shows decides what structure notes need. Don't add kinds, tags, or ratings 
 - [ ] S-n1 — Notes: the table, adding from selected text, a piece's notes, and All Notes
 - [ ] S-n2 — Keep as Find and Teach Cockpit from selected text
 - [ ] S-n3 — Send a Find to the New York list
-- [ ] S-n4 — Chat assistants read notes, Finds and Personal Knowledge
+- [ ] S-n4 — Links and mail open in Cockpit's browser
+- [ ] S-n5 — Act on a web page, and keep it
+- [ ] S-n6 — Chat assistants read notes, Finds and Personal Knowledge
 
 **Dispatch 1** (branch `m7/s-n1-notes`): S-n1, S-n2, S-n3.
-**Dispatch 2** (branch `m7/s-n4-chat-read`): S-n4.
+**Dispatch 2** (branch `m7/s-n4-browser`): S-n4, S-n5.
+**Dispatch 3** (branch `m7/s-n6-chat-read`): S-n6.
 
 ## Standing rules for every slice
 
@@ -22,6 +26,8 @@ that shows decides what structure notes need. Don't add kinds, tags, or ratings 
 - Behavior lives in `CockpitCore` or an `@Observable` model and is tested there.
 - Never inject CSS or markup into an email body (§25), and keep content JavaScript off.
 - No model call in any slice here.
+- The note, Find and teaching actions in `CockpitCore` take a passage and a source (a ContentPiece, or a web page's URL and title),
+  never a particular view. The browser (S-n5) calls the same ones.
 - The repo is public: fixtures use invented people, publications and products.
 
 ---
@@ -81,7 +87,50 @@ passage out of the teaching reason.
 **Device gate** (append to `device-passes.md`): on the iPad, highlight a product in a newsletter, Keep as Find, Send to New York
 List → it appears in Bright Lights under this or the next stay.
 
-### S-n4 — Chat assistants read it
+### S-n4 — Links and mail open in Cockpit's browser
+
+Use jon-platform `WebExtractorKit`'s `WebBrowserView` with `WebPage.browser()`, whose persistent data store keeps a subscription
+login. Leave `autoAcceptConsent` off. The email web view doesn't change: it still follows no link.
+
+- A tapped `http` or `https` link in mail, from the reader or the quick look, opens the browser full screen over it. So does Open
+  Original on any other piece. `mailto` and `apple.news` still go to the system.
+- The browser has Close and **Open in Safari**.
+- **Opening the browser is not leaving the piece.** Trash-after-reading and every other on-leave behavior wait until Jon leaves the
+  piece itself.
+- **Open on Web.** Retain the `List-Post` and `Archived-At` headers in `GmailArtifactProvenance` (optional, so old rows still
+  decode). When either holds an `https` address, the reader shows Open on Web. `mailto` values are ignored. Mail already
+  ingested has no button.
+- **Browse.** A Library toolbar button opens the browser with nothing loaded. No new tab (§ Shell naming).
+- Cockpit preloads nothing.
+
+**Done when:** tests cover link routing by scheme and host, both headers and their `mailto` and missing forms, a legacy provenance
+row decoding, and the browser not firing an on-leave policy.
+
+### S-n5 — Act on a web page, and keep it
+
+The browser's accessory bar offers **Add Note**, **Keep as Find**, **Teach Cockpit** and **Keep Page**. Each reads the selection
+with `page.currentSelection()` when tapped. With nothing selected, Add Note takes words only and Keep as Find starts with an empty
+name.
+
+- **Add Note** saves the passage with the page's title and URL. It doesn't keep the page. If Cockpit already holds a piece with that
+  URL's identity, link the note to it.
+- **Keep Page** makes an article ContentPiece with ADR-0001 D3's identity from the normalized URL, an Artifact that records the
+  capture, readable text from `page.currentDOM()` through the extraction the feed path already uses, and Library membership. The same
+  URL twice is one piece. A shorter capture never replaces fuller text already held.
+- **Keep as Find** and **Teach Cockpit** keep the page first, and the confirmation says so. A Find made here offers Send to New York
+  List.
+- A kept page never enters Today, Process or an Edition, and runs no judgment or extraction.
+- A browser opened from personal, transactional or unclassified mail sets `excludesPassageFromExport` on every note made in that
+  session, however far Jon browses.
+
+**Done when:** tests cover each action with and without a selection, one piece from a repeated keep, convergence with a piece a feed
+already made, the fuller text surviving, a kept page staying out of composition, and the export flag from a private session.
+
+**Device gate** (append to `device-passes.md`): on the iPad, tap a link in a subscription newsletter and sign in once → after a
+relaunch, still signed in. Highlight on the page → Add Note and Keep as Find both take the selection. With a newsletter set to
+Trash after reading, open its link and close the browser → the mail is still there until you leave it.
+
+### S-n6 — Chat assistants read it
 
 Follow jon-platform ADR-0007 (Amendment 1) and ADR-0009 (`ChatAccessKit`), with `docs/ios/mcp-access.md` for ports and setup.
 Galavant and Yes Chef are the working references for an iOS app with no Mac presence.

@@ -6,10 +6,8 @@ moves it into a milestone or effort and sets `docs/NEXT_UP.md`.
 
 ## Candidates
 
-- **Capture browser (DECISIONS §47, next after M7).** The shape is decided; the brief isn't written. Start from
-  `WebExtractorKit`'s `WebBrowserView`. To settle in the brief: whether keeping a page runs a Find extraction (a new on-demand model
-  call, so `JUDGMENT-CONTRACT.md` changes); how a captured URL shares identity with the same piece from a feed or mail (ADR-0001
-  D3); what body text is kept and whether it syncs; and whether a subscription login survives in the browser.
+- **Finds from a kept page (2026-12-31).** M7's Keep Page runs no model. Extracting Finds from it on demand would be a new model
+  call, so `JUDGMENT-CONTRACT.md` changes. Decide after using the browser.
 - **A newsletter's back catalog (2026-12-31).** Waits on whether its author will send their post export. If they do, an import pulls
   out Finds for review and only what Jon picks goes to Library. It never enters Today or Process. Without the files, nothing: no
   scraping.
