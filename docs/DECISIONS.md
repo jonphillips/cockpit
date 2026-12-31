@@ -1902,9 +1902,14 @@ what shape that takes.
 - **Chat assistants can read, not write.** A read-only helper on the Mac (jon-platform ADR-0007, Amendment 1) offers notes, kept
   Finds, and current Personal Knowledge claims. It never offers a mail body or a sender's address. From personal or transactional
   mail, only Jon's own words and a Find's name and kind leave the device. Sharing is off until Jon turns it on.
-- **Capture comes next:** an in-app browser that keeps the page on screen when Jon taps. It is a separate place from the Reader, which
-  stays "not a browser" (§20). A captured page goes to Library and never enters Today, Process or an Edition. Cockpit follows no link
-  and reads no page Jon didn't open. Daily links (§29) don't change. It gets its own brief.
+- **The browser comes next, ahead of chat access** *(amended 2026-12-31, Jon, before the first build)*. Mail that is the article is
+  read in the Reader. Mail that is only a doorway leads into Cockpit's own browser, which carries the same actions. The Reader
+  doesn't change and stays "not a browser" (§20, §25).
+  - A web link tapped in mail, and Open Original, open in Cockpit's browser. A mail that declares its web address also gets Open on
+    Web. Safari stays one tap away.
+  - On a page, Jon can Add Note, Keep as Find, Teach Cockpit, or Keep Page. A kept page goes to Library and never enters Today,
+    Process or an Edition. A Find or a teaching needs a piece, so either one keeps the page.
+  - Cockpit follows no link and reads no page Jon didn't open. Daily links (§29) don't change.
 
 **Why not something else.** A share extension first: the shared browser already exists, and an extension is a second target that has to
 share the store. A new app-to-app handoff for the New York list: Reminders already connects the two apps. Painting highlights into
