@@ -220,6 +220,7 @@ struct EditionTests {
     try await seedPiece(id: UUID(1152), streamID: streamID, createdAt: base)
 
     let gate = CancellationIgnoringGate()
+    let timeoutSleep = ManualSleep()
     let slowStub = StubModelClient { _ in
       // `withCheckedContinuation` deliberately does not react to task cancellation. This models
       // a model framework that keeps its request alive after the timeout asks it to stop.
@@ -227,12 +228,14 @@ struct EditionTests {
       return ModelResponse(text: "{\"judgments\":[]}")
     }
     let model = withDependencies { $0.modelClient = slowStub } operation: {
-      EditionModel(timeout: .seconds(1))
+      EditionModel(timeout: .seconds(1), timeoutSleep: { duration in try await timeoutSleep.sleep(duration) })
     }
 
     let task = Task { await model.composeIfNeeded() }
     await gate.waitUntilEntered()
+    await timeoutSleep.waitUntilEntered()
     expectNoDifference(model.compositionState, .composing(.screeningCandidates))
+    await timeoutSleep.fire()
     await task.value
 
     expectNoDifference(model.compositionState, .failed)

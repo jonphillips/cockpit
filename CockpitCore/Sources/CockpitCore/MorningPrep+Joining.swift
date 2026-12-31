@@ -4,6 +4,12 @@ actor MorningPrepJoinRace {
   private var continuation: CheckedContinuation<MorningPrepRun?, Never>?
   private var didResolve = false
   private var resolvedResult: MorningPrepRun?
+  private var sleepTask: Task<Void, Never>?
+
+  func installSleep(_ task: Task<Void, Never>) {
+    if didResolve { task.cancel() }
+    else { sleepTask = task }
+  }
 
   func install(_ continuation: CheckedContinuation<MorningPrepRun?, Never>) {
     if didResolve {
@@ -17,6 +23,8 @@ actor MorningPrepJoinRace {
     guard !didResolve else { return }
     didResolve = true
     resolvedResult = result
+    sleepTask?.cancel()
+    sleepTask = nil
     continuation?.resume(returning: result)
     continuation = nil
   }
@@ -81,10 +89,11 @@ extension MorningPrep {
         await race.install(continuation)
         await race.resolve(await task.value)
       }
-      Task {
-        try? await Task.sleep(for: budget)
+      let sleepTask = Task {
+        try? await self.clock.sleep(budget)
         await race.resolve(nil)
       }
+      Task { await race.installSleep(sleepTask) }
     }
   }
 }

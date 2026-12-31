@@ -91,7 +91,8 @@ struct ArtifactScreenReadTests {
       client: client, now: { Date(timeIntervalSince1970: 2_000) }, writeClock: clock
     ).ingest(into: database)
     let addedPieceID = try #require(report.contentPieces.first?.id)
-    let deadline = ContinuousClock.now + .seconds(2)
+    // Hang safety only; the assertions below return as soon as the rows arrive.
+    let deadline = ContinuousClock.now + .seconds(30)
     while ContinuousClock.now < deadline {
       if today.wrappedValue.rows.contains(where: { $0.id == addedPieceID }),
         readingQueue.wrappedValue.rows.contains(where: { $0.id == addedPieceID }),

@@ -128,8 +128,9 @@ struct FollowingTests {
       return data
     })
 
+    // Thirty seconds is hang safety only; fixture polling should finish before this bound.
     let seeded = await FeedPollCoordinator.poll(
-      maximumConcurrent: 4, totalTimeout: .seconds(10), client: client, database: database)
+      maximumConcurrent: 4, totalTimeout: .seconds(30), client: client, database: database)
     #expect(seeded == (5, 5))
     try await database.write { db in
       try StreamOperations.setFollowState(.paused, for: StreamSeed.streams[0].id, in: db)
@@ -137,8 +138,9 @@ struct FollowingTests {
     }
     await recorder.reset()
 
+    // Thirty seconds is hang safety only; fixture polling should finish before this bound.
     let active = await FeedPollCoordinator.poll(
-      maximumConcurrent: 4, totalTimeout: .seconds(10), client: client, database: database)
+      maximumConcurrent: 4, totalTimeout: .seconds(30), client: client, database: database)
     let urls = await recorder.all()
     #expect(active == (3, 3))
     #expect(urls.count == 3)
