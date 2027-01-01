@@ -30,7 +30,15 @@ public final class NotesTabModel {
 
   public func select(_ id: Note.ID?) async {
     selection = id
-    guard let id else {
+    await refreshSelection()
+    // Only a choice moves a compact screen to the detail; a refresh never does.
+    if selection != nil, detail != nil { preferredCompactColumn = .detail }
+  }
+
+  /// Re-reads the selected note, so an edit shows and a deletion made anywhere, the Reader's own notes
+  /// sheet included, clears the selection. A search never does: this reads by ID, not the list.
+  public func refreshSelection() async {
+    guard let id = selection else {
       detail = nil
       preferredCompactColumn = .sidebar
       return
@@ -46,8 +54,13 @@ public final class NotesTabModel {
       }
       // A second tap may have landed while this read was out.
       guard selection == id else { return }
-      detail = resolved
-      if resolved != nil { preferredCompactColumn = .detail }
+      guard let resolved else {
+        selection = nil
+        detail = nil
+        preferredCompactColumn = .sidebar
+        return
+      }
+      if detail != resolved { detail = resolved }
     } catch is CancellationError {
     } catch {
       notes.errorMessage = error.localizedDescription

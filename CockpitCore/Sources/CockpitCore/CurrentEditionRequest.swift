@@ -24,7 +24,7 @@ public struct CurrentEditionRequest: CockpitFetchKeyRequest {
     public let firstAdmittedEditionID: Edition.ID
 
     /// Mail stores the raw `From` header as its publisher; show the name.
-    public var publisherName: String { SenderDisplayName.make(from: publisher) }
+    public var publisherName: String { SenderDisplayName.publisher(publisher) }
   }
 
   public struct Value: Equatable, Sendable {

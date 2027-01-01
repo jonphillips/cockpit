@@ -76,7 +76,7 @@ public struct ContentPieceReaderRequest: CockpitFetchKeyRequest {
 
     public var sender: String { SenderDisplayName.make(from: creator ?? publisher) }
     /// What Jon sees for the publisher. Mail stores the raw `From` header there, and it feeds identity.
-    public var publisherName: String { SenderDisplayName.make(from: publisher) }
+    public var publisherName: String { SenderDisplayName.publisher(publisher) }
     public var senderHeader: String { creator ?? publisher }
     public var senderKey: String? { GmailHeaderParser.senderKey(from: senderHeader) }
   }

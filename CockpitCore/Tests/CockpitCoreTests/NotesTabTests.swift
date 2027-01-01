@@ -110,4 +110,20 @@ struct NotesTabTests {
       #expect(try Note.all.fetchAll(db).isEmpty)
     }
   }
+
+  @Test func editsShowAndDeletionsMadeElsewhereClearTheSelection() async throws {
+    let id = UUID()
+    try await addNote(id, words: "before", source: .init(title: "A"))
+    let model = NotesTabModel()
+    await model.select(id)
+    await model.notes.edit(id, words: "after")
+    await model.refreshSelection()
+    guard case let .note(edited)? = model.detail else { Issue.record("expected note"); return }
+    #expect(edited.words == "after")
+    // The Reader's own sheet deletes through its own NotesModel, not the tab's.
+    await NotesModel().delete(id)
+    await model.refreshSelection()
+    #expect(model.selection == nil)
+    #expect(model.detail == nil)
+  }
 }

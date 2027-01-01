@@ -75,12 +75,16 @@ struct NoteEditor: View {
   var appeared: () -> Void = {}
   let save: (String) async -> Bool
   @State private var words = ""
+  @FocusState private var isWordsFocused: Bool
 
   var body: some View {
     NavigationStack {
       Form {
         if let passage { Section("Passage") { Text(passage) } }
-        Section("Your words") { TextField("Add a note", text: $words, axis: .vertical).lineLimit(2...8) }
+        Section("Your words") {
+          TextField("Add a note", text: $words, axis: .vertical).lineLimit(2...8)
+            .focused($isWordsFocused)
+        }
         if let error = errorMessage() { Text(error).foregroundStyle(.red) }
       }
       .navigationTitle(title)
@@ -93,7 +97,7 @@ struct NoteEditor: View {
           .disabled(NoteText(passage: passage, words: words) == nil)
         }
       }
-      .onAppear { words = initialWords; appeared() }
+      .onAppear { words = initialWords; appeared(); isWordsFocused = true }
     }
   }
 }

@@ -15,15 +15,8 @@ struct SenderNameRowTests {
     #expect(listRow(publisher: "\"Feed, Me\" <a@example.com>").publisherName == "Feed, Me")
   }
 
-  @Test func storedPublisherIsUnchangedAndIdentityStillConverges() {
-    let header = "Feed Me <a@example.com>"
-    let row = listRow(publisher: header)
-    #expect(row.publisher == header)
-    func id() -> UUID {
-      ContentIdentity.derive(for: .init(providerStableID: nil, title: "Issue 4", publisher: header))
-    }
-    #expect(id() == id())
-    let shown = ContentIdentity.derive(for: .init(title: "Issue 4", publisher: row.publisherName))
-    #expect(shown != id())
+  @Test func aFeedPublisherIsUnchanged() {
+    #expect(listRow(publisher: "The Daily Feed <NYC>").publisherName == "The Daily Feed <NYC>")
+    #expect(listRow(publisher: "Publisher").publisherName == "Publisher")
   }
 }

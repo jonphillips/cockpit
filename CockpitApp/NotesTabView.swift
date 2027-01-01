@@ -50,6 +50,7 @@ struct NotesTabView: View {
       .navigationTitle("Notes")
       .searchable(text: $notes.search, isPresented: $isSearching)
       .task(id: notes.search) { await notes.searchChanged() }
+      .onChange(of: notes.content) { Task { await model.refreshSelection() } }
       .toolbar {
         ToolbarItemGroup(placement: .topBarTrailing) {
           Button("New Note", systemImage: "square.and.pencil") { showingNew = true }
