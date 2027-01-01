@@ -82,9 +82,9 @@ Edition finally sit side by side. See `docs/EMAIL-INTELLIGENCE-MODEL.md`.
 
 ---
 
-## The shell (the seven tabs)
+## The shell (the eight tabs)
 
-`Today · Process · Feeds · Finds · Later · Library · Settings` (DECISIONS §1, amended by §31, §33, §37) —
+`Today · Process · Feeds · Finds · Notes · Later · Library · Settings` (DECISIONS §1, amended by §31, §33, §37, §48) —
 with Following / Interest Areas / You (Personal Knowledge) under **Settings**. Edition is not a
 destination: it is the Tail sections on Today. iPad renders these as a sidebar, iPhone as a tab bar,
 from one structure. Every list is **list ∥ detail** feeding the one Reader; no full-width rows that
