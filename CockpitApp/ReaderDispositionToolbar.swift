@@ -2,7 +2,8 @@ import CockpitCore
 import SwiftUI
 
 /// Reader actions stay in system toolbar chrome. The leading action is the one primary act for the
-/// current piece; the remaining disposition, destination, text, teaching, and overflow actions follow.
+/// current piece. Decide, Capture, Open on Web and More follow, each its own group: neighbouring items
+/// share one glass background unless a spacer splits them.
 struct ReaderDispositionToolbar: ToolbarContent {
   let model: ContentPieceReaderModel
   let editionContext: EditionReaderContext?
@@ -95,17 +96,20 @@ struct ReaderDispositionToolbar: ToolbarContent {
     .visibilityPriority(.high)
 
     if model.row != nil {
+      ToolbarSpacer(.fixed, placement: .topBarTrailing)
       ToolbarItem(placement: .topBarTrailing) {
         captureMenu
       }
     }
 
     if let url = model.webVersionURL {
+      ToolbarSpacer(.fixed, placement: .topBarTrailing)
       ToolbarItem(placement: .topBarTrailing) {
         Button("Open on Web", systemImage: "globe") { openWeb(url) }
       }
     }
 
+    ToolbarSpacer(.fixed, placement: .topBarTrailing)
     ToolbarItem(placement: .topBarTrailing) {
       moreActions
     }

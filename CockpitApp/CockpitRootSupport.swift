@@ -1,8 +1,8 @@
 import CockpitCore
 import SwiftUI
 
-@MainActor
 /// Later and Library: the two explicit memberships.
+@MainActor
 struct ContentPieceTabs: TabContent {
   typealias TabValue = ShellModel.Destination
 
@@ -16,6 +16,7 @@ struct ContentPieceTabs: TabContent {
   }
 }
 
+@MainActor
 struct NotesTab: TabContent {
   typealias TabValue = ShellModel.Destination
 
@@ -26,6 +27,7 @@ struct NotesTab: TabContent {
   }
 }
 
+@MainActor
 struct FindsTab: TabContent {
   typealias TabValue = ShellModel.Destination
 
