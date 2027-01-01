@@ -1926,6 +1926,8 @@ notes with another person. Highlighting text in the RSS reader.
 
 **Amended 2026-12-31 by §48.** All Notes and Browse move from Library's toolbar to a Notes tab.
 
+**Amended 2027-01-01 by §49.** Keeping a Find no longer keeps the page in Library, and places can go to Bright Lights or Galavant.
+
 ---
 
 ## 48. Notes is a tab, and the reader has one Capture menu — RESOLVED when its plan PR merges (2026-12-31, Jon)
@@ -1953,6 +1955,34 @@ this. Keeping every icon and only regrouping them: eight is still eight.
 **Still out.** Pasting a link to capture it. A share extension (§47).
 
 Brief: `docs/efforts/archive/capture-in-reach.md`.
+
+---
+
+## 49. One highlighted line stays one line, and a place can leave through the share sheet — RESOLVED when its plan PR merges (2027-01-01, Jon)
+
+**Evidence.** Jon highlighted a linked address in Cockpit's browser and kept it as a Find. He got the whole article in Library and behind the
+Find, with its formatting gone, and the link in the line was lost. He also wants to send a restaurant to Bright Lights or Galavant, and to keep
+odd bits without knowing yet what they're for.
+
+**Decision.**
+
+- **Keeping a Find keeps that line (amends §47).** It saves the passage, its link, and where it came from. It doesn't put the page in Library;
+  Keep Page does that. Teach Cockpit still keeps the page.
+- **A highlighted link is kept,** on the Find or the note.
+- **A Find made from a web page is shown as itself** in the Finds tab, with a way to open the page. A Find from mail or a Stream still opens its
+  piece (§37).
+- **A kept page reads as an article,** with its headings, links and pictures and without the site's furniture. It still runs no scripts.
+- **A place goes to Bright Lights or Galavant through the system share sheet (amends §47's "Still out").** Jon picks the match in Apple Maps, and
+  the receiving app confirms and owns what it saves. Cockpit keeps no place data and never claims the other app added it.
+- **Notes is the grab bag.** A line that isn't a Find is a note. There's no new bucket.
+
+**Why not something else.** A mailbox like Yes Chef's for two more apps: both already take an Apple Maps place from the share sheet, so there's
+nothing to build on their side. Sending the passage along: neither app has a place for it yet. A shopping list in Galavant: one product isn't
+evidence, and Finds that pile up are (§5 of APP-FAMILY-INTERACTION).
+
+**Still out.** A share extension, so a line in Safari. Shopping. Formatting for RSS articles.
+
+Brief: `docs/efforts/one-line-capture.md`.
 
 ---
 
