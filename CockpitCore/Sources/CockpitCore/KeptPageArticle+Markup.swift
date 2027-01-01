@@ -76,8 +76,8 @@ extension KeptPageArticle {
     // A lazy-loaded image keeps its real address in a data attribute and a placeholder in `src`.
     var candidates: [String?] = []
     for name in ["data-src", "data-original", "data-lazy-src"] { candidates.append(try? element.attr(name)) }
-    candidates.append(try? element.attr("src"))
     candidates.append(largestSource(in: (try? element.attr("data-srcset")) ?? ""))
+    candidates.append(try? element.attr("src"))
     candidates.append(largestSource(in: (try? element.attr("srcset")) ?? ""))
     guard let source = candidates.lazy.compactMap({ resolved($0, against: address) }).first else {
       return ""
@@ -98,7 +98,7 @@ extension KeptPageArticle {
 
   static func resolved(_ value: String?, against address: URL?) -> String? {
     guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty,
-      !value.hasPrefix("#"), let url = URL(string: value, relativeTo: address)?.absoluteURL,
+      let url = URL(string: value, relativeTo: address)?.absoluteURL,
       let scheme = url.scheme?.lowercased()
     else { return nil }
     return scheme == "http" || scheme == "https" ? url.absoluteString : nil

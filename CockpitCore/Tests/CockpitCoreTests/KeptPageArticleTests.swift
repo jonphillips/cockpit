@@ -21,7 +21,7 @@ private let substackPage = """
     <div class="post-header"><h1 class="title">Twelve ways to make invented soap</h1>
       <h3 class="subtitle">A gentle start</h3><div class="byline">By A. Writer</div>
       <div class="post-ufi"><button>12 likes</button><button>3 comments</button>
-        <a class="button primary" href="/share">Share</a></div></div>
+        <a class="button primary" href="/share">Share</a><a class="gift" href="/gift">Give gift</a></div></div>
     <div class="body markup" style="color:blue">
       <p>First, <em>warm</em> the oil and read <a href="/guide">the guide</a> and <a href="https://other.example/x">this</a>. \(prose(60))</p>
       <h2 class="section">Steps</h2>
@@ -65,6 +65,7 @@ struct KeptPageArticleTests {
     #expect(!html.contains("<h1"))
     #expect(!article.text.contains("likes"))
     #expect(!article.text.contains("Share"))
+    #expect(!article.text.contains("Give gift"))
     #expect(!article.text.contains("Subscribe"))
     #expect(!html.contains("track.example"))
     #expect(!article.text.contains("track()"))
@@ -105,9 +106,8 @@ struct KeptPageArticleTests {
     #expect(html.contains("<img src=\"https://www.example.com/lazy/real.jpg\" alt=\"Lazy\">"))
     #expect(html.contains("<img src=\"https://www.example.com/big.jpg\" alt=\"Sized\">"))
     #expect(html.contains("<a href=\"https://www.example.com/other\">relative</a>"))
-    #expect(!html.contains("#notes"))
+    #expect(html.contains("<a href=\"https://www.example.com/posts/invented-soap#notes\">jump</a>"))
     #expect(!html.contains("javascript"))
-    #expect(html.contains("jump"))
   }
 
   @Test func linkDenseListsGoAndOnlyTheLeadingRepeatedTitleGoes() throws {

@@ -71,7 +71,7 @@ public enum KeptPageArticle {
   }
 
   private static let furnitureName = try? NSRegularExpression(
-    pattern: #"(?:^|[\s_-])(?:share|sharing|social|subscribe|subscription|newsletter|signup|paywall|comments?|related|promo|sidebar|popup|modal|cookie|advert|button|btn)(?:$|[\s_-])"#)
+    pattern: #"(?:^|[\s_-])(?:share|sharing|social|subscribe|subscription|newsletter|signup|paywall|gift|comments?|related|promo|sidebar|popup|modal|cookie|advert|button|btn)(?:$|[\s_-])"#)
 
   /// A share or subscribe block, by its class or id. A wrapper that holds a run of real paragraphs is left
   /// alone, because some sites name the whole body after the widgets inside it.
@@ -135,14 +135,10 @@ public enum KeptPageArticle {
   private static func removeRepeatedTitle(in root: Element, title: String) {
     let wanted = comparable(title)
     guard !wanted.isEmpty else { return }
-    for element in (try? root.select("h1, h2, h3, h4, h5, h6, p").array()) ?? [] {
-      // Only the first heading, and only before any paragraph of the body.
-      guard element.tagName().lowercased() != "p" else { return }
-      let heading = comparable((try? element.text()) ?? "")
-      if !heading.isEmpty, heading == wanted || (heading.count >= 12 && wanted.contains(heading)) {
-        _ = try? element.remove()
-      }
-      return
+    guard let element = try? root.select("h1, h2, h3, h4, h5, h6").first() else { return }
+    let heading = comparable((try? element.text()) ?? "")
+    if !heading.isEmpty, heading == wanted || (heading.count >= 12 && wanted.contains(heading)) {
+      _ = try? element.remove()
     }
   }
 

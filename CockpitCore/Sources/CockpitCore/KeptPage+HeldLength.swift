@@ -13,7 +13,9 @@ extension KeptPageOperations {
           html: html, address: piece.canonicalURL.flatMap(URL.init(string:)), title: piece.title)
       })
     else { return heldText.count }
-    return min(heldText.count, article.text.count)
+    // Only text taken from this capture is measured by its article; a Stream's fuller text stands as it is.
+    guard heldText == article.text || heldText == HTMLText.normalizedText(from: html) else { return heldText.count }
+    return article.text.count
   }
 
   static func rank(_ completeness: BodyCompleteness?) -> Int {
