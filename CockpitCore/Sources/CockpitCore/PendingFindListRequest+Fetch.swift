@@ -49,7 +49,8 @@ extension PendingFindListRequest {
     streams: [Stream.ID: Stream], routing: CurationRoutingSnapshot, todayOfferIDs: Set<ContentPiece.ID>
   ) -> Row {
     let findNotes = (notesByFind[selection.id] ?? []).sorted { $0.createdAt < $1.createdAt }
-    let findNote = findNotes.first { $0.linkURL != nil } ?? findNotes.first
+    let findNote = findNotes.first { $0.linkURL != nil && $0.linkURL == selection.sourceURL }
+      ?? findNotes.first { $0.linkURL != nil } ?? findNotes.first
     let pieceNotes = notesByPiece[selection.contentPieceID] ?? []
     let isPrivate = artifacts.allSatisfy { $0.transport == .web }
       && (pieceNotes.isEmpty || pieceNotes.contains(where: \.excludesPassageFromExport))

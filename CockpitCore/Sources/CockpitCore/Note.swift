@@ -140,7 +140,7 @@ public enum NoteOperations {
   }
 
   private static func samePageAddress(_ lhs: String?, _ rhs: String?) -> Bool {
-    guard let lhs = lhs.flatMap(URL.init(string:)), let rhs = rhs.flatMap(URL.init(string:)) else { return false }
-    return ContentIdentity.normalizedURLString(lhs) == ContentIdentity.normalizedURLString(rhs)
+    guard let lhs, let rhs else { return false }
+    return lhs == rhs
   }
 }

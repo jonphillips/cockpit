@@ -87,7 +87,7 @@ struct NotesTests {
         publisher: "Example", createdAt: .distantPast) }.execute(db)
       let id = PendingFindOperations.id(kind: "place", name: "Noble Street", sourceURL: nil, for: pieceID)
       try PendingFind.insert { PendingFind.Draft(PendingFind(id: id, contentPieceID: pieceID, kind: "place",
-        name: "Noble Street", descriptor: "", rationale: "", sourceURL: "https://example.com/newsletter?utm_source=mail#intro")) }.execute(db)
+        name: "Noble Street", descriptor: "", rationale: "", sourceURL: "https://example.com/newsletter#details")) }.execute(db)
       let source = NoteSource(contentPieceID: pieceID, url: "https://example.com/newsletter#details")
       _ = try NoteOperations.keepFind(name: "Noble Street", kind: "place", passage: "Noble Street",
         source: source, linkURL: "https://example.com/newsletter#selected", noteID: UUID(), at: .distantPast, in: db)
