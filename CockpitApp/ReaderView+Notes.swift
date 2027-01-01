@@ -3,7 +3,7 @@ import SwiftUI
 
 
 enum ReaderNoteSheet: Identifiable {
-  case list, add(String?), find(String)
+  case list, add(String?), find(String?)
   var id: String {
     switch self {
     case .list: "list"

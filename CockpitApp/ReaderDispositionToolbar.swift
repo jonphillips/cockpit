@@ -13,7 +13,12 @@ struct ReaderDispositionToolbar: ToolbarContent {
   var requestTransactionalCorrection: () -> Void = {}
   var openTeaching: () -> Void = {}
   var openNotes: () -> Void = {}
+  var addNote: () -> Void = {}
+  var keepAsFind: () -> Void = {}
   var noteCount = 0
+  /// HTML mail can be highlighted, so its Capture menu says so.
+  var offersHighlighting = false
+  var openWeb: (URL) -> Void = { _ in }
   var sendToYesChef: () async -> Void = {}
   var archiveSource: () async -> Void = {}
   var trashSource: () async -> Void = {}
@@ -89,19 +94,15 @@ struct ReaderDispositionToolbar: ToolbarContent {
     }
     .visibilityPriority(.high)
 
-    if showsEmailTextSize {
+    if model.row != nil {
       ToolbarItem(placement: .topBarTrailing) {
-        textSizeMenu
+        captureMenu
       }
     }
 
-    if model.row != nil {
+    if let url = model.webVersionURL {
       ToolbarItem(placement: .topBarTrailing) {
-        Button("Notes", systemImage: "note.text", action: openNotes)
-          .badge(noteCount)
-      }
-      ToolbarItem(placement: .topBarTrailing) {
-        Button("Teach Cockpit", systemImage: "lightbulb", action: openTeaching)
+        Button("Open on Web", systemImage: "globe") { openWeb(url) }
       }
     }
 
@@ -112,6 +113,32 @@ struct ReaderDispositionToolbar: ToolbarContent {
 }
 
 private extension ReaderDispositionToolbar {
+  /// One menu for acting on the whole piece. The names match the selection menu and the browser.
+  var captureMenu: some View {
+    Menu {
+      if offersHighlighting {
+        Section("Or highlight text first") { captureActions }
+      } else {
+        captureActions
+      }
+      if noteCount > 0 {
+        Divider()
+        Button("Notes on This Piece (\(noteCount))", systemImage: "note.text", action: openNotes)
+      }
+    } label: {
+      Label("Capture", systemImage: "highlighter")
+    }
+    .badge(noteCount)
+    .accessibilityLabel("Capture")
+  }
+
+  @ViewBuilder
+  var captureActions: some View {
+    Button("Add Note", systemImage: "note.text.badge.plus", action: addNote)
+    Button("Keep as Find", systemImage: "sparkle.magnifyingglass", action: keepAsFind)
+    Button("Teach Cockpit", systemImage: "lightbulb", action: openTeaching)
+  }
+
   var textSizeMenu: some View {
     EmailTextSizeMenu(
       label: "Text Size · \(Int((emailZoom * 100).rounded()))%",
@@ -127,6 +154,16 @@ private extension ReaderDispositionToolbar {
   @ViewBuilder
   var moreActions: some View {
     Menu {
+      if let processFromHere = queueContext?.processFromHere {
+        Button("Process from Here", systemImage: "list.bullet.rectangle", action: processFromHere)
+      }
+      if showsEmailTextSize {
+        textSizeMenu
+      }
+      if queueContext?.processFromHere != nil || showsEmailTextSize {
+        Divider()
+      }
+
       if model.mailMessageURL != nil {
         Button("Open in Mail", systemImage: "envelope", action: openMail)
         Divider()

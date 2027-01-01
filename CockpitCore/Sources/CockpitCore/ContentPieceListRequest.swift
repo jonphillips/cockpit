@@ -11,6 +11,9 @@ public struct ContentPieceListRequest: CockpitFetchKeyRequest {
     public let streamName: String?
     public let laterAddedAt: Date?
     public let libraryAddedAt: Date?
+
+    /// Mail stores the raw `From` header as its publisher; show the name.
+    public var publisherName: String { SenderDisplayName.make(from: publisher) }
   }
 
   public struct Value: Equatable, Sendable {

@@ -2,6 +2,30 @@ import CockpitCore
 import SwiftUI
 
 @MainActor
+/// Later and Library: the two explicit memberships.
+struct ContentPieceTabs: TabContent {
+  typealias TabValue = ShellModel.Destination
+
+  var body: some TabContent<TabValue> {
+    Tab("Later", systemImage: "clock", value: .later) {
+      ContentPieceListView(destination: .later)
+    }
+    Tab("Library", systemImage: "books.vertical", value: .library) {
+      ContentPieceListView(destination: .library)
+    }
+  }
+}
+
+struct NotesTab: TabContent {
+  typealias TabValue = ShellModel.Destination
+
+  var body: some TabContent<TabValue> {
+    Tab("Notes", systemImage: "note.text", value: .notes) {
+      NotesTabView()
+    }
+  }
+}
+
 struct FindsTab: TabContent {
   typealias TabValue = ShellModel.Destination
 

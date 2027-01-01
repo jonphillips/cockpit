@@ -150,12 +150,8 @@ private struct CockpitRootView: View {
           selection: $feedSelection)
       }
       FindsTab(model: pendingFindModel)
-      Tab("Later", systemImage: "clock", value: .later) {
-        ContentPieceListView(destination: .later)
-      }
-      Tab("Library", systemImage: "books.vertical", value: .library) {
-        ContentPieceListView(destination: .library)
-      }
+      NotesTab()
+      ContentPieceTabs()
       Tab("Settings", systemImage: "gearshape", value: .settings) {
         SettingsView(
           model: shellModel, followingModel: followingModel,

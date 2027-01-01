@@ -116,7 +116,7 @@ struct TodayTailSectionView: View {
       ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
         Button { openQuickLook(row.contentPieceID) } label: {
           HeadlineRow(
-            title: row.title, byline: row.publisher, time: "", detail: row.rationale,
+            title: row.title, byline: row.publisherName, time: "", detail: row.rationale,
             showsTopRule: index > 0)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())

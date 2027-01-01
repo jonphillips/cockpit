@@ -35,8 +35,8 @@ struct ReaderEmailMasthead: View {
       HStack(alignment: .firstTextBaseline) {
         HStack(spacing: 0) {
           Text(row.sender).fontWeight(.semibold)
-          if row.sender.localizedCaseInsensitiveCompare(row.publisher) != .orderedSame {
-            Text(" · \(row.publisher)")
+          if row.sender.localizedCaseInsensitiveCompare(row.publisherName) != .orderedSame {
+            Text(" · \(row.publisherName)")
           }
         }
         .font(Theme.byline).foregroundStyle(Theme.inkSecondary)
@@ -54,7 +54,7 @@ struct ReaderEmailMasthead: View {
         .font(Theme.sectionLabel)
         .tracking(Theme.sectionLabelTracking)
         .foregroundStyle(Theme.accent)
-      Text(row.publisher)
+      Text(row.publisherName)
         .font(Theme.publisher)
         .textCase(.uppercase)
         .foregroundStyle(Theme.ink)

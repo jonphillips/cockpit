@@ -45,7 +45,8 @@ struct TodayQuickLookSheet: View {
             await didChangeQueue()
             reconcileSession()
           },
-          showsNextCard: false
+          showsNextCard: false,
+          processFromHere: processFromHereAction
         ),
         dispositionQueue: model.dispositionQueue,
         isReachableStreamPiece: session.currentRow.isFollowedStreamPiece,
@@ -59,15 +60,6 @@ struct TodayQuickLookSheet: View {
           Button("Done") { dismiss() }
         }
 
-        if model.rows.contains(where: { $0.id == session.currentRow.id }) {
-          ToolbarItem(placement: .topBarTrailing) {
-            Button("Process from here", systemImage: "list.bullet.rectangle") {
-              processFromHere(session)
-              dismiss()
-            }
-          }
-        }
-
         TodayUndoDispositionButton(queueModel: model, didChangeQueue: didChangeQueue)
       }
       }
@@ -78,6 +70,15 @@ struct TodayQuickLookSheet: View {
     }
     .onChange(of: sectionSnapshots) { _, _ in reconcileSession() }
     .onChange(of: model.rows.map(\.id)) { _, _ in reconcileSession() }
+  }
+
+  /// Offered in the Reader's More menu only while the piece is still in the queue.
+  private var processFromHereAction: (@MainActor () -> Void)? {
+    guard model.rows.contains(where: { $0.id == session.currentRow.id }) else { return nil }
+    return {
+      processFromHere(session)
+      dismiss()
+    }
   }
 
   private func reconcileSession() {
