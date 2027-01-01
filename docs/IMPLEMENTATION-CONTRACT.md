@@ -139,6 +139,8 @@ reverse. Completeness still reads the whole page.
 
 Notes sync with loose links to pieces and Finds. A note retains its own source and passage, and must contain passage or words. The export exclusion is fixed at creation for personal, transactional or unclassified mail. A kept page doesn't record whether its browser was opened from such mail, so in the Reader a non-mail piece no Stream delivered here counts as private, for its notes and for a browser opened from it, unless it has notes and none of them is excluded. A Find sent to the New York list enters onErrandList after the reminder is saved. Cockpit stores no reminder identifier.
 
+**Send Place** (DECISIONS §49) offers a pending or confirmed non-recipe Find's place to the system share sheet as an Apple Maps item, picked by Jon from a search prefilled with the Find's name. A completed share confirms a still-pending Find through `PendingFindOperations.confirm`; cancelling writes nothing. Cockpit stores no address, coordinate or Maps identifier, and never records that another app added the place.
+
 **The chat export** (DECISIONS §47) is a versioned file per device in the app's iCloud Drive container, written only
 while Share with chat assistants is on for that device and removed when it's turned off. `CockpitMCP` reads it and
 writes nothing. It holds notes, `confirmed` and `onErrandList` Finds, and current claims, with no IDs, mail bodies,

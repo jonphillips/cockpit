@@ -22,6 +22,8 @@ packages:
     path: ../jon-platform/packages/CloudSyncKit
   LLMClientKit:
     path: ../jon-platform/packages/LLMClientKit
+  MapPlacesKit:
+    path: ../jon-platform/packages/MapPlacesKit
   WebExtractorKit:
     path: ../jon-platform/packages/WebExtractorKit
   SQLiteData:
@@ -92,6 +94,8 @@ targets:
         product: CloudSyncKit
       - package: LLMClientKit
         product: LLMClientKit
+      - package: MapPlacesKit
+        product: MapPlacesKit
       - package: WebExtractorKit
         product: WebExtractorKit
       - package: SQLiteData

@@ -44,6 +44,9 @@ struct PendingFindListRow: View {
         }
       }
       if row.state == .confirmed || row.state == .pending {
+        if model.sendPlaceOffer(for: row).isOffered {
+          Button("Send Place…", systemImage: "mappin.and.ellipse") { model.sendPlaceTapped(row) }
+        }
         Button("Send to New York List", systemImage: "list.bullet") {
           Task { await model.sendToNewYorkList(row.id) }
         }
@@ -153,6 +156,9 @@ private struct PendingFindRowActions: View {
             Task { await model.dismiss(row.id) }
           }
         }
+        if model.sendPlaceOffer(for: row) == .leading {
+          Button("Send Place…", systemImage: "mappin.and.ellipse") { model.sendPlaceTapped(row) }
+        }
         if canSendToYesChef {
           Button("Send to Yes Chef", systemImage: "arrow.up.forward.app") {
             Task { await model.sendToYesChef(row.id) }
@@ -188,5 +194,6 @@ private struct PendingFindRowActions: View {
 
   private var hasDecisionActions: Bool {
     row.section == .needsDecision || row.section == .dismissed || canSendToYesChef
+      || model.sendPlaceOffer(for: row) == .leading
   }
 }

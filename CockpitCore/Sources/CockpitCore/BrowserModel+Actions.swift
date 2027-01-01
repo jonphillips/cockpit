@@ -84,8 +84,7 @@ extension BrowserModel {
           linkURL: linkURL, noteID: noteID, at: date, in: db)
         return try PendingFind.find(id).fetchOne(db)
       }
-      confirmation = Confirmation(message: "Kept as a Find.", findID: find?.state == .confirmed ? find?.id : nil,
-        findKind: find?.kind)
+      confirmation = Confirmation(kept: find, passage: capture.passage)
     }
   }
 

@@ -31,4 +31,19 @@ extension PendingFindListModel {
     guard let url = NotesTabModel.webAddress(address) else { return }
     browser = BrowserModel(url: url, excludesPassageFromExport: row.mayBePrivatePage)
   }
+
+  public func sendPlaceOffer(for row: PendingFindListRequest.Row) -> SendPlaceOffer {
+    SendPlaceOffer.offer(kind: row.kind, state: row.state)
+  }
+
+  public func sendPlaceTapped(_ row: PendingFindListRequest.Row) {
+    guard sendPlaceOffer(for: row).isOffered else { return }
+    sendPlace = SendPlaceModel(subject: .init(findID: row.id, name: row.name, passage: row.passage))
+  }
+
+  /// The share sheet finished, so the Find may have changed state.
+  public func sendPlaceFinished() async {
+    sendPlace = nil
+    await load()
+  }
 }

@@ -21,9 +21,13 @@ extension ReaderView {
     if let notice = savedFindNotice {
       ReaderFindNoticeView(notice: notice,
         canSendRecipe: readerModel.canSendToYesChefFromReader,
+        sendPlace: { sendPlaceModel = notice.makeSendPlace() },
         sendToNewYork: { await sendSavedFindToNewYork() },
         sendToYesChef: { await sendSavedFindToYesChef() },
         dismiss: { savedFindNotice = nil })
+        .sheet(item: $sendPlaceModel) { place in
+          SendPlaceSheet(model: place) { sendPlaceModel = nil }
+        }
     }
   }
 
@@ -41,8 +45,8 @@ extension ReaderView {
       links: selection?.links ?? []) { name, kind, linkURL in
       let kept = await notesModel.keepFind(
         name: name, kind: kind, passage: selection?.text, source: noteSource, linkURL: linkURL)
-      if kept, let findID = notesModel.lastKeptFindID {
-        savedFindNotice = BrowserModel.Confirmation(message: "Kept as a Find.", findID: findID, findKind: kind)
+      if kept {
+        savedFindNotice = BrowserModel.Confirmation(kept: notesModel.lastKeptFind, passage: selection?.text)
       }
       return kept
     }
@@ -98,6 +102,7 @@ extension ReaderView {
 private struct ReaderFindNoticeView: View {
   let notice: BrowserModel.Confirmation
   let canSendRecipe: Bool
+  let sendPlace: () -> Void
   let sendToNewYork: () async -> Void
   let sendToYesChef: () async -> Void
   let dismiss: () -> Void
@@ -112,6 +117,9 @@ private struct ReaderFindNoticeView: View {
           Button("Send to Yes Chef") { send { await sendToYesChef() } }
             .disabled(isSending)
         } else {
+          if notice.sendPlaceOffer.isOffered {
+            Button("Send Place…", action: sendPlace)
+          }
           if notice.findKind?.lowercased() != "recipe" {
             Button("Send to New York List") { send { await sendToNewYork() } }
               .disabled(isSending)

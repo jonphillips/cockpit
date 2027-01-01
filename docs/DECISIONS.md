@@ -1982,7 +1982,7 @@ evidence, and Finds that pile up are (§5 of APP-FAMILY-INTERACTION).
 
 **Still out.** A share extension, so a line in Safari. Shopping. Formatting for RSS articles.
 
-Brief: `docs/efforts/one-line-capture.md`.
+Brief: `docs/efforts/archive/one-line-capture.md`.
 
 ---
 

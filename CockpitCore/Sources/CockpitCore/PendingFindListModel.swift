@@ -21,6 +21,7 @@ public final class PendingFindListModel {
   public var errorMessage: String?
   public var errorTitle = "Couldn't Send Find"
   public var browser: BrowserModel?
+  public var sendPlace: SendPlaceModel?
   public private(set) var sendingFindIDs: Set<PendingFind.ID> = []
   public private(set) var strandedReferrals: [PendingFind.ID: FindReferralStrand] = [:]
   private var isRefreshingHandoff = false

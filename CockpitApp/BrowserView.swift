@@ -42,6 +42,9 @@ struct BrowserView: View {
       }
       .safeAreaInset(edge: .bottom) { BrowserNotice(model: model) }
       .sheet(item: $model.sheet) { BrowserSheet(model: model, sheet: $0) }
+      .sheet(item: $model.sendPlace) { place in
+        SendPlaceSheet(model: place) { model.sendPlace = nil }
+      }
     }
   }
 }
@@ -91,6 +94,10 @@ private struct BrowserNotice: View {
           Button("Send to Yes Chef") { Task { await model.sendToYesChef() } }
             .disabled(model.isWorking)
         } else if model.confirmation?.findID != nil {
+          if model.confirmation?.sendPlaceOffer.isOffered == true {
+            Button("Send Place…") { model.sendPlace = model.confirmation?.makeSendPlace() }
+              .disabled(model.isWorking)
+          }
           Button("Send to New York List") { Task { await model.sendToNewYorkList() } }
             .disabled(model.isWorking)
         }
