@@ -61,7 +61,10 @@ public enum KeptPageOperations {
     url: URL, title: String, html: String?, artifactID: UUID, at date: Date, in db: Database
   ) throws -> ContentPiece.ID {
     guard isWebPage(url), let address = ContentIdentity.normalizedURLString(url) else { throw Failure.notAWebPage }
-    guard let text = HTMLText.normalizedText(from: html) else { throw Failure.unreadable }
+    guard let html, let pageText = HTMLText.normalizedText(from: html) else { throw Failure.unreadable }
+    // Readable text is the article, not the site around it. Completeness still reads the whole page.
+    let article = KeptPageArticle.extract(html: html, address: url, title: title)
+    let text = article?.text ?? pageText
     let id = pieceID(for: url)
     let existing = try ContentPiece.find(id).fetchOne(db)
     if existing == nil {
@@ -73,7 +76,8 @@ public enum KeptPageOperations {
     } else if existing?.canonicalURL == nil {
       try ContentPiece.find(id).update { $0.canonicalURL = #bind(address) }.execute(db)
     }
-    let isFuller = try storeIfFuller(text, html: html, for: id, completeness: existing?.bodyCompleteness, in: db)
+    let isFuller = try storeIfFuller(
+      text, hasArticle: article != nil, html: html, for: id, completeness: existing?.bodyCompleteness, in: db)
     try recordCapture(
       of: id, address: address, html: html, replacing: isFuller, artifactID: artifactID, at: date, in: db)
     return id
@@ -101,12 +105,13 @@ public enum KeptPageOperations {
 
   /// A shorter or less complete capture never replaces text already held.
   private static func storeIfFuller(
-    _ text: String, html: String?, for id: ContentPiece.ID, completeness held: BodyCompleteness?, in db: Database
+    _ text: String, hasArticle: Bool, html: String?, for id: ContentPiece.ID, completeness held: BodyCompleteness?,
+    in db: Database
   ) throws -> Bool {
     let heldText = try NormalizedTextOperations.text(for: id, in: db)
     let captured = BodyCompletenessDetector.detect(bodyHTML: html, descriptionHTML: nil)
     let isFuller = try heldText.map { heldText in
-      guard text.count > heldText.count else { return false }
+      guard try isLonger(text, hasArticle: hasArticle, than: heldText, for: id, in: db) else { return false }
       if rank(captured) >= rank(held) { return true }
       return try heldText.split(whereSeparator: \.isWhitespace).count < teaserWordMaximum && !hasCapture(id, in: db)
     } ?? true
@@ -137,14 +142,6 @@ public enum KeptPageOperations {
     // `acquiredAt` stays the first keep, which decides whether the capture or a source came first.
     guard replacing else { return }
     try Artifact.find(capture.id).update { $0.rawSourceText = #bind(html) }.execute(db)
-  }
-
-  private static func rank(_ completeness: BodyCompleteness?) -> Int {
-    switch completeness {
-    case .full: 2
-    case .truncated: 1
-    case .teaser, nil: 0
-    }
   }
 
   static func publisher(of url: URL) -> String {

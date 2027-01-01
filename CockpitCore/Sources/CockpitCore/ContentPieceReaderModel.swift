@@ -40,6 +40,7 @@ public final class ContentPieceReaderModel {
   public internal(set) var emailSeriesKey: String?
   public internal(set) var emailZoomAdjustmentStep = 0
   public internal(set) var isEmailZoomPreferenceLoaded = false
+  var preparedKeptPage: PreparedKeptPage?
 
   public init(
     contentPieceID: ContentPiece.ID,
@@ -66,7 +67,7 @@ public final class ContentPieceReaderModel {
 
   func setSendingToYesChef(_ value: Bool) { isSendingToYesChef = value }
 
-  public var bodyPresentation: ReaderBodyPresentation { readerBodyPresentation(for: row) }
+  public var bodyPresentation: ReaderBodyPresentation { readerBodyPresentation(for: row, keptPage: keptPageBody) }
 
   /// In V1 an email ContentPiece is a Gmail message, so the Reader offers a source disposition only
   /// for these. Other transports have no provider disposition yet.

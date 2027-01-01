@@ -63,7 +63,9 @@ struct ReaderBodyView: View {
       VStack(spacing: 0) {
         if originalWebViewStore.stoppedPageID == contentPieceID {
           // Its own height, so larger text isn't clipped.
-          ContentUnavailableView("This email is too large to show here.", systemImage: "envelope")
+          ContentUnavailableView(
+            emailKind == nil ? "This page is too large to show here." : "This email is too large to show here.",
+            systemImage: emailKind == nil ? "doc.text" : "envelope")
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity)
             .background(Color(uiColor: .systemBackground))
@@ -111,6 +113,16 @@ struct ReaderBodyView: View {
           if isLoaded { originalWebViewStore.load(id: contentPieceID, rawHTML: rawHTML, adjustmentStep: zoomAdjustmentStep) }
         }
 
+      if emailKind == nil {
+        openOriginalButton
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+
+    case .preparing:
+      ProgressView()
+        .frame(maxWidth: .infinity)
+
     case let .inline(text, isTruncated):
       Text(text)
         .font(.body)
@@ -148,11 +160,19 @@ struct ReaderBodyView: View {
 
 extension ReaderBodyView {
   private func configureEmailAppearance() {
-    guard case .html = presentation, let emailKind else {
+    guard case .html = presentation else {
       originalWebViewStore.webView.overrideUserInterfaceStyle = .unspecified
       originalWebViewStore.webView.isOpaque = true
       originalWebViewStore.webView.backgroundColor = .white
       originalWebViewStore.webView.scrollView.backgroundColor = .white
+      return
+    }
+    // A kept page is Cockpit's own document: system text and ground, light and dark.
+    guard let emailKind else {
+      originalWebViewStore.webView.overrideUserInterfaceStyle = .unspecified
+      originalWebViewStore.webView.isOpaque = false
+      originalWebViewStore.webView.backgroundColor = .clear
+      originalWebViewStore.webView.scrollView.backgroundColor = .clear
       return
     }
     let shouldFollowSystem = if case .designed = emailKind {
