@@ -1,8 +1,7 @@
-# Next Up — One line, with its link
+# Next Up — A kept page reads as an article
 
-**Slices:** one-line-capture Dispatch 1 (one PR)
-**Briefs:** [one-line-capture.md](efforts/one-line-capture.md) § Dispatch 1; DECISIONS §49
+**Slices:** effort `one-line-capture` · Dispatch 2 (one PR)
+**Briefs:** [one-line-capture.md](efforts/one-line-capture.md) § Dispatch 2; DECISIONS §49
 **Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)
-**Notes:** Branch `effort/one-line-capture-1`. One new nullable column, `notes.linkURL`, in an appended migration. Dispatch 2 (a kept page reads as
-an article) follows.
+**Notes:** Branch `effort/one-line-capture-2`. Dispatch 3 (send a Place to Bright Lights or Galavant) follows.
