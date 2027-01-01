@@ -53,6 +53,7 @@ struct NoteRowView: View {
       if let passage = note.passage { Text(passage).font(.body.italic()) }
       if let words = note.words { Text(words) }
       if let title = note.sourceTitle { Text(title).font(.caption).foregroundStyle(.secondary) }
+      if let linkURL = note.linkURL { Label(linkURL, systemImage: "link").font(.caption).foregroundStyle(.secondary) }
     }
   }
 }
@@ -69,18 +70,28 @@ struct NoteEditor: View {
   @Environment(\.dismiss) private var dismiss
   let title: String
   var passage: String?
+  var links: [URL] = []
   var initialWords = ""
   /// Read inside the body, so the editor follows its model.
   let errorMessage: () -> String?
   var appeared: () -> Void = {}
-  let save: (String) async -> Bool
+  let save: (String, String?) async -> Bool
   @State private var words = ""
+  @State private var selectedLink = ""
   @FocusState private var isWordsFocused: Bool
 
   var body: some View {
     NavigationStack {
       Form {
         if let passage { Section("Passage") { Text(passage) } }
+        if !links.isEmpty {
+          Section("Link") {
+            Picker("Link", selection: $selectedLink) {
+              Text("No link").tag("")
+              ForEach(links, id: \.absoluteString) { url in Text(url.absoluteString).tag(url.absoluteString) }
+            }
+          }
+        }
         Section("Your words") {
           TextField("Add a note", text: $words, axis: .vertical).lineLimit(2...8)
             .focused($isWordsFocused)
@@ -92,12 +103,17 @@ struct NoteEditor: View {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           Button("Save") {
-            Task { if await save(words) { dismiss() } }
+            Task { if await save(words, selectedLink.isEmpty ? nil : selectedLink) { dismiss() } }
           }
           .disabled(NoteText(passage: passage, words: words) == nil)
         }
       }
-      .onAppear { words = initialWords; appeared(); isWordsFocused = true }
+      .onAppear {
+        words = initialWords
+        selectedLink = links.first?.absoluteString ?? ""
+        appeared()
+        isWordsFocused = true
+      }
     }
   }
 }
@@ -108,7 +124,7 @@ extension NoteEditor {
       title: editing == nil ? "Add Note" : "Edit Note", passage: editing?.passage ?? passage,
       initialWords: editing?.words ?? "", errorMessage: { model.errorMessage },
       appeared: { model.errorMessage = nil }
-    ) { words in
+    ) { words, _ in
       guard let editing else { return await model.add(passage: passage, words: words, source: source) }
       await model.edit(editing.id, words: words)
       return model.errorMessage == nil
@@ -119,19 +135,22 @@ extension NoteEditor {
 struct KeepFindEditor: View {
   @Environment(\.dismiss) private var dismiss
   let passage: String?
+  var links: [URL] = []
   let errorMessage: () -> String?
   var footer: String?
-  let save: (_ name: String, _ kind: String) async -> Bool
+  let save: (_ name: String, _ kind: String, _ linkURL: String?) async -> Bool
   @State private var name: String
-  @State private var kind = "product"
+  @State private var kind = ""
+  @State private var selectedLink = ""
 
   init(
     passage: String?, name: String, errorMessage: @escaping () -> String?, footer: String? = nil,
-    save: @escaping (_ name: String, _ kind: String) async -> Bool
+    links: [URL] = [], save: @escaping (_ name: String, _ kind: String, _ linkURL: String?) async -> Bool
   ) {
     self.passage = passage
     self.errorMessage = errorMessage
     self.footer = footer
+    self.links = links
     self.save = save
     _name = State(initialValue: name)
   }
@@ -141,7 +160,19 @@ struct KeepFindEditor: View {
       Form {
         Section {
           TextField("Name", text: $name)
-          TextField("Kind", text: $kind)
+          Picker("Kind", selection: $kind) {
+            Text("Choose a kind").tag("")
+            Text("Product").tag("product")
+            Text("Place").tag("place")
+            Text("Recipe").tag("recipe")
+            Text("Other").tag("other")
+          }
+          if !links.isEmpty {
+            Picker("Link", selection: $selectedLink) {
+              Text("No link").tag("")
+              ForEach(links, id: \.absoluteString) { url in Text(url.absoluteString).tag(url.absoluteString) }
+            }
+          }
         } footer: {
           if let footer { Text(footer) }
         }
@@ -153,12 +184,13 @@ struct KeepFindEditor: View {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           Button("Keep") {
-            Task { if await save(name, kind) { dismiss() } }
+            Task { if await save(name, kind, selectedLink.isEmpty ? nil : selectedLink) { dismiss() } }
           }
           .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
             kind.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
       }
+      .onAppear { selectedLink = links.first?.absoluteString ?? "" }
     }
   }
 }

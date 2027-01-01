@@ -84,6 +84,11 @@ public final class NotesTabModel {
     browser = BrowserModel(url: url, excludesPassageFromExport: note.excludesPassageFromExport)
   }
 
+  public func openLinkTapped(_ note: Note) {
+    guard let url = Self.webAddress(note.linkURL) else { return }
+    browser = BrowserModel(url: url, excludesPassageFromExport: note.excludesPassageFromExport)
+  }
+
   public static func webAddress(_ string: String?) -> URL? {
     guard let string, let url = URL(string: string.trimmingCharacters(in: .whitespacesAndNewlines)),
       let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", url.host != nil

@@ -42,6 +42,7 @@ public final class NotesModel {
   public let pieceID: UUID?
   public var search = ""
   public var errorMessage: String?
+  public private(set) var lastKeptFindID: PendingFind.ID?
 
   public init(pieceID: UUID? = nil) {
     self.pieceID = pieceID
@@ -54,22 +55,25 @@ public final class NotesModel {
   }
 
   @discardableResult
-  public func add(passage: String?, words: String?, source: NoteSource = .init()) async -> Bool {
+  public func add(passage: String?, words: String?, source: NoteSource = .init(), linkURL: String? = nil) async -> Bool {
     guard let text = NoteText(passage: passage, words: words) else { return false }
     errorMessage = nil
     let id = uuid(), date = now
     do {
-      try await database.write { db in try NoteOperations.add(text, source: source, id: id, at: date, in: db) }
+      try await database.write { db in
+        try NoteOperations.add(text, source: source, linkURL: linkURL, id: id, at: date, in: db)
+      }
       return true
     } catch { errorMessage = error.localizedDescription; return false }
   }
 
-  public func keepFind(name: String, kind: String, passage: String?, source: NoteSource) async -> Bool {
+  public func keepFind(name: String, kind: String, passage: String?, source: NoteSource, linkURL: String? = nil) async -> Bool {
     errorMessage = nil
+    lastKeptFindID = nil
     let id = uuid(), date = now
     do {
-      try await database.write { db in
-        try NoteOperations.keepFind(name: name, kind: kind, passage: passage, source: source,
+      lastKeptFindID = try await database.write { db in
+        try NoteOperations.keepFind(name: name, kind: kind, passage: passage, source: source, linkURL: linkURL,
           noteID: id, at: date, in: db)
       }
       return true

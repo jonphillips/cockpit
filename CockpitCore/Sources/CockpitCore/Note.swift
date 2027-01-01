@@ -50,11 +50,12 @@ public struct Note: Equatable, Identifiable, Sendable {
   public var sourceTitle: String?
   public var sourcePublisher: String?
   public var sourceURL: String?
+  public var linkURL: String?
   public var excludesPassageFromExport: Bool
   public let createdAt: Date
   public var updatedAt: Date
 
-  public init(id: UUID, text: NoteText, source: NoteSource, findID: UUID?, at date: Date) {
+  public init(id: UUID, text: NoteText, source: NoteSource, findID: UUID?, linkURL: String? = nil, at date: Date) {
     self.id = id
     contentPieceID = source.contentPieceID
     self.findID = findID
@@ -63,6 +64,7 @@ public struct Note: Equatable, Identifiable, Sendable {
     sourceTitle = source.title
     sourcePublisher = source.publisher
     sourceURL = source.url
+    self.linkURL = linkURL
     excludesPassageFromExport = source.excludesPassageFromExport
     createdAt = date
     updatedAt = date
@@ -82,9 +84,9 @@ extension Note {
 }
 
 public enum NoteOperations {
-  public static func add(_ text: NoteText, source: NoteSource = .init(), findID: UUID? = nil,
+  public static func add(_ text: NoteText, source: NoteSource = .init(), findID: UUID? = nil, linkURL: String? = nil,
     id: UUID, at date: Date, in db: Database) throws {
-    let note = Note(id: id, text: text, source: source, findID: findID, at: date)
+    let note = Note(id: id, text: text, source: source, findID: findID, linkURL: linkURL, at: date)
     try Note.insert { Note.Draft(note) }.execute(db)
   }
 
@@ -103,7 +105,7 @@ public enum NoteOperations {
   /// selected there is no passage to keep, so no note is made.
   @discardableResult
   public static func keepFind(name: String, kind: String, passage: String?, source: NoteSource,
-    noteID: UUID, at date: Date, in db: Database) throws -> PendingFind.ID {
+    linkURL: String? = nil, noteID: UUID, at date: Date, in db: Database) throws -> PendingFind.ID {
     let text = NoteText(passage: passage, words: nil)
     guard let pieceID = source.contentPieceID,
       !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -111,7 +113,8 @@ public enum NoteOperations {
     let normalize = ContentIdentity.normalizeText
     let matches = try PendingFind.where { $0.contentPieceID.eq(pieceID) }.order { $0.id }.fetchAll(db)
       .filter { normalize($0.kind) == normalize(kind) && normalize($0.name) == normalize(name) }
-    let derivedID = PendingFindOperations.id(kind: kind, name: name, sourceURL: source.url, for: pieceID)
+    let findURL = linkURL ?? source.url
+    let derivedID = PendingFindOperations.id(kind: kind, name: name, sourceURL: findURL, for: pieceID)
     // A dismissed Find is restored only when nothing else matches.
     let live = matches.filter { $0.state != .dismissed }
     let existing = live.first { $0.id == derivedID } ?? live.first
@@ -122,10 +125,22 @@ public enum NoteOperations {
       try PendingFindOperations.confirm(id, in: db)
     } else {
       try PendingFind.insert { PendingFind.Draft(PendingFind(id: id, contentPieceID: pieceID,
-        kind: kind, name: name, descriptor: text?.passage ?? "", rationale: "", sourceURL: source.url,
+        kind: kind, name: name, descriptor: text?.passage ?? "", rationale: "", sourceURL: findURL,
         state: .confirmed)) }.execute(db)
     }
-    if let text { try add(text, source: source, findID: id, id: noteID, at: date, in: db) }
+    let existingHasChosenLink = try existing.map { find in
+      try Note.where { $0.findID.eq(id) }.fetchAll(db).contains { $0.linkURL == find.sourceURL && $0.linkURL != nil }
+    } ?? false
+    if let existing, let findURL,
+      existing.sourceURL == nil || (samePageAddress(existing.sourceURL, source.url) && !existingHasChosenLink) {
+      try PendingFind.find(id).update { $0.sourceURL = #bind(findURL) }.execute(db)
+    }
+    if let text { try add(text, source: source, findID: id, linkURL: linkURL, id: noteID, at: date, in: db) }
     return id
+  }
+
+  private static func samePageAddress(_ lhs: String?, _ rhs: String?) -> Bool {
+    guard let lhs, let rhs else { return false }
+    return lhs == rhs
   }
 }

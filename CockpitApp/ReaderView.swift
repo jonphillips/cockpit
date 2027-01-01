@@ -20,6 +20,7 @@ struct ReaderView: View {
   @State private var messageInfoSheet: MessageInfo?
   @State var isShowingTeaching = false
   @State var noteSheet: ReaderNoteSheet?
+  @State var savedFindNotice: BrowserModel.Confirmation?
   @State var teachingPassage: String?
   @State private var isConfirmingTransactionalCorrection = false
 
@@ -71,18 +72,17 @@ struct ReaderView: View {
     .onDisappear { clearSelectionActions() }
     .task { await readerAppeared() }
     .task { await notesModel.searchChanged() }
+    .safeAreaInset(edge: .bottom) { readerFindNotice }
     .sheet(item: $noteSheet) { sheet in
       switch sheet {
       case .list:
         NavigationStack {
           NotesListView(model: notesModel, source: noteSource) { noteSheet = nil }
         }
-      case let .add(passage):
-        NoteEditor(model: notesModel, source: noteSource, passage: passage)
-      case let .find(passage):
-        KeepFindEditor(passage: passage, name: passage ?? "", errorMessage: { notesModel.errorMessage }) { name, kind in
-          await notesModel.keepFind(name: name, kind: kind, passage: passage, source: noteSource)
-        }
+      case let .add(selection):
+        selectionNoteEditor(selection)
+      case let .find(selection):
+        selectionFindEditor(selection)
       }
     }
     .dispositionAlert(queue: model.dispositionQueue)

@@ -92,7 +92,7 @@ PersonalKnowledgeClaim(id, kind, claim, scope, provenance, teachingID?,
                        status, supersededByID?, createdAt)
 PersonalKnowledgeTeaching(id, contentPieceID, reason, createdAt)
 
-Note(id, contentPieceID?, findID?, passage?, words?, sourceTitle?, sourcePublisher?, sourceURL?,
+Note(id, contentPieceID?, findID?, passage?, words?, sourceTitle?, sourcePublisher?, sourceURL?, linkURL?,
      excludesPassageFromExport, createdAt, updatedAt)
 
 PendingFind(id, contentPieceID, kind, name, descriptor, rationale,
@@ -126,6 +126,10 @@ before any Stream delivered it to this device stays out of Editions when one doe
 Library membership carries that rule to the other devices. A shorter or less complete capture never replaces fuller text already held; a
 feed description under 100 words doesn't count as fuller. A Stream's later version never shortens a kept page or any Library piece, or
 lowers its completeness.
+
+A web capture made to keep a Find also records the article ContentPiece and `web` Artifact, but does not add Library membership. A page
+already in Library stays there. A note's nullable `linkURL` preserves the selected line's first chosen HTTP(S) link separately from
+`sourceURL`, which remains the page address. `linkURL` is shown in Notes and is not included in the chat export.
 
 Notes sync with loose links to pieces and Finds. A note retains its own source and passage, and must contain passage or words. The export exclusion is fixed at creation for personal, transactional or unclassified mail. A kept page doesn't record whether its browser was opened from such mail, so in the Reader a non-mail piece no Stream delivered here counts as private, for its notes and for a browser opened from it, unless it has notes and none of them is excluded. A Find sent to the New York list enters onErrandList after the reminder is saved. Cockpit stores no reminder identifier.
 

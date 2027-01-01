@@ -1,0 +1,34 @@
+import Foundation
+
+extension PendingFindListModel {
+  public enum SelectedDetail {
+    case find(PendingFindListRequest.Row)
+    case reader(ContentPiece.ID)
+  }
+
+  public var selectedDetail: SelectedDetail? {
+    guard let row = rows.first(where: { $0.id == selectedFindID }) else { return nil }
+    return row.isWebCaptureOnly ? .find(row) : .reader(row.contentPieceID)
+  }
+
+  public var needsDecisionRows: [PendingFindListRequest.Row] {
+    rows.filter { $0.section == .needsDecision }
+  }
+  public var needsDecisionCount: Int { needsDecisionRows.count }
+  public var savedRows: [PendingFindListRequest.Row] { rows.filter { $0.section == .saved } }
+  public var resolvedRows: [PendingFindListRequest.Row] { rows.filter { $0.section == .resolved } }
+  public var dismissedRows: [PendingFindListRequest.Row] { rows.filter { $0.section == .dismissed } }
+
+  public func openPageTapped(_ row: PendingFindListRequest.Row) {
+    open(row.pageURL, from: row)
+  }
+
+  public func openLinkTapped(_ row: PendingFindListRequest.Row) {
+    open(row.linkURL, from: row)
+  }
+
+  private func open(_ address: String?, from row: PendingFindListRequest.Row) {
+    guard let url = NotesTabModel.webAddress(address) else { return }
+    browser = BrowserModel(url: url, excludesPassageFromExport: row.mayBePrivatePage)
+  }
+}

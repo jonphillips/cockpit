@@ -40,6 +40,68 @@ struct NotesTests {
     #expect(!NoteSource(row: article).excludesPassageFromExport)
   }
 
+  @Test func selectionDecoderKeepsOnlyDistinctWebLinksInOrder() {
+    let selection = PageSelectionScript.decode([
+      "text": "148 Noble Street",
+      "links": ["mailto:jon@example.com", "https://example.com/a", "javascript:alert(1)",
+        "https://example.com/a", "http://example.org/b"],
+    ])
+    #expect(selection.text == "148 Noble Street")
+    #expect(selection.links.map(\.absoluteString) == ["https://example.com/a", "http://example.org/b"])
+  }
+
+  @Test func notesPersistOptionalLinkURL() async throws {
+    let noLink = UUID(), linked = UUID()
+    try await database.write { db in
+      try NoteOperations.add(NoteText(passage: "line", words: nil)!, id: noLink, at: .distantPast, in: db)
+      try NoteOperations.add(NoteText(passage: "line", words: nil)!, linkURL: "https://example.com/item",
+        id: linked, at: .distantPast, in: db)
+      #expect(try Note.find(noLink).fetchOne(db)?.linkURL == nil)
+      #expect(try Note.find(linked).fetchOne(db)?.linkURL == "https://example.com/item")
+    }
+  }
+
+  @Test func appendedLinkMigrationKeepsExistingNotes() throws {
+    let database = try SQLiteData.defaultDatabase()
+    let migrator = CockpitMigrations.makeMigrator()
+    try migrator.migrate(database, upTo: "Sync notes and admit their pieces")
+    let noteID = UUID()
+    try database.write { db in
+      try #sql("""
+        INSERT INTO notes (id, passage, words, excludesPassageFromExport, createdAt, updatedAt)
+        VALUES (\(bind: noteID), 'Old line', NULL, 0, '2026-01-01 00:00:00', '2026-01-01 00:00:00')
+        """).execute(db)
+    }
+    try migrator.migrate(database)
+    try database.read { db in
+      let note = try #require(try Note.find(noteID).fetchOne(db))
+      #expect(note.passage == "Old line")
+      #expect(note.linkURL == nil)
+    }
+  }
+
+  @Test func keepFindAddsMissingLinkToExistingFindButNeverReplacesOne() async throws {
+    let pieceID = UUID()
+    try await database.write { db in
+      try ContentPiece.insert { ContentPiece.Draft(id: pieceID, kind: .article, title: "Fixture",
+        publisher: "Example", createdAt: .distantPast) }.execute(db)
+      let id = PendingFindOperations.id(kind: "place", name: "Noble Street", sourceURL: nil, for: pieceID)
+      try PendingFind.insert { PendingFind.Draft(PendingFind(id: id, contentPieceID: pieceID, kind: "place",
+        name: "Noble Street", descriptor: "", rationale: "", sourceURL: "https://example.com/newsletter#details")) }.execute(db)
+      let source = NoteSource(contentPieceID: pieceID, url: "https://example.com/newsletter#details")
+      _ = try NoteOperations.keepFind(name: "Noble Street", kind: "place", passage: "Noble Street",
+        source: source, linkURL: "https://example.com/newsletter#selected", noteID: UUID(), at: .distantPast, in: db)
+      _ = try NoteOperations.keepFind(name: "Noble Street", kind: "place", passage: "Noble Street",
+        source: source, linkURL: "https://example.com/newsletter#other", noteID: UUID(), at: .distantPast, in: db)
+      #expect(try PendingFind.fetchCount(db) == 1)
+      #expect(try PendingFind.find(id).fetchOne(db)?.sourceURL == "https://example.com/newsletter#selected")
+      try PendingFind.find(id).update { $0.sourceURL = #bind(source.url) }.execute(db)
+      _ = try NoteOperations.keepFind(name: "Noble Street", kind: "place", passage: "Noble Street",
+        source: source, linkURL: "https://example.com/newsletter#restored", noteID: UUID(), at: .distantPast, in: db)
+      #expect(try PendingFind.find(id).fetchOne(db)?.sourceURL == "https://example.com/newsletter#restored")
+    }
+  }
+
   @Test func noteSurvivesMissingPieceAndSharesRetainedPiece() async throws {
     let device = try HuntDevice()
     try await device.launch()

@@ -1,3 +1,4 @@
+import CockpitCore
 import UIKit
 import WebKit
 
@@ -9,12 +10,12 @@ enum ReaderSelectionAction {
 @MainActor
 final class EmailSelectionWebView: WKWebView {
   private var selectionOwner: UUID?
-  private var selectionAction: ((ReaderSelectionAction, String) -> Void)?
+  private var selectionAction: ((ReaderSelectionAction, PageSelection) -> Void)?
   private var selectionFailure: ((String) -> Void)?
   private var linkAction: ((URL) -> Void)?
 
   func setSelectionActions(
-    owner: UUID, action: @escaping (ReaderSelectionAction, String) -> Void, failure: @escaping (String) -> Void,
+    owner: UUID, action: @escaping (ReaderSelectionAction, PageSelection) -> Void, failure: @escaping (String) -> Void,
     openLink: @escaping (URL) -> Void
   ) {
     selectionOwner = owner
@@ -55,9 +56,10 @@ final class EmailSelectionWebView: WKWebView {
       Task { @MainActor in
         do {
           let result = try await self.callAsyncJavaScript(
-            "return window.getSelection().toString()", arguments: [:], in: nil, contentWorld: .defaultClient)
-          guard let text = result as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-          self.selectionAction?(action, text)
+            PageSelectionScript.source, arguments: [:], in: nil, contentWorld: .defaultClient)
+          let selection = PageSelectionScript.decode(result)
+          guard !selection.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+          self.selectionAction?(action, selection)
         } catch {
           self.selectionFailure?(error.localizedDescription)
         }

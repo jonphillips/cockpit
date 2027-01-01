@@ -21,6 +21,9 @@ struct NotesTabView: View {
           NoteRowView(note: note)
             .tag(note.id)
             .contextMenu {
+              if note.linkURL != nil {
+                Button("Open Link", systemImage: "link") { model.openLinkTapped(note) }
+              }
               Button("Edit Words") { editing = note }
               Button("Delete", role: .destructive) { Task { await model.delete(note.id) } }
             }
@@ -67,7 +70,7 @@ struct NotesTabView: View {
         ReaderView(contentPieceID: id)
           .id(id)
       case let .note(note):
-        NoteDetailView(note: note) { model.openPageTapped(note) }
+        NoteDetailView(note: note, openPage: { model.openPageTapped(note) }, openLink: { model.openLinkTapped(note) })
       case nil:
         ContentUnavailableView("Select a Note", systemImage: "note.text")
       }
@@ -102,6 +105,7 @@ struct NotesTabView: View {
 struct NoteDetailView: View {
   let note: Note
   let openPage: () -> Void
+  var openLink: () -> Void = {}
 
   var body: some View {
     ScrollView {
@@ -109,6 +113,7 @@ struct NoteDetailView: View {
         if let passage = note.passage { Text(passage).font(.body.italic()) }
         if let words = note.words { Text(words) }
         if let title = note.sourceTitle { Text(title).font(.headline) }
+        if note.linkURL != nil { Button("Open Link", systemImage: "link", action: openLink) }
         Text(note.createdAt, format: .dateTime.year().month().day())
           .font(.caption).foregroundStyle(.secondary)
         if NotesTabModel.webAddress(note.sourceURL) != nil {

@@ -8,10 +8,12 @@ struct FindsView: View {
     NavigationSplitView(preferredCompactColumn: compactColumnBinding) {
       PendingFindListContent(model: model)
     } detail: {
-      if let selectedFind = model.rows.first(where: { $0.id == model.selectedFindID }) {
-        ReaderView(contentPieceID: selectedFind.contentPieceID)
-          .id(selectedFind.id)
-      } else {
+      switch model.selectedDetail {
+      case let .find(row):
+        PendingFindDetailView(row: row, model: model)
+      case let .reader(id):
+        ReaderView(contentPieceID: id).id(model.selectedFindID)
+      case nil:
         ContentUnavailableView("Select a Find", systemImage: "sparkle.magnifyingglass")
       }
     }
@@ -28,6 +30,7 @@ struct FindsView: View {
     } message: {
       Text(model.errorMessage ?? "Please try again.")
     }
+    .fullScreenCover(item: $model.browser) { BrowserView(model: $0) }
     .task(id: model.showDismissed) {
       await model.load()
     }
@@ -41,5 +44,52 @@ struct FindsView: View {
       get: { model.preferredCompactColumn.navigationSplitViewColumn },
       set: { model.preferredCompactColumn = CompactNavigationColumn($0) }
     )
+  }
+}
+
+private struct PendingFindDetailView: View {
+  let row: PendingFindListRequest.Row
+  let model: PendingFindListModel
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 12) {
+        Text(row.name).font(.title2.weight(.semibold))
+        Text(row.kind.capitalized).font(.subheadline).foregroundStyle(.secondary)
+        if let passage = row.passage, passage.localizedCaseInsensitiveCompare(row.name) != .orderedSame {
+          Text(passage).font(.body.italic())
+        }
+        if let linkURL = row.linkURL {
+          Button(linkURL, systemImage: "link") { model.openLinkTapped(row) }
+            .font(.callout)
+            .lineLimit(2)
+        }
+        Text("\(row.title) · \(row.sourceLabel)").font(.caption).foregroundStyle(.secondary)
+        Text(row.sortDate, format: .dateTime.year().month().day()).font(.caption).foregroundStyle(.secondary)
+        if row.state == .pending || row.state == .confirmed {
+          if RecipeCandidateKind.matches(row.kind) {
+            Button("Send to Yes Chef", systemImage: "arrow.up.forward.app") {
+              Task { await model.sendToYesChef(row.id) }
+            }
+            .disabled(model.sendingFindIDs.contains(row.id))
+          }
+          Button("Send to New York List", systemImage: "list.bullet") {
+            Task { await model.sendToNewYorkList(row.id) }
+          }
+          .disabled(model.sendingFindIDs.contains(row.id))
+        }
+        if let strand = model.strandedReferrals[row.id], case .unconsumed = strand {
+          Button("Open Yes Chef Again", systemImage: "arrow.clockwise") {
+            Task { await model.retryStrandedReferral(for: row.id) }
+          }
+        }
+        Button("Open Page", systemImage: "safari") { model.openPageTapped(row) }
+          .disabled(row.pageURL == nil)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding()
+    }
+    .navigationTitle("Find")
+    .navigationBarTitleDisplayMode(.inline)
   }
 }
