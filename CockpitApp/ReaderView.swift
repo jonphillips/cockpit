@@ -71,6 +71,7 @@ struct ReaderView: View {
     .onAppear { configureSelectionActions() }
     .onDisappear { clearSelectionActions() }
     .task { await readerAppeared() }
+    .task(id: readerModel.row?.keptPage) { await readerModel.prepareKeptPage() }
     .task { await notesModel.searchChanged() }
     .safeAreaInset(edge: .bottom) { readerFindNotice }
     .sheet(item: $noteSheet) { sheet in

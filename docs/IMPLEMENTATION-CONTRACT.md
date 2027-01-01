@@ -131,6 +131,12 @@ A web capture made to keep a Find also records the article ContentPiece and `web
 already in Library stays there. A note's nullable `linkURL` preserves the selected line's first chosen HTTP(S) link separately from
 `sourceURL`, which remains the page address. `linkURL` is shown in Notes and is not included in the chat export.
 
+**A kept page reads as an article** (DECISIONS §49). `KeptPageArticle` takes the article out of the `web` Artifact's HTML, and the Reader shows it
+with Cockpit's own stylesheet and no scripts. The Reader model does this off the main actor, never in a request. The held text shows instead when
+this device has no capture, when no part of the page holds 100 words, or when the held text is fuller and came from somewhere else. A capture's
+readable text is the article's. Two captures of a page are compared article with article: one with an article replaces one without, and never the
+reverse. Completeness still reads the whole page.
+
 Notes sync with loose links to pieces and Finds. A note retains its own source and passage, and must contain passage or words. The export exclusion is fixed at creation for personal, transactional or unclassified mail. A kept page doesn't record whether its browser was opened from such mail, so in the Reader a non-mail piece no Stream delivered here counts as private, for its notes and for a browser opened from it, unless it has notes and none of them is excluded. A Find sent to the New York list enters onErrandList after the reminder is saved. Cockpit stores no reminder identifier.
 
 **The chat export** (DECISIONS §47) is a versioned file per device in the app's iCloud Drive container, written only

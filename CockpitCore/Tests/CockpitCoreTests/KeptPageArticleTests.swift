@@ -124,11 +124,12 @@ struct KeptPageArticleTests {
   @Test func aPageWithTooLittleTextHasNoArticle() {
     let page = "<html><body><article><p>\(prose(40))</p></article></body></html>"
     #expect(KeptPageArticle.extract(html: page, address: address, title: title) == nil)
-    #expect(KeptPageArticle.readerDocument(html: page, address: address, title: title) == nil)
   }
 
   @Test func theReaderDocumentCarriesCockpitsOwnStyleAndNoScript() throws {
-    let document = try #require(KeptPageArticle.readerDocument(html: substackPage, address: address, title: title))
+    let document = KeptPageArticle.readerDocument(
+      try #require(KeptPageArticle.extract(html: substackPage, address: address, title: title)))
+    #expect(EmailPresentation.kind(html: document) == .letter)
     #expect(document.contains("color-scheme"))
     #expect(document.contains("<article>"))
     #expect(!document.contains("<script"))
@@ -137,40 +138,86 @@ struct KeptPageArticleTests {
 
   // MARK: What the Reader gets
 
-  @Test func aKeptPageReadsAsItsArticleInTheReader() async throws {
-    let pieceID = try await keep(substackPage)
-    let row = try await readerRow(pieceID)
-    guard case let .html(rawHTML) = readerBodyPresentation(for: row) else {
+  @Test @MainActor func aKeptPageReadsAsItsArticleInTheReader() async throws {
+    let model = try await reader(keep(substackPage))
+    #expect(model.bodyPresentation == .preparing)
+    await model.prepareKeptPage()
+    guard case let .html(rawHTML) = model.bodyPresentation else {
       Issue.record("expected the article as HTML")
       return
     }
     #expect(rawHTML.contains("the guide"))
     #expect(!rawHTML.contains("Subscribe now"))
     // The readable text is the article's too.
-    let text = try #require(row.localNormalizedText)
+    let text = try #require(model.row?.localNormalizedText)
     #expect(text.contains("Pour slowly"))
     #expect(!text.contains("12 likes"))
   }
 
-  @Test func aKeptPageWithNoCaptureOnThisDeviceFallsBackToItsText() async throws {
+  @Test @MainActor func aKeptPageWithNoCaptureOnThisDeviceFallsBackToItsText() async throws {
     let pieceID = try await keep(substackPage)
     try await database.write { db in try Artifact.delete().execute(db) }
-    let row = try await readerRow(pieceID)
-    #expect(row.keptPageHTML == nil)
-    guard case .inline = readerBodyPresentation(for: row) else {
+    let model = try await reader(pieceID)
+    guard case .inline = model.bodyPresentation else {
       Issue.record("expected today's text")
       return
     }
   }
 
-  @Test func aCaptureWithNoRootHoldingAHundredWordsFallsBackToItsText() async throws {
-    let pieceID = try await keep("<html><body><article><p>\(prose(40))</p></article></body></html>")
-    let row = try await readerRow(pieceID)
-    #expect(row.keptPageHTML == nil)
-    guard case .inline = readerBodyPresentation(for: row) else {
+  @Test @MainActor func aCaptureWithNoRootHoldingAHundredWordsFallsBackToItsText() async throws {
+    let model = try await reader(keep("<html><body><article><p>\(prose(40))</p></article></body></html>"))
+    await model.prepareKeptPage()
+    guard case .inline = model.bodyPresentation else {
       Issue.record("expected today's text")
       return
     }
+  }
+
+  @Test @MainActor func aPreviewDoesNotHideFullerTextFromAStream() async throws {
+    let pieceID = try await keep("<html><body><article><p>\(prose(110))</p></article></body></html>")
+    try await database.write { db in
+      try NormalizedTextOperations.store(prose(400, "whole"), for: pieceID, in: db)
+    }
+    let model = try await reader(pieceID)
+    await model.prepareKeptPage()
+    guard case let .inline(text, _) = model.bodyPresentation else {
+      Issue.record("expected the fuller text")
+      return
+    }
+    #expect(text.contains("whole3"))
+  }
+
+  @Test func aShortPreviewAndItsSidebarNeitherBlockNorReplaceTheArticle() async throws {
+    let preview = """
+      <html><body><article><p>\(prose(40))</p></article>
+      <div class="rail"><div>\(prose(600, "furniture"))</div></div></body></html>
+      """
+    let full = "<html><body><article><p>\(prose(110))</p><p>\(prose(150, "later"))</p></article></body></html>"
+    let pieceID = try await keep(preview)
+    _ = try await keep(full)
+    try await database.read { db in
+      try #expect(NormalizedTextOperations.text(for: pieceID, in: db)?.contains("later3") == true)
+    }
+    // Signed out again.
+    _ = try await keep(preview)
+    try await database.read { db in
+      try #expect(NormalizedTextOperations.text(for: pieceID, in: db)?.contains("later3") == true)
+      try #expect(Artifact.all.fetchOne(db)?.rawSourceText == full)
+    }
+  }
+
+  @Test func relativeAddressesUseThePagesOwnCanonicalAddress() throws {
+    let page = """
+      <html><head><link rel="canonical" href="https://www.example.com/posts/invented-soap/"></head><body>
+      <article class="newsletter-post"><ul><li>\(prose(120))</li></ul><img src="cover.jpg" alt=""></article></body></html>
+      """
+    let html = try #require(KeptPageArticle.extract(html: page, address: address, title: title)).html
+    #expect(html.contains("https://www.example.com/posts/invented-soap/cover.jpg"))
+  }
+
+  @Test func anImageAddressMayHoldCommas() {
+    let srcset = "https://cdn.example/w_424,c_limit/a.jpg 424w, https://cdn.example/w_1456,c_limit/a.jpg 1456w"
+    #expect(KeptPageArticle.largestSource(in: srcset) == "https://cdn.example/w_1456,c_limit/a.jpg")
   }
 
   @Test func aPreviewKeptAgainAfterSigningInUpdates() async throws {
@@ -213,7 +260,9 @@ struct KeptPageArticleTests {
     }
   }
 
-  private func readerRow(_ id: ContentPiece.ID) async throws -> ContentPieceReaderRequest.Row {
-    try await database.read { db in try #require(try ContentPieceReaderRequest(contentPieceID: id).fetch(db).row) }
+  @MainActor private func reader(_ id: ContentPiece.ID) async throws -> ContentPieceReaderModel {
+    let model = ContentPieceReaderModel(contentPieceID: id)
+    try await model.$content.load()
+    return model
   }
 }

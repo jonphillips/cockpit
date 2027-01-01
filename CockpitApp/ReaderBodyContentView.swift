@@ -63,7 +63,9 @@ struct ReaderBodyView: View {
       VStack(spacing: 0) {
         if originalWebViewStore.stoppedPageID == contentPieceID {
           // Its own height, so larger text isn't clipped.
-          ContentUnavailableView("This email is too large to show here.", systemImage: "envelope")
+          ContentUnavailableView(
+            emailKind == nil ? "This page is too large to show here." : "This email is too large to show here.",
+            systemImage: emailKind == nil ? "doc.text" : "envelope")
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity)
             .background(Color(uiColor: .systemBackground))
@@ -110,6 +112,16 @@ struct ReaderBodyView: View {
         .onChange(of: isZoomPreferenceLoaded) { _, isLoaded in
           if isLoaded { originalWebViewStore.load(id: contentPieceID, rawHTML: rawHTML, adjustmentStep: zoomAdjustmentStep) }
         }
+
+      if emailKind == nil {
+        openOriginalButton
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+
+    case .preparing:
+      ProgressView()
+        .frame(maxWidth: .infinity)
 
     case let .inline(text, isTruncated):
       Text(text)

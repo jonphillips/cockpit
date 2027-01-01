@@ -5,7 +5,7 @@ extension KeptPageArticle {
   static let stylesheet = """
     :root { color-scheme: light dark; }
     html { -webkit-text-size-adjust: 100%; }
-    body { margin: 0 auto; max-width: 42rem; padding: 0; background: transparent; color: CanvasText; \
+    body { margin: 0 auto; max-width: 38.75rem; padding: 0; background: transparent; color: CanvasText; \
     font: 19px/1.6 -apple-system, system-ui, sans-serif; overflow-wrap: break-word; }
     h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 1.6em 0 0.5em; }
     h1 { font-size: 1.6em; } h2 { font-size: 1.4em; } h3 { font-size: 1.2em; } h4, h5, h6 { font-size: 1em; }
@@ -86,14 +86,11 @@ extension KeptPageArticle {
     return "<img src=\"\(escape(source))\" alt=\"\(escape(alt))\">"
   }
 
+  /// Image addresses can hold commas of their own, so a candidate ends at its width, not at a comma.
   static func largestSource(in srcset: String) -> String? {
-    let parsed = srcset.split(separator: ",").compactMap { candidate -> (String, Double)? in
-      let parts = candidate.split(whereSeparator: \.isWhitespace)
-      guard let url = parts.first else { return nil }
-      let weight = parts.dropFirst().first.flatMap { Double($0.dropLast()) } ?? 1
-      return (String(url), weight)
-    }
-    return parsed.max { $0.1 < $1.1 }?.0
+    let candidates = srcset.matches(of: /([^\s,]\S*)\s+([0-9.]+)[wx]/)
+    guard !candidates.isEmpty else { return srcset.split(whereSeparator: \.isWhitespace).first.map(String.init) }
+    return candidates.max { (Double($0.2) ?? 0) < (Double($1.2) ?? 0) }.map { String($0.1) }
   }
 
   static func resolved(_ value: String?, against address: URL?) -> String? {

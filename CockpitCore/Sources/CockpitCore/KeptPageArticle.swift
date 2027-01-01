@@ -19,6 +19,7 @@ public enum KeptPageArticle {
   /// Nil when the page has no root holding `wordMinimum` words, or cannot be parsed.
   public static func extract(html: String, address: URL?, title: String) -> Extraction? {
     guard let document = try? SwiftSoup.parse(html, address?.absoluteString ?? "") else { return nil }
+    let address = baseAddress(of: document, address: address)
     removePageFurniture(from: document)
     for root in candidateRoots(in: document) {
       if let extraction = clean(root, address: address, title: title), extraction.wordCount >= wordMinimum {
@@ -28,21 +29,27 @@ public enum KeptPageArticle {
     return nil
   }
 
-  /// The article's own readable length, or the page's whole text when no article is found. Both sides of
-  /// the "fuller" rule use it, so text that is longer only because of site furniture can't block a better copy.
-  public static func readableText(html: String?, address: URL?, title: String) -> String? {
-    guard let html else { return nil }
-    return extract(html: html, address: address, title: title)?.text ?? HTMLText.normalizedText(from: html)
-  }
-
   /// A complete document for the Reader's HTML path: the article under Cockpit's own small stylesheet.
-  public static func readerDocument(html: String, address: URL?, title: String) -> String? {
-    guard let extraction = extract(html: html, address: address, title: title) else { return nil }
-    return """
+  static func readerDocument(_ extraction: Extraction) -> String {
+    """
       <!DOCTYPE html><html><head><meta charset="utf-8">\
       <meta name="color-scheme" content="light dark">\
       <style>\(stylesheet)</style></head><body><article>\(extraction.html)</article></body></html>
       """
+  }
+
+  /// What relative addresses resolve against: the page's `base`, or its own canonical address when that is the
+  /// stored one with the trailing slash the stored one drops.
+  private static func baseAddress(of document: Document, address: URL?) -> URL? {
+    if let base = (try? document.select("base[href]").first()?.attr("href")).flatMap({ resolved($0, against: address) }) {
+      return URL(string: base)
+    }
+    guard let address,
+      let canonical = (try? document.select("link[rel=canonical]").first()?.attr("href"))
+        .flatMap({ resolved($0, against: address) }).flatMap(URL.init(string:)),
+      ContentIdentity.normalizedURLString(canonical) == ContentIdentity.normalizedURLString(address)
+    else { return address }
+    return canonical
   }
 
   // MARK: Choosing the root
@@ -80,7 +87,12 @@ public enum KeptPageArticle {
     let role = ((try? element.attr("role")) ?? "").lowercased()
     let matches = role == "button"
       || furnitureName?.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
-    return matches && paragraphWords(of: element) < 60
+    return matches && paragraphWords(of: element) < 60 && !holdsRoot(element)
+  }
+
+  /// An article can be named for its site's furniture ("newsletter-post") and hold its text in lists.
+  private static func holdsRoot(_ element: Element) -> Bool {
+    (try? element.select("article, main, [role=main]").isEmpty()) == false
   }
 
   private static func paragraphWords(of element: Element) -> Int {

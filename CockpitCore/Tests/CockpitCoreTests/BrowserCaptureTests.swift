@@ -99,6 +99,7 @@ struct BrowserCaptureTests {
     }
     let reader = ContentPieceReaderModel(contentPieceID: pieceID)
     try await reader.$content.load()
+    await reader.prepareKeptPage()
     guard case .inline = reader.bodyPresentation else {
       Issue.record("A kept page shows its text: \(reader.bodyPresentation)")
       return

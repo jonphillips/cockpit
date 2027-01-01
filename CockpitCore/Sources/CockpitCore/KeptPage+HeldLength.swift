@@ -2,20 +2,26 @@ import Foundation
 import SQLiteData
 
 extension KeptPageOperations {
-  /// What the held text measures against a new capture. With a capture held, its article's length, so text
-  /// that was longer only because of site furniture can't block a better copy.
-  static func heldLength(of heldText: String?, for id: ContentPiece.ID, in db: Database) throws -> Int {
-    guard let heldText else { return 0 }
-    guard let capture = try Artifact.where({ $0.contentPieceID.eq(id) && $0.transport.eq(StreamTransport.web) })
-      .fetchOne(db), let html = capture.rawSourceText,
-      let article = try ContentPiece.find(id).fetchOne(db).flatMap({ piece in
-        KeptPageArticle.extract(
-          html: html, address: piece.canonicalURL.flatMap(URL.init(string:)), title: piece.title)
-      })
-    else { return heldText.count }
-    // Only text taken from this capture is measured by its article; a Stream's fuller text stands as it is.
-    guard heldText == article.text || heldText == HTMLText.normalizedText(from: html) else { return heldText.count }
-    return article.text.count
+  /// Whether a new capture's text says more than what is held. Text taken from a capture is compared article with
+  /// article, so site furniture around a signed-out preview neither blocks the article nor replaces it.
+  static func isLonger(
+    _ text: String, hasArticle: Bool, than heldText: String, for id: ContentPiece.ID, in db: Database
+  ) throws -> Bool {
+    guard let html = try Artifact.where({ $0.contentPieceID.eq(id) && $0.transport.eq(StreamTransport.web) })
+      .fetchOne(db)?.rawSourceText, let piece = try ContentPiece.find(id).fetchOne(db)
+    else { return text.count > heldText.count }
+    let held = KeptPageArticle.extract(
+      html: html, address: piece.canonicalURL.flatMap(URL.init(string:)), title: piece.title)
+    // A Stream's fuller text stands as it is.
+    guard heldText == held?.text || heldText == HTMLText.normalizedText(from: html) else {
+      return text.count > heldText.count
+    }
+    return switch (held, hasArticle) {
+    case (nil, true): true
+    case (.some, false): false
+    case let (held?, true): text.count > held.text.count
+    case (nil, false): text.count > heldText.count
+    }
   }
 
   static func rank(_ completeness: BodyCompleteness?) -> Int {
