@@ -31,6 +31,9 @@ struct FindsView: View {
       Text(model.errorMessage ?? "Please try again.")
     }
     .fullScreenCover(item: $model.browser) { BrowserView(model: $0) }
+    .sheet(item: $model.sendPlace) { place in
+      SendPlaceSheet(model: place) { await model.sendPlaceFinished() }
+    }
     .task(id: model.showDismissed) {
       await model.load()
     }
@@ -72,6 +75,9 @@ private struct PendingFindDetailView: View {
               Task { await model.sendToYesChef(row.id) }
             }
             .disabled(model.sendingFindIDs.contains(row.id))
+          }
+          if model.sendPlaceOffer(for: row).isOffered {
+            Button("Send Place…", systemImage: "mappin.and.ellipse") { model.sendPlaceTapped(row) }
           }
           Button("Send to New York List", systemImage: "list.bullet") {
             Task { await model.sendToNewYorkList(row.id) }

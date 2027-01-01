@@ -27,11 +27,29 @@ public final class BrowserModel: Identifiable {
     /// A Find made here that can still go to the New York list.
     public var findID: PendingFind.ID?
     public var findKind: String? = nil
+    public var findName: String? = nil
+    public var findPassage: String? = nil
 
-    public init(message: String, findID: PendingFind.ID? = nil, findKind: String? = nil) {
+    public init(
+      message: String, findID: PendingFind.ID? = nil, findKind: String? = nil,
+      findName: String? = nil, findPassage: String? = nil
+    ) {
       self.message = message
       self.findID = findID
       self.findKind = findKind
+      self.findName = findName
+      self.findPassage = findPassage
+    }
+
+    /// Send Place for the Find this notice is about, when it's offered for its kind.
+    public var sendPlaceOffer: SendPlaceOffer {
+      guard findID != nil, let findKind else { return .none }
+      return SendPlaceOffer.offer(kind: findKind, state: .confirmed)
+    }
+
+    @MainActor public func makeSendPlace() -> SendPlaceModel? {
+      guard let findID, sendPlaceOffer.isOffered else { return nil }
+      return SendPlaceModel(subject: .init(findID: findID, name: findName ?? "", passage: findPassage))
     }
   }
 
@@ -45,6 +63,7 @@ public final class BrowserModel: Identifiable {
   /// Fixed when the browser opens, and kept however far Jon browses.
   public let excludesPassageFromExport: Bool
   public var sheet: Sheet?
+  public var sendPlace: SendPlaceModel?
   public var confirmation: Confirmation?
   public var errorMessage: String?
   public internal(set) var isWorking = false

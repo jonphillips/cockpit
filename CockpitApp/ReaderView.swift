@@ -21,6 +21,7 @@ struct ReaderView: View {
   @State var isShowingTeaching = false
   @State var noteSheet: ReaderNoteSheet?
   @State var savedFindNotice: BrowserModel.Confirmation?
+  @State var sendPlaceModel: SendPlaceModel?
   @State var teachingPassage: String?
   @State private var isConfirmingTransactionalCorrection = false
 
