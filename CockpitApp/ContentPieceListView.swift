@@ -4,7 +4,6 @@ import SwiftUI
 struct ContentPieceListView: View {
   let destination: ContentPieceListModel.Destination
   @State private var model = ContentPieceListModel()
-  @State private var showingNotes = false
   @State private var selectedContentPieceID: ContentPiece.ID?
 
   private var title: String { destination.rawValue }
@@ -33,18 +32,6 @@ struct ContentPieceListView: View {
         }
       }
       .navigationTitle(title)
-      .toolbar {
-        if destination == .library {
-          Button("Browse", systemImage: "safari") { model.browseButtonTapped() }
-          Button("All Notes", systemImage: "note.text") { showingNotes = true }
-        }
-      }
-      .sheet(isPresented: $showingNotes) {
-        NavigationStack {
-          NotesListView(model: NotesModel())
-            .toolbar { Button("Done") { showingNotes = false } }
-        }
-      }
     } detail: {
       if let selectedContentPieceID {
         ReaderView(contentPieceID: selectedContentPieceID)
@@ -53,8 +40,6 @@ struct ContentPieceListView: View {
         ContentUnavailableView("Select a Piece", systemImage: "doc.text")
       }
     }
-    .environment(\.suppressesReaderShortcuts, showingNotes || model.browser != nil)
-    .fullScreenCover(item: $model.browser) { BrowserView(model: $0) }
     .task { await loadDestination() }
   }
 

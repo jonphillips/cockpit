@@ -136,11 +136,11 @@ struct BrowserSessionTests {
   }
 
   @Test func browseOpensEmptyAndPublic() {
-    let list = ContentPieceListModel()
-    list.browseButtonTapped()
-    #expect(list.browser?.startURL == nil)
-    #expect(list.browser?.loadURL == nil)
-    #expect(list.browser?.excludesPassageFromExport == false)
+    let tab = NotesTabModel()
+    tab.browseButtonTapped()
+    #expect(tab.browser?.startURL == nil)
+    #expect(tab.browser?.loadURL == nil)
+    #expect(tab.browser?.excludesPassageFromExport == false)
   }
 
   @Test func cleartextLinksLoadOverHTTPSAndSafariGetsThePageOnScreen() {

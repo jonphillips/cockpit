@@ -24,6 +24,8 @@ struct ReaderQueueContext {
   let archive: @MainActor () async -> Void
   let trash: @MainActor () async -> Void
   var showsNextCard = true
+  /// Quick look only: opens Process at this piece. Nil elsewhere, so More doesn't offer it.
+  var processFromHere: (@MainActor () -> Void)? = nil
 }
 
 struct ReaderRationaleView: View {

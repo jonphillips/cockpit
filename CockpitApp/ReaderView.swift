@@ -75,13 +75,12 @@ struct ReaderView: View {
       switch sheet {
       case .list:
         NavigationStack {
-          NotesListView(model: notesModel, source: noteSource)
-            .toolbar { Button("Done") { noteSheet = nil } }
+          NotesListView(model: notesModel, source: noteSource) { noteSheet = nil }
         }
       case let .add(passage):
         NoteEditor(model: notesModel, source: noteSource, passage: passage)
       case let .find(passage):
-        KeepFindEditor(passage: passage, name: passage, errorMessage: { notesModel.errorMessage }) { name, kind in
+        KeepFindEditor(passage: passage, name: passage ?? "", errorMessage: { notesModel.errorMessage }) { name, kind in
           await notesModel.keepFind(name: name, kind: kind, passage: passage, source: noteSource)
         }
       }
@@ -139,7 +138,11 @@ private extension ReaderView {
       requestTransactionalCorrection: { isConfirmingTransactionalCorrection = true },
       openTeaching: { teachingPassage = nil; isShowingTeaching = true },
       openNotes: { noteSheet = .list },
+      addNote: { noteSheet = .add(nil) },
+      keepAsFind: { noteSheet = .find(nil) },
       noteCount: notesModel.content.totalCount,
+      offersHighlighting: isHTMLReaderBody,
+      openWeb: { openLink($0) },
       sendToYesChef: sendReaderFindToYesChef,
       archiveSource: archiveReaderSource,
       trashSource: trashReaderSource,

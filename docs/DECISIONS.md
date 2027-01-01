@@ -1952,7 +1952,7 @@ this. Keeping every icon and only regrouping them: eight is still eight.
 
 **Still out.** Pasting a link to capture it. A share extension (§47).
 
-Brief: `docs/efforts/capture-in-reach.md`.
+Brief: `docs/efforts/archive/capture-in-reach.md`.
 
 ---
 

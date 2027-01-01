@@ -6,6 +6,13 @@ History, newest first. The PR that completes a dispatch adds an entry naming its
 History before 2026-09-29 lives in the milestone ledgers (`docs/milestones/`), the
 `docs/handoff-*-report.md` files, and merged PRs.
 
+## 2026-12-31 — Capture within reach (`effort/capture-within-reach`)
+
+- **Result:** The reader toolbar now has one Capture menu and a visible Open on Web button, Notes is a tab that starts notes and the browser, and senders show as names.
+- **Verification:** Ran against 178ccd6 (pushed to origin/effort/capture-within-reach). Passed: scripts/verify; swift test --package-path CockpitMCP; swift test --package-path CockpitCore; scripts/check-drift.sh; xcodebuild -scheme Cockpit -destination generic/platform=iOS Simulator -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -scheme Cockpit -destination generic/platform=iOS -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --no-cache. Failed: none.
+- **Waits:** polls not counted for Sonnet; 48 requests, 4.4M input
+- **Owed:** capture-in-reach (one PR)'s device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-31 — Tests stop racing the real clock (`effort/tests-off-the-real-clock`)
 
 - **Result:** Injected one clock for MorningPrep deadline reads and sleeps, made the Edition timeout controllable in its regression test, and removed real-time waits from the dispatch tests.

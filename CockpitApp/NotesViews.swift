@@ -1,43 +1,65 @@
 import CockpitCore
 import SwiftUI
 
+/// The notes on one piece, in a sheet. Jon is already in the piece, so there's no search and no way
+/// to open it.
 struct NotesListView: View {
   @State var model: NotesModel
   var source = NoteSource()
+  let done: () -> Void
   @State private var showingNew = false
   @State private var editing: Note?
-  @State private var piece: UUID?
 
   var body: some View {
-    @Bindable var model = model
     List {
       ForEach(model.content.notes) { note in
-        VStack(alignment: .leading, spacing: 8) {
-          if let passage = note.passage { Text(passage).font(.body.italic()) }
-          if let words = note.words { Text(words) }
-          if let title = note.sourceTitle { Text(title).font(.caption).foregroundStyle(.secondary) }
-          if let id = note.contentPieceID, model.content.availablePieces.contains(id) {
-            Button("Open Piece") { piece = id }
+        NoteRowView(note: note)
+          .contextMenu {
+            Button("Edit Words") { editing = note }
+            Button("Delete", role: .destructive) { Task { await model.delete(note.id) } }
           }
-        }
-        .contextMenu {
-          Button("Edit Words") { editing = note }
-          Button("Delete", role: .destructive) { Task { await model.delete(note.id) } }
-        }
-        .swipeActions {
-          Button("Delete", role: .destructive) { Task { await model.delete(note.id) } }
-          Button("Edit") { editing = note }
-        }
+          .swipeActions {
+            Button("Delete", role: .destructive) { Task { await model.delete(note.id) } }
+            Button("Edit") { editing = note }
+          }
       }
     }
-    .navigationTitle(model.pieceID == nil ? "All Notes" : "Piece Notes")
-    .searchable(text: $model.search)
-    .task(id: model.search) { await model.searchChanged() }
-    .toolbar { Button("New Note", systemImage: "plus") { showingNew = true } }
+    .overlay {
+      if model.content.notes.isEmpty {
+        ContentUnavailableView(
+          "No Notes", systemImage: "note.text",
+          description: Text("Add a note on this piece, or highlight text to note a passage."))
+      }
+    }
+    .navigationTitle("Notes")
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement: .topBarLeading) {
+        Button("New Note", systemImage: "plus") { showingNew = true }
+      }
+      ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) }
+    }
     .sheet(isPresented: $showingNew) { NoteEditor(model: model, source: source) }
     .sheet(item: $editing) { note in NoteEditor(model: model, editing: note) }
-    .navigationDestination(item: $piece) { ReaderView(contentPieceID: $0) }
-    .alert("Couldn't Update Note", isPresented: Binding(
+    .noteErrorAlert(model: model)
+  }
+}
+
+struct NoteRowView: View {
+  let note: Note
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      if let passage = note.passage { Text(passage).font(.body.italic()) }
+      if let words = note.words { Text(words) }
+      if let title = note.sourceTitle { Text(title).font(.caption).foregroundStyle(.secondary) }
+    }
+  }
+}
+
+extension View {
+  func noteErrorAlert(model: NotesModel) -> some View {
+    alert("Couldn't Update Note", isPresented: Binding(
       get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } }
     )) { Button("OK") { model.errorMessage = nil } } message: { Text(model.errorMessage ?? "") }
   }
@@ -53,12 +75,16 @@ struct NoteEditor: View {
   var appeared: () -> Void = {}
   let save: (String) async -> Bool
   @State private var words = ""
+  @FocusState private var isWordsFocused: Bool
 
   var body: some View {
     NavigationStack {
       Form {
         if let passage { Section("Passage") { Text(passage) } }
-        Section("Your words") { TextField("Add a note", text: $words, axis: .vertical).lineLimit(2...8) }
+        Section("Your words") {
+          TextField("Add a note", text: $words, axis: .vertical).lineLimit(2...8)
+            .focused($isWordsFocused)
+        }
         if let error = errorMessage() { Text(error).foregroundStyle(.red) }
       }
       .navigationTitle(title)
@@ -71,7 +97,7 @@ struct NoteEditor: View {
           .disabled(NoteText(passage: passage, words: words) == nil)
         }
       }
-      .onAppear { words = initialWords; appeared() }
+      .onAppear { words = initialWords; appeared(); isWordsFocused = true }
     }
   }
 }

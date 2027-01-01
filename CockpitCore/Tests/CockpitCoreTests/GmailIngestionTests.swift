@@ -142,6 +142,11 @@ struct GmailIngestionTests {
       let persistedPiece = try ContentPiece.find(expectedID).fetchOne(db)
       let piece = try #require(persistedPiece)
       expectNoDifference(piece.kind, .email)
+      // The raw From header is what identity saw and what stays stored; only display changes.
+      expectNoDifference(piece.publisher, "Dispatch <letters@example.com>")
+      let listed = try ContentPieceListRequest().fetch(db).rows.first { $0.id == expectedID }
+      expectNoDifference(listed?.publisher, "Dispatch <letters@example.com>")
+      expectNoDifference(listed?.publisherName, "Dispatch")
       expectNoDifference(piece.emailTreatment, .newsletter)
       expectNoDifference(piece.bodyCompleteness, .full)
       expectNoDifference(try NormalizedTextOperations.text(for: piece.id, in: db), "A readable email body.")

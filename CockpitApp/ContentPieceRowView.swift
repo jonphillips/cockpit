@@ -8,7 +8,7 @@ struct ContentPieceRowView: View {
     VStack(alignment: .leading) {
       VStack(alignment: .leading) {
         Text(row.title).font(.headline)
-        Text(row.publisher).foregroundStyle(.secondary)
+        Text(row.publisherName).foregroundStyle(.secondary)
         HStack {
           if let date = row.publishedAt {
             Text(date, format: .dateTime.year().month().day())

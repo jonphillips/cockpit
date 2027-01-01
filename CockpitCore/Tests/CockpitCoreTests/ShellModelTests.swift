@@ -21,14 +21,16 @@ struct ShellModelTests {
     }
   }
 
-  @Test("Finds is between Feeds and Later")
-  func findsTabOrder() {
+  @Test("Finds is between Feeds and Notes, and Notes between Finds and Later")
+  func findsAndNotesTabOrder() {
     expectNoDifference(
       ShellModel.Destination.allCases,
-      [.today, .process, .feeds, .finds, .later, .library, .settings])
+      [.today, .process, .feeds, .finds, .notes, .later, .library, .settings])
     let model = ShellModel()
     model.select(.finds)
     expectNoDifference(model.selection, .finds)
+    model.select(.notes)
+    expectNoDifference(model.selection, .notes)
   }
 
   @Test("Process selects the destination, targets an ID, and preserves selection for nil")

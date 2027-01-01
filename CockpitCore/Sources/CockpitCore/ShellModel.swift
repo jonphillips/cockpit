@@ -11,6 +11,7 @@ public final class ShellModel {
     case process
     case feeds
     case finds
+    case notes
     case later
     case library
     case settings

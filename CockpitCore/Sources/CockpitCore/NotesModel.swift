@@ -64,7 +64,7 @@ public final class NotesModel {
     } catch { errorMessage = error.localizedDescription; return false }
   }
 
-  public func keepFind(name: String, kind: String, passage: String, source: NoteSource) async -> Bool {
+  public func keepFind(name: String, kind: String, passage: String?, source: NoteSource) async -> Bool {
     errorMessage = nil
     let id = uuid(), date = now
     do {
