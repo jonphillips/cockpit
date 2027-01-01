@@ -150,7 +150,7 @@ extension PendingFindForContentPieceRequest {
   public static var observedTables: [String] { ["pendingFinds"] }
 }
 extension PendingFindListRequest {
-  public static var observedTables: [String] { TodayRequest.observedTables + ["pendingFinds", "contentPieces", "streams", "artifacts"] }
+  public static var observedTables: [String] { TodayRequest.observedTables + ["pendingFinds", "contentPieces", "streams", "artifacts", "notes"] }
 }
 extension PersonalKnowledgeHypothesisRequest {
   public static var observedTables: [String] { ["contentPieces", "pendingFinds", "personalKnowledgeClaims"] }

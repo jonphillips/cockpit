@@ -20,6 +20,7 @@ extension PendingFindListRequest {
       }
       .fetchAll(db)
     let pieceIDs = Set(selections.map(\.contentPieceID))
+    let artifactsByPiece = Dictionary(grouping: artifacts, by: \.contentPieceID)
     let allNotes = try Note.all.fetchAll(db)
     let notesByFind = Dictionary(grouping: allNotes, by: \.findID)
     let notesByPiece = Dictionary(grouping: allNotes.flatMap { note in
@@ -34,8 +35,8 @@ extension PendingFindListRequest {
     }
     let streams = Dictionary(uniqueKeysWithValues: try Stream.all.fetchAll(db).map { ($0.id, $0) })
     var value = Value()
-    value.rows = try selections.map { selection in
-      try makeRow(selection, artifacts: artifacts, notesByFind: notesByFind, notesByPiece: notesByPiece,
+    value.rows = selections.map { selection in
+      makeRow(selection, artifacts: artifactsByPiece[selection.contentPieceID] ?? [], notesByFind: notesByFind, notesByPiece: notesByPiece,
         streamIDs: streamIDs, streams: streams, routing: routing, todayOfferIDs: todayOfferIDs)
     }
     value.rows = value.rows.filter { showDismissed || $0.section != .dismissed }.sorted(by: rowOrder)
@@ -46,12 +47,11 @@ extension PendingFindListRequest {
     _ selection: SelectedFind, artifacts: [ArtifactScreenRead], notesByFind: [PendingFind.ID?: [Note]],
     notesByPiece: [ContentPiece.ID: [Note]], streamIDs: [ContentPiece.ID: [Stream.ID]],
     streams: [Stream.ID: Stream], routing: CurationRoutingSnapshot, todayOfferIDs: Set<ContentPiece.ID>
-  ) throws -> Row {
-    let pieceArtifacts = artifacts.filter { $0.contentPieceID == selection.contentPieceID }
+  ) -> Row {
     let findNotes = (notesByFind[selection.id] ?? []).sorted { $0.createdAt < $1.createdAt }
     let findNote = findNotes.first { $0.linkURL != nil } ?? findNotes.first
     let pieceNotes = notesByPiece[selection.contentPieceID] ?? []
-    let isPrivate = pieceArtifacts.allSatisfy { $0.transport == .web }
+    let isPrivate = artifacts.allSatisfy { $0.transport == .web }
       && (pieceNotes.isEmpty || pieceNotes.contains(where: \.excludesPassageFromExport))
     return Row(
       selection: selection,
@@ -62,7 +62,7 @@ extension PendingFindListRequest {
       isOffer: OfferPieces.isOffer(role: routing.role(for: selection.contentPieceID), treatment: selection.emailTreatment),
       isOnToday: todayOfferIDs.contains(selection.contentPieceID),
       passage: findNote?.passage, linkURL: findNote?.linkURL,
-      isWebCaptureOnly: pieceArtifacts.allSatisfy { $0.transport == .web },
+      isWebCaptureOnly: artifacts.allSatisfy { $0.transport == .web },
       mayBePrivatePage: isPrivate)
   }
 

@@ -46,7 +46,6 @@ public final class NotesTabModel {
     do {
       let resolved = try await database.read { db -> Detail? in
         guard let note = try Note.find(id).fetchOne(db) else { return nil }
-        if note.linkURL != nil { return .note(note) }
         if let pieceID = note.contentPieceID,
           try ContentPiece.find(pieceID).fetchOne(db) != nil {
           return .piece(pieceID)

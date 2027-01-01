@@ -60,7 +60,9 @@ private struct PendingFindDetailView: View {
           Text(passage).font(.body.italic())
         }
         if let linkURL = row.linkURL {
-          Label(linkURL, systemImage: "link").font(.callout)
+          Button(linkURL, systemImage: "link") { model.openLinkTapped(row) }
+            .font(.callout)
+            .lineLimit(2)
         }
         Text("\(row.title) · \(row.sourceLabel)").font(.caption).foregroundStyle(.secondary)
         Text(row.sortDate, format: .dateTime.year().month().day()).font(.caption).foregroundStyle(.secondary)

@@ -44,7 +44,7 @@ struct NotesTabTests {
     #expect(model.preferredCompactColumn == .detail)
   }
 
-  @Test func selectingALinkedNoteShowsItsDetailAndOpensTheLinkPrivately() async throws {
+  @Test func aLinkedNoteStillOpensItsPieceAndItsLinkOpensPrivately() async throws {
     let pieceID = try await seedPiece(), noteID = UUID()
     try await database.write { db in
       try NoteOperations.add(NoteText(passage: "Place", words: nil)!,
@@ -53,7 +53,8 @@ struct NotesTabTests {
     }
     let model = NotesTabModel()
     await model.select(noteID)
-    guard case let .note(note)? = model.detail else { Issue.record("expected linked note detail"); return }
+    #expect(model.detail == .piece(pieceID))
+    let note = try #require(try await database.read { db in try Note.find(noteID).fetchOne(db) })
     #expect(note.linkURL == "https://example.com/place")
     model.openLinkTapped(note)
     #expect(model.browser?.startURL == URL(string: "https://example.com/place"))

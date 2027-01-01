@@ -20,7 +20,15 @@ extension PendingFindListModel {
   public var dismissedRows: [PendingFindListRequest.Row] { rows.filter { $0.section == .dismissed } }
 
   public func openPageTapped(_ row: PendingFindListRequest.Row) {
-    guard let url = NotesTabModel.webAddress(row.pageURL) else { return }
+    open(row.pageURL, from: row)
+  }
+
+  public func openLinkTapped(_ row: PendingFindListRequest.Row) {
+    open(row.linkURL, from: row)
+  }
+
+  private func open(_ address: String?, from row: PendingFindListRequest.Row) {
+    guard let url = NotesTabModel.webAddress(address) else { return }
     browser = BrowserModel(url: url, excludesPassageFromExport: row.mayBePrivatePage)
   }
 }

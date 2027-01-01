@@ -21,6 +21,9 @@ struct NotesTabView: View {
           NoteRowView(note: note)
             .tag(note.id)
             .contextMenu {
+              if note.linkURL != nil {
+                Button("Open Link", systemImage: "link") { model.openLinkTapped(note) }
+              }
               Button("Edit Words") { editing = note }
               Button("Delete", role: .destructive) { Task { await model.delete(note.id) } }
             }
@@ -110,7 +113,7 @@ struct NoteDetailView: View {
         if let passage = note.passage { Text(passage).font(.body.italic()) }
         if let words = note.words { Text(words) }
         if let title = note.sourceTitle { Text(title).font(.headline) }
-        if note.linkURL != nil { Button("Link", systemImage: "link", action: openLink) }
+        if note.linkURL != nil { Button("Open Link", systemImage: "link", action: openLink) }
         Text(note.createdAt, format: .dateTime.year().month().day())
           .font(.caption).foregroundStyle(.secondary)
         if NotesTabModel.webAddress(note.sourceURL) != nil {

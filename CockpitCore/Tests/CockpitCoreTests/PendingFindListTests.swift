@@ -116,6 +116,10 @@ struct PendingFindListTests {
     model.openPageTapped(webRow)
     #expect(model.browser?.startURL?.absoluteString == pageURL)
     #expect(model.browser?.excludesPassageFromExport == true)
+    model.openLinkTapped(webRow)
+    #expect(model.browser?.startURL?.absoluteString == "https://example.com/place")
+    #expect(model.browser?.excludesPassageFromExport == true)
+    #expect(PendingFindListRequest.observedTables.contains("notes"))
     model.select(streamFind)
     guard case let .reader(contentPieceID)? = model.selectedDetail else {
       Issue.record("A stream Find should open the Reader")

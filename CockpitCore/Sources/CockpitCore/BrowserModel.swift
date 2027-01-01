@@ -40,7 +40,6 @@ public final class BrowserModel: Identifiable {
   @ObservationIgnored @Dependency(\.date.now) var now
   @ObservationIgnored @Dependency(\.newYorkListClient) var newYorkListClient
   @ObservationIgnored @Dependency(\.newYorkListSender) var newYorkListSender
-  @ObservationIgnored private var findListModel = PendingFindListModel()
   /// Nil for Browse, which opens with nothing loaded.
   public let startURL: URL?
   /// Fixed when the browser opens, and kept however far Jon browses.
@@ -75,7 +74,8 @@ public final class BrowserModel: Identifiable {
     guard let findID = confirmation?.findID else { return }
     isWorking = true
     defer { isWorking = false }
-    findListModel.errorMessage = nil
+    errorMessage = nil
+    let findListModel = withDependencies(from: self) { PendingFindListModel() }
     await findListModel.sendToYesChef(findID)
     if let error = findListModel.errorMessage {
       errorMessage = error

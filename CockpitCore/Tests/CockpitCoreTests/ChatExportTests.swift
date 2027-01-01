@@ -178,12 +178,8 @@ struct ChatExportTests {
     let find = try #require(try await export().finds.first)
     #expect(find.name == "Soap")
     if !selection.isEmpty {
-    if !selection.isEmpty {
       let note = try #require(try await database.read { db in try Note.all.fetchOne(db) })
       #expect(note.linkURL == address + "/linked-item")
-    } else {
-      #expect(try await database.read { db in try Note.all.fetchOne(db) } == nil)
-    }
     } else {
       #expect(try await database.read { db in try Note.all.fetchOne(db) } == nil)
     }
