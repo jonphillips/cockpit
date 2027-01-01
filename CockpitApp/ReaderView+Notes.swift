@@ -45,9 +45,8 @@ extension ReaderView {
       links: selection?.links ?? []) { name, kind, linkURL in
       let kept = await notesModel.keepFind(
         name: name, kind: kind, passage: selection?.text, source: noteSource, linkURL: linkURL)
-      if kept, let findID = notesModel.lastKeptFindID {
-        savedFindNotice = BrowserModel.Confirmation(
-          message: "Kept as a Find.", findID: findID, findKind: kind, findName: name, findPassage: selection?.text)
+      if kept {
+        savedFindNotice = BrowserModel.Confirmation(kept: notesModel.lastKeptFind, passage: selection?.text)
       }
       return kept
     }

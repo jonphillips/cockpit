@@ -42,7 +42,8 @@ public final class NotesModel {
   public let pieceID: UUID?
   public var search = ""
   public var errorMessage: String?
-  public private(set) var lastKeptFindID: PendingFind.ID?
+  /// The Find the last `keepFind` kept, in the state it has now: one already sent stays sent.
+  public private(set) var lastKeptFind: PendingFind?
 
   public init(pieceID: UUID? = nil) {
     self.pieceID = pieceID
@@ -69,12 +70,13 @@ public final class NotesModel {
 
   public func keepFind(name: String, kind: String, passage: String?, source: NoteSource, linkURL: String? = nil) async -> Bool {
     errorMessage = nil
-    lastKeptFindID = nil
+    lastKeptFind = nil
     let id = uuid(), date = now
     do {
-      lastKeptFindID = try await database.write { db in
-        try NoteOperations.keepFind(name: name, kind: kind, passage: passage, source: source, linkURL: linkURL,
-          noteID: id, at: date, in: db)
+      lastKeptFind = try await database.write { db in
+        let findID = try NoteOperations.keepFind(name: name, kind: kind, passage: passage, source: source,
+          linkURL: linkURL, noteID: id, at: date, in: db)
+        return try PendingFind.find(findID).fetchOne(db)
       }
       return true
     } catch { errorMessage = error.localizedDescription; return false }

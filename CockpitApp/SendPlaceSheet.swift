@@ -124,7 +124,11 @@ struct PlaceActivityView: UIViewControllerRepresentable {
   let completion: (Bool) -> Void
 
   func makeUIViewController(context: Context) -> UIActivityViewController {
-    let controller = UIActivityViewController(activityItems: [mapItem], applicationActivities: nil)
+    // The configuration is the route for an item that writes its own types, which is what the other apps read.
+    let configuration = UIActivityItemsConfiguration(objects: [mapItem])
+    let name = mapItem.name
+    configuration.metadataProvider = { $0 == .title ? name : nil }
+    let controller = UIActivityViewController(activityItemsConfiguration: configuration)
     controller.completionWithItemsHandler = { _, completed, _, _ in completion(completed) }
     return controller
   }

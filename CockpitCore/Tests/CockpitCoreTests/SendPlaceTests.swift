@@ -139,6 +139,19 @@ struct SendPlaceTests {
     #expect(BrowserModel.Confirmation(message: "x", findKind: "place").makeSendPlace() == nil)
   }
 
+  @Test("Keeping a Find again after it was sent offers no second send")
+  func keepingASentFindOffersNothing() async throws {
+    let id = try await seedFind(kind: "place", name: "Noble", state: .onErrandList, suffix: 7)
+    let pieceID = UUID(95_007)
+    let model = NotesModel(pieceID: pieceID)
+    let source = NoteSource(contentPieceID: pieceID)
+    #expect(await model.keepFind(name: "Noble", kind: "place", passage: "Noble", source: source))
+    #expect(model.lastKeptFind?.id == id)
+    #expect(BrowserModel.Confirmation(kept: model.lastKeptFind, passage: "Noble").makeSendPlace() == nil)
+    #expect(await model.keepFind(name: "Other", kind: "place", passage: "Other", source: source))
+    #expect(BrowserModel.Confirmation(kept: model.lastKeptFind, passage: "Other").makeSendPlace()?.query == "Other")
+  }
+
   private func state(of id: PendingFind.ID) async throws -> PendingFindState? {
     try await database.read { db in try PendingFind.find(id).fetchOne(db)?.state }
   }

@@ -41,6 +41,13 @@ public final class BrowserModel: Identifiable {
       self.findPassage = findPassage
     }
 
+    /// The notice after Keep. A Find already sent somewhere offers no second send.
+    public init(kept find: PendingFind?, passage: String?) {
+      self.init(
+        message: "Kept as a Find.", findID: find?.state == .confirmed ? find?.id : nil,
+        findKind: find?.kind, findName: find?.name, findPassage: passage)
+    }
+
     /// Send Place for the Find this notice is about, when it's offered for its kind.
     public var sendPlaceOffer: SendPlaceOffer {
       guard findID != nil, let findKind else { return .none }
