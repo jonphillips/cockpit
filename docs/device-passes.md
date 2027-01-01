@@ -1,8 +1,7 @@
 # Device passes & held gates
 
 Jon's checklist: real-device gates. **Not executor work; the executor never reads this file.**
-`NEXT_UP.md`'s **Owed** line points here. Moved from `NEXT_UP.md`'s Owed list on 2026-10-30
-(jon-platform ADR-0005 D10). When a gate clears, delete it and note it in `DONE-LOG.md`.
+When a gate clears, the architect or Jon deletes its line.
 
 Device work belongs to Jon. Agents do not drive UI, simulator, or device. Pruned on 2026-12-12 by the
 jon-platform device-pass triage (`docs/reviews/2026-12-12-device-pass-triage.md` there): only risk
@@ -44,8 +43,8 @@ gates stay, feel gates lapse into daily use, and files are the architect's (jon-
 
 The gates above as six sittings, rewritten 2026-12-12 against `main` at 0912f3f. Each step ends with the gates
 it serves, and a gate clears once every step that names it passes. Report a sitting as "all pass", or give the
-step numbers that didn't, with a screenshot. The architect then deletes the cleared lines in a plan PR, with a
-DONE-LOG note. Steps are paragraphs, not a list, so `jon-todo` counts only the gates above.
+step numbers that didn't, with a screenshot. The architect then deletes the cleared lines in a plan PR.
+Steps are paragraphs, not a list, so the scripts that count gates see only the gates above.
 
 **Where things live:** Cockpit goes on the iPad and iPhone from Xcode, because it isn't on TestFlight. Yes Chef comes
 from TestFlight: Cockpit opens `yeschef://`, which only the TestFlight build answers (an Xcode Yes Chef is
