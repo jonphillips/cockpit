@@ -22,10 +22,13 @@ Today
 Process
 Feeds
 Finds
+Notes
 Later
 Library
 Settings
 ```
+
+**Amended 2026-12-31 by §48.** Notes becomes its own tab, after Finds. It is also where Jon starts a new note or opens the browser.
 
 **Amended 2026-12-06 by §37.** Finds moves out of Settings into its own tab, beside Feeds, badged with the
 Finds that need a decision.
@@ -1920,6 +1923,36 @@ mail: it breaks §25. A scraper for a subscription's back issues: Substack's ter
 notes with another person. Highlighting text in the RSS reader.
 
 **Amends.** §45: a ContentPiece with a Note also matters, and syncs. Brief: `docs/milestones/archive/M7-notes.md`.
+
+**Amended 2026-12-31 by §48.** All Notes and Browse move from Library's toolbar to a Notes tab.
+
+---
+
+## 48. Notes is a tab, and the reader has one Capture menu — RESOLVED when its plan PR merges (2026-12-31, Jon)
+
+**Evidence.** On the first iPad build with §47 in it, Jon looked for Capture in the sidebar and for a way to open a newsletter in the
+browser. Both had shipped and he found neither. All Notes and Browse were toolbar buttons in Library, Open on Web was a link in the
+document, and nothing on screen said that highlighting text offers anything. The reader also had eight trailing icons, past
+jon-platform's limit of about five in a group (`ui-and-platforms.md` § Controls).
+
+**Decision.**
+
+- **The shell gains Notes (amends §1, §37, §47).** Tabs are Today · Process · Feeds · Finds · Notes · Later · Library · Settings. Finds
+  and kept pages already had a home; notes didn't. The tab lists every note beside the Reader and carries no badge, because a note owes
+  nothing. On iPhone it overflows into More, as §36 accepts.
+- **Notes is also where capture starts.** New Note and Browse are there, in words. Library loses both buttons.
+- **The reader has one Capture menu:** Add Note, Keep as Find, Teach Cockpit, and the piece's notes when it has any. The names match the
+  selection menu and the browser. The menu says that highlighting first works too.
+- **Open on Web is a toolbar button** when a mail has a web address. Text size and Process from Here move into the More menu.
+- **A sender is shown by name,** never as a raw address header. What is stored doesn't change.
+
+**Why not something else.** A Capture tab: Finds, notes and kept pages are different things with their own homes (§47), so it would be a
+fourth place showing the same rows. If Jon finds he goes to Notes to start something more than to read, that is the evidence to reopen
+this. Keeping every icon and only regrouping them: eight is still eight.
+
+**Still out.** Pasting a link to capture it. A share extension (§47).
+
+Brief: `docs/efforts/capture-in-reach.md`.
 
 ---
 
