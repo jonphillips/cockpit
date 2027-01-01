@@ -16,12 +16,10 @@ struct SendPlaceSheet: View {
   var body: some View {
     NavigationStack {
       List {
-        if let passage = model.passage {
-          Section {
-            Text(passage).font(.callout.italic())
-          } footer: {
-            Text(SendPlaceModel.crossoverNote)
-          }
+        Section {
+          if let passage = model.passage { Text(passage).font(.callout.italic()) }
+        } footer: {
+          Text(SendPlaceModel.crossoverNote)
         }
         Section("Apple Maps") {
           switch model.phase {
@@ -62,6 +60,13 @@ struct SendPlaceSheet: View {
       } message: {
         Text("Apple Maps couldn't load it. Pick it again.")
       }
+      .alert("Couldn't Save Find", isPresented: Binding(
+        get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })
+      ) {
+        Button("OK", role: .cancel) {}
+      } message: {
+        Text(model.errorMessage ?? "")
+      }
       .sheet(item: $shareItem) { item in
         PlaceActivityView(mapItem: item.mapItem) { completed in
           shareItem = nil
@@ -97,11 +102,15 @@ struct PlaceShareItem: Identifiable {
   /// The Apple Maps item from its identifier, else one built from what the search found.
   @MainActor
   static func make(for place: MapPlace) async -> PlaceShareItem? {
-    if let raw = place.mapItemIdentifier, let identifier = MKMapItem.Identifier(rawValue: raw),
-      let item = try? await MKMapItemRequest(mapItemIdentifier: identifier).mapItem {
+    if let raw = place.mapItemIdentifier {
+      // A result with an identity shares that identity or fails; it is never downgraded.
+      guard let identifier = MKMapItem.Identifier(rawValue: raw),
+        let item = try? await MKMapItemRequest(mapItemIdentifier: identifier).mapItem
+      else { return nil }
       return PlaceShareItem(mapItem: item)
     }
-    let item = MKMapItem(location: CLLocation(latitude: place.latitude, longitude: place.longitude), address: nil)
+    let address = place.address.flatMap { MKAddress(fullAddress: $0, shortAddress: nil) }
+    let item = MKMapItem(location: CLLocation(latitude: place.latitude, longitude: place.longitude), address: address)
     item.name = place.name
     item.phoneNumber = place.phone
     item.url = place.url.flatMap(URL.init(string:))

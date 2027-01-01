@@ -94,7 +94,7 @@ private struct BrowserNotice: View {
           Button("Send to Yes Chef") { Task { await model.sendToYesChef() } }
             .disabled(model.isWorking)
         } else if model.confirmation?.findID != nil {
-          if model.confirmation?.sendPlaceOffer == .leading {
+          if model.confirmation?.sendPlaceOffer.isOffered == true {
             Button("Send Place…") { model.sendPlace = model.confirmation?.makeSendPlace() }
               .disabled(model.isWorking)
           }

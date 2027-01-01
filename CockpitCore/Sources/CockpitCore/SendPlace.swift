@@ -57,6 +57,7 @@ public final class SendPlaceModel: Identifiable {
   public var query: String
   public private(set) var results: [MapPlace] = []
   public private(set) var phase: Phase = .idle
+  private var searchGeneration = 0
   /// Set only by `choose`. Never filled in for Jon, even with a single result.
   public private(set) var chosen: MapPlace?
   public var errorMessage: String?
@@ -87,13 +88,16 @@ public final class SendPlaceModel: Identifiable {
       return
     }
     phase = .searching
+    searchGeneration += 1
+    let generation = searchGeneration
     do {
       let found = try await client.search(text, .worldwide)
-      guard !Task.isCancelled else { return }
+      guard !Task.isCancelled, generation == searchGeneration else { return }
       results = found
       phase = .searched
     } catch is CancellationError {
     } catch {
+      guard generation == searchGeneration else { return }
       results = []
       phase = .failed(error.localizedDescription)
     }
@@ -111,11 +115,14 @@ public final class SendPlaceModel: Identifiable {
     guard completed else { return false }
     let id = subject.findID
     do {
-      try await database.write { db in try PendingFindOperations.confirm(id, in: db) }
+      try await database.write { db in
+        guard try PendingFind.find(id).fetchOne(db)?.state == .pending else { return }
+        try PendingFindOperations.confirm(id, in: db)
+      }
       return true
     } catch {
-      errorMessage = error.localizedDescription
-      return true
+      errorMessage = "The place was shared, but Cockpit couldn't save this Find. \(error.localizedDescription)"
+      return false
     }
   }
 }

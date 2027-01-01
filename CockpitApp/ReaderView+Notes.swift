@@ -118,7 +118,7 @@ private struct ReaderFindNoticeView: View {
           Button("Send to Yes Chef") { send { await sendToYesChef() } }
             .disabled(isSending)
         } else {
-          if notice.sendPlaceOffer == .leading {
+          if notice.sendPlaceOffer.isOffered {
             Button("Send Place…", action: sendPlace)
           }
           if notice.findKind?.lowercased() != "recipe" {
