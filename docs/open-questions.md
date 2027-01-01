@@ -11,7 +11,8 @@ moves it into a milestone or effort and sets `docs/NEXT_UP.md`.
 - **A newsletter's back catalog (2026-12-31).** Waits on whether its author will send their post export. If they do, an import pulls
   out Finds for review and only what Jon picks goes to Library. It never enters Today or Process. Without the files, nothing: no
   scraping.
-- **A place Find → Bright Lights or Galavant (2026-12-31).** A second receiver, so it reopens APP-FAMILY-INTERACTION §7.
+- **Where product Finds should go (2027-01-01).** Jon wondered about a shopping list in Galavant. Look at what has piled up in Finds around
+  2027-02-01, then decide whether any app has earned it.
 - **Sync rollout: what's current, and how much of it (found 2026-12-11).** CloudKit sync has never been enabled on
   the iPad (`CockpitCloudKitSyncEnabled` is unset). The stopped SyncEngine still queues a pending change for every
   synced-row change, and nothing drains them. On 2026-12-11 that was 38,391 rows (22 MB). On SQLiteData 1.12.0 each one

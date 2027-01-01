@@ -132,6 +132,10 @@ Do not create a generalized handoff framework first.
 
 After the first receiver, inspect what data was actually useful. A second receiver is the earliest credible evidence for shared family handoff infrastructure.
 
+**Places (2027-01-01, DECISIONS §49).** Bright Lights and Galavant are the second and third receivers, and they needed no handoff infrastructure:
+both already accept an Apple Maps place from the system share sheet. Cockpit sends one there and gets no answer back. The Yes Chef mailbox stays
+the only app-to-app channel.
+
 ---
 
 ## 8. Personal Knowledge sharing
