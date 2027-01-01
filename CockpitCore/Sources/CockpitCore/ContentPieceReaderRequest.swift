@@ -44,6 +44,9 @@ public struct ContentPieceReaderRequest: CockpitFetchKeyRequest {
     /// The newest non-empty original source body held by an Artifact. This is intentionally
     /// device-local and is only presented as HTML for email ContentPieces.
     public let rawSourceText: String?
+    /// A kept page's article as a complete document for the Reader's HTML path. Nil for mail, for a page with no
+    /// capture on this device (captures don't sync), and for one whose capture holds no article.
+    public let keptPageHTML: String?
     /// Device-local readable substance. Completeness syncs with the ContentPiece, but this text
     /// deliberately does not, so the Reader must never infer its presence from completeness.
     public let localNormalizedText: String?
@@ -52,7 +55,7 @@ public struct ContentPieceReaderRequest: CockpitFetchKeyRequest {
     public let laterAddedAt: Date?
     public let libraryAddedAt: Date?
 
-    init(base: BaseRow, rawSourceText: String?, receivedAt: Date, isUnread: Bool, mayBePrivatePage: Bool) {
+    init(base: BaseRow, rawSourceText: String?, keptPageHTML: String? = nil, receivedAt: Date, isUnread: Bool, mayBePrivatePage: Bool) {
       id = base.id
       kind = base.kind
       title = base.title
@@ -67,18 +70,13 @@ public struct ContentPieceReaderRequest: CockpitFetchKeyRequest {
       self.isUnread = isUnread
       self.mayBePrivatePage = mayBePrivatePage
       self.rawSourceText = rawSourceText
+      self.keptPageHTML = keptPageHTML
       localNormalizedText = base.localNormalizedText
       localAvailabilityMode = base.localAvailabilityMode
       offlineExpiresAt = base.offlineExpiresAt
       laterAddedAt = base.laterAddedAt
       libraryAddedAt = base.libraryAddedAt
     }
-
-    public var sender: String { SenderDisplayName.make(from: creator ?? publisher) }
-    /// What Jon sees for the publisher. Mail stores the raw `From` header there, and it feeds identity.
-    public var publisherName: String { SenderDisplayName.publisher(publisher) }
-    public var senderHeader: String { creator ?? publisher }
-    public var senderKey: String? { GmailHeaderParser.senderKey(from: senderHeader) }
   }
 
   public struct Value: Equatable, Sendable {
@@ -127,8 +125,15 @@ public struct ContentPieceReaderRequest: CockpitFetchKeyRequest {
       artifactAcquiredAt: artifacts.map(\.acquiredAt).max(),
       createdAt: base.createdAt
     )
+    // Extracted here, in the database read and off the main actor.
+    let keptPageHTML = base.kind == .email ? nil : artifacts
+      .first { $0.transport == .web }?.rawSourceText
+      .flatMap {
+        KeptPageArticle.readerDocument(
+          html: $0, address: base.canonicalURL.flatMap(URL.init(string:)), title: base.title)
+      }
     value.row = Row(
-      base: base, rawSourceText: rawSourceText, receivedAt: receivedAt,
+      base: base, rawSourceText: rawSourceText, keptPageHTML: keptPageHTML, receivedAt: receivedAt,
       isUnread: artifacts.contains { $0.transport == .gmail && $0.providerIsUnread == true },
       mayBePrivatePage: try KeptPageOperations.mayBePrivatePage(
         contentPieceID, kind: base.kind, artifacts: artifacts, in: db))
@@ -194,6 +199,9 @@ public func readerBodyPresentation(
 
   guard row.isSubstantivePrimary != false else { return .compactPreview }
 
+  // A kept page reads as its article, so highlighting works on it as on mail.
+  if let keptPageHTML = row.keptPageHTML { return .html(rawHTML: keptPageHTML) }
+
   guard let text = row.localNormalizedText,
     !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   else {
@@ -208,4 +216,12 @@ public func readerBodyPresentation(
   case .truncated: .inline(text: text, isTruncated: true)
   case .teaser, .none: .preview
   }
+}
+
+extension ContentPieceReaderRequest.Row {
+  public var sender: String { SenderDisplayName.make(from: creator ?? publisher) }
+  /// What Jon sees for the publisher. Mail stores the raw `From` header there, and it feeds identity.
+  public var publisherName: String { SenderDisplayName.publisher(publisher) }
+  public var senderHeader: String { creator ?? publisher }
+  public var senderKey: String? { GmailHeaderParser.senderKey(from: senderHeader) }
 }

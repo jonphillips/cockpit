@@ -148,11 +148,19 @@ struct ReaderBodyView: View {
 
 extension ReaderBodyView {
   private func configureEmailAppearance() {
-    guard case .html = presentation, let emailKind else {
+    guard case .html = presentation else {
       originalWebViewStore.webView.overrideUserInterfaceStyle = .unspecified
       originalWebViewStore.webView.isOpaque = true
       originalWebViewStore.webView.backgroundColor = .white
       originalWebViewStore.webView.scrollView.backgroundColor = .white
+      return
+    }
+    // A kept page is Cockpit's own document: system text and ground, light and dark.
+    guard let emailKind else {
+      originalWebViewStore.webView.overrideUserInterfaceStyle = .unspecified
+      originalWebViewStore.webView.isOpaque = false
+      originalWebViewStore.webView.backgroundColor = .clear
+      originalWebViewStore.webView.scrollView.backgroundColor = .clear
       return
     }
     let shouldFollowSystem = if case .designed = emailKind {
