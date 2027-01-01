@@ -17,6 +17,7 @@ public struct PendingFindListRequest: CockpitFetchKeyRequest {
     let publishedAt: Date?
     let createdAt: Date
     let emailTreatment: EmailTreatment?
+    let pageURL: String?
   }
 
   public struct Row: Equatable, Identifiable, Sendable {
@@ -33,10 +34,16 @@ public struct PendingFindListRequest: CockpitFetchKeyRequest {
     public let publishedAt: Date?
     public let createdAt: Date
     public let section: Section
+    public let isWebCaptureOnly: Bool
+    public let passage: String?
+    public let linkURL: String?
+    public let pageURL: String?
+    public let mayBePrivatePage: Bool
 
     public var sortDate: Date { publishedAt ?? createdAt }
 
-    fileprivate init(selection: SelectedFind, sourceLabel: String, isOffer: Bool, isOnToday: Bool) {
+    init(selection: SelectedFind, sourceLabel: String, isOffer: Bool, isOnToday: Bool,
+      passage: String?, linkURL: String?, isWebCaptureOnly: Bool, mayBePrivatePage: Bool) {
       id = selection.id
       contentPieceID = selection.contentPieceID
       title = selection.title
@@ -49,6 +56,11 @@ public struct PendingFindListRequest: CockpitFetchKeyRequest {
       sourceURL = selection.sourceURL
       publishedAt = selection.publishedAt
       createdAt = selection.createdAt
+      self.isWebCaptureOnly = isWebCaptureOnly
+      self.passage = passage?.trimmedNonEmpty ?? selection.descriptor.trimmedNonEmpty
+      self.linkURL = linkURL
+      pageURL = selection.pageURL
+      self.mayBePrivatePage = mayBePrivatePage
       if selection.state == .pending, isOffer, !isOnToday {
         section = .dismissed
       } else {
@@ -80,52 +92,4 @@ public struct PendingFindListRequest: CockpitFetchKeyRequest {
     self.showDismissed = showDismissed
   }
 
-  public func fetch(_ db: Database) throws -> Value {
-    let artifacts = try ArtifactScreenRead.fetchAll(db)
-    let todayOfferIDs = Set(try TodayRequest().fetch(db, artifacts: artifacts).rows.compactMap { row in
-      OfferPieces.isOffer(role: row.role, treatment: row.treatment) ? row.id : nil
-    })
-    let routing = try CurationRouting.snapshot(in: db, artifacts: artifacts)
-    let findSelections = try PendingFind
-      .join(ContentPiece.all) { $0.contentPieceID.eq($1.id) }
-      .select {
-        SelectedFind.Columns(
-          id: $0.id, contentPieceID: $0.contentPieceID, title: $1.title, publisher: $1.publisher,
-          kind: $0.kind, name: $0.name,
-          descriptor: $0.descriptor, rationale: $0.rationale, state: $0.state, sourceURL: $0.sourceURL,
-          publishedAt: $1.publishedAt, createdAt: $1.createdAt, emailTreatment: $1.emailTreatment)
-      }
-      .fetchAll(db)
-    let findContentPieceIDs = Set(findSelections.map(\.contentPieceID))
-    var streamIDsByContentPieceID: [ContentPiece.ID: [Stream.ID]] = [:]
-    for artifact in artifacts {
-      guard let contentPieceID = artifact.contentPieceID,
-        findContentPieceIDs.contains(contentPieceID), let streamID = artifact.streamID
-      else { continue }
-      streamIDsByContentPieceID[contentPieceID, default: []].append(streamID)
-    }
-    let streamsByID = Dictionary(uniqueKeysWithValues: try Stream.all.fetchAll(db).map { ($0.id, $0) })
-    var value = Value()
-    value.rows = findSelections.map { selection in
-      let role = routing.role(for: selection.contentPieceID)
-      let isOffer = OfferPieces.isOffer(role: role, treatment: selection.emailTreatment)
-      return Row(
-        selection: selection,
-        sourceLabel: ContentPieceSourceLabel.make(
-          publisher: selection.publisher,
-          streamName: ContentPieceSourceLabel.followedStream(
-            streamIDs: streamIDsByContentPieceID[selection.contentPieceID] ?? [],
-            streamsByID: streamsByID)?.name),
-        isOffer: isOffer,
-        isOnToday: todayOfferIDs.contains(selection.contentPieceID))
-    }
-      .filter { showDismissed || $0.section != .dismissed }
-      .sorted {
-        if $0.sortDate != $1.sortDate { return $0.sortDate > $1.sortDate }
-        let nameOrder = $0.name.localizedCaseInsensitiveCompare($1.name)
-        if nameOrder != .orderedSame { return nameOrder == .orderedAscending }
-        return $0.id.uuidString < $1.id.uuidString
-      }
-    return value
-  }
 }

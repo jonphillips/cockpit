@@ -87,7 +87,10 @@ private struct BrowserNotice: View {
         Text(message)
           .foregroundStyle(model.errorMessage == nil ? Color.primary : Color.red)
         Spacer()
-        if model.confirmation?.findID != nil {
+        if model.confirmation?.findID != nil, model.confirmation?.findKind?.lowercased() == "recipe" {
+          Button("Send to Yes Chef") { Task { await model.sendToYesChef() } }
+            .disabled(model.isWorking)
+        } else if model.confirmation?.findID != nil {
           Button("Send to New York List") { Task { await model.sendToNewYorkList() } }
             .disabled(model.isWorking)
         }
@@ -110,13 +113,13 @@ private struct BrowserSheet: View {
     switch sheet {
     case let .note(capture):
       NoteEditor(
-        title: "Add Note", passage: capture.passage, errorMessage: { model.errorMessage }
-      ) { await model.saveNote(capture, words: $0) }
+        title: "Add Note", passage: capture.passage, links: capture.links, errorMessage: { model.errorMessage }
+      ) { await model.saveNote(capture, words: $0, linkURL: $1) }
     case let .find(capture):
       KeepFindEditor(
         passage: capture.passage, name: capture.passage ?? "", errorMessage: { model.errorMessage },
-        footer: "The page is kept in your Library too."
-      ) { await model.saveFind(capture, name: $0, kind: $1) }
+        links: capture.links
+      ) { await model.saveFind(capture, name: $0, kind: $1, linkURL: $2) }
     case let .teach(reader, passage):
       ReaderTeachingView(model: reader, passage: passage, notice: model.confirmation?.message)
         .onDisappear { reader.cancelTeaching() }
@@ -128,7 +131,8 @@ private extension BrowserPage {
   init(_ page: WebPage) {
     self.init(
       url: { page.url }, title: { page.title },
-      selection: { await page.currentSelection() }, dom: { await page.currentDOM() })
+      selection: { PageSelectionScript.decode(try? await page.callJavaScript(PageSelectionScript.source)) },
+      dom: { await page.currentDOM() })
   }
 }
 

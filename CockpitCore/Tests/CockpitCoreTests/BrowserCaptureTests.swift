@@ -310,7 +310,7 @@ struct BrowserCaptureTests {
 
   // MARK: Keep as Find
 
-  @Test func keepAsFindKeepsThePageAndCanGoToNewYork() async throws {
+  @Test func keepAsFindKeepsTheSelectionAndCanGoToNewYork() async throws {
     let sent = Mutex<[NewYorkReminder]>([])
     let browser = withDependencies {
       $0.newYorkListClient = NewYorkListClient(
@@ -319,13 +319,13 @@ struct BrowserCaptureTests {
     } operation: {
       self.browser()
     }
-    await browser.keepFindTapped(page(selection: "Invented soap"))
+    await browser.keepFindTapped(page(selection: "Invented soap", links: ["https://shop.example/item"]))
     let capture = try findCapture(browser)
     #expect(capture.passage == "Invented soap")
     // Nothing is kept until Jon saves the form.
     try await database.read { db in try #expect(ContentPiece.fetchCount(db) == 0) }
-    #expect(await browser.saveFind(capture, name: "Soap", kind: "product"))
-    #expect(browser.confirmation?.message == "Kept as a Find. The page is in your Library.")
+    #expect(await browser.saveFind(capture, name: "Soap", kind: "product", linkURL: capture.links.first?.absoluteString))
+    #expect(browser.confirmation?.message == "Kept as a Find.")
 
     let findID = try #require(browser.confirmation?.findID)
     try await database.read { db in
@@ -333,10 +333,14 @@ struct BrowserCaptureTests {
       #expect(find.state == .confirmed)
       #expect(find.contentPieceID == pieceID)
       #expect(find.descriptor == "Invented soap")
+      #expect(find.sourceURL == "https://shop.example/item")
       let note = try #require(try Note.all.fetchOne(db))
       #expect(note.findID == findID)
       #expect(note.passage == "Invented soap")
-      try #expect(LibraryMembership.find(pieceID).fetchOne(db) != nil)
+      #expect(note.linkURL == "https://shop.example/item")
+      let webArtifacts = try Artifact.where { $0.contentPieceID.eq(pieceID) }.fetchAll(db)
+      #expect(webArtifacts.map(\.transport) == [.web])
+      try #expect(LibraryMembership.find(pieceID).fetchOne(db) == nil)
     }
 
     await browser.sendToNewYorkList()
@@ -357,7 +361,22 @@ struct BrowserCaptureTests {
       try #expect(PendingFind.all.fetchOne(db)?.descriptor == "")
       try #expect(Note.fetchCount(db) == 0)
       try #expect(ContentPiece.fetchCount(db) == 1)
+      #expect(try PendingFind.all.fetchOne(db)?.sourceURL == address)
+      let artifacts = try ArtifactScreenRead.fetchAll(db)
+      #expect(try TodayRequest().fetch(db, artifacts: artifacts).rows.contains { $0.id == pieceID } == false)
+      try #expect(EditionEntry.fetchCount(db) == 0)
     }
+  }
+
+  @Test func keepingFindDoesNotRemoveExistingLibraryMembership() async throws {
+    let browser = browser()
+    await browser.keepPageTapped(page())
+    let wasInLibrary = try await database.read { db in try LibraryMembership.find(pieceID).fetchOne(db) != nil }
+    #expect(wasInLibrary)
+    await browser.keepFindTapped(page(selection: "Invented soap"))
+    #expect(await browser.saveFind(try findCapture(browser), name: "Soap", kind: "product"))
+    let remainsInLibrary = try await database.read { db in try LibraryMembership.find(pieceID).fetchOne(db) != nil }
+    #expect(remainsInLibrary)
   }
 
   // MARK: Teach Cockpit
@@ -471,9 +490,10 @@ struct BrowserCaptureTests {
   }
 
   private func page(
-    url: String = address, title: String = "Story", selection: String = "", dom: String? = storyHTML
+    url: String = address, title: String = "Story", selection: String = "", links: [String] = [], dom: String? = storyHTML
   ) -> BrowserPage {
-    BrowserPage(url: { URL(string: url) }, title: { title }, selection: { selection }, dom: { dom })
+    BrowserPage(url: { URL(string: url) }, title: { title },
+      selection: { PageSelection(text: selection, links: links.compactMap(URL.init(string:))) }, dom: { dom })
   }
 
   private func noteCapture(_ browser: BrowserModel) throws -> PageCapture {

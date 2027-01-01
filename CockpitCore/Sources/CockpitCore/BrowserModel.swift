@@ -26,6 +26,13 @@ public final class BrowserModel: Identifiable {
     public var message: String
     /// A Find made here that can still go to the New York list.
     public var findID: PendingFind.ID?
+    public var findKind: String? = nil
+
+    public init(message: String, findID: PendingFind.ID? = nil, findKind: String? = nil) {
+      self.message = message
+      self.findID = findID
+      self.findKind = findKind
+    }
   }
 
   @ObservationIgnored @Dependency(\.defaultDatabase) var database
@@ -33,6 +40,7 @@ public final class BrowserModel: Identifiable {
   @ObservationIgnored @Dependency(\.date.now) var now
   @ObservationIgnored @Dependency(\.newYorkListClient) var newYorkListClient
   @ObservationIgnored @Dependency(\.newYorkListSender) var newYorkListSender
+  @ObservationIgnored private var findListModel = PendingFindListModel()
   /// Nil for Browse, which opens with nothing loaded.
   public let startURL: URL?
   /// Fixed when the browser opens, and kept however far Jon browses.
@@ -61,5 +69,18 @@ public final class BrowserModel: Identifiable {
   public func safariURL(currentPage: URL?) -> URL? {
     guard let currentPage, currentPage != loadURL else { return startURL }
     return currentPage
+  }
+
+  public func sendToYesChef() async {
+    guard let findID = confirmation?.findID else { return }
+    isWorking = true
+    defer { isWorking = false }
+    findListModel.errorMessage = nil
+    await findListModel.sendToYesChef(findID)
+    if let error = findListModel.errorMessage {
+      errorMessage = error
+    } else {
+      confirmation = Confirmation(message: "Sent to Yes Chef.", findID: nil)
+    }
   }
 }

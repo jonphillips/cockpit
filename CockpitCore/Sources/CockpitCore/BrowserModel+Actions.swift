@@ -55,7 +55,7 @@ extension BrowserModel {
   }
 
   /// Saves a note with the page's title and address. It doesn't keep the page.
-  public func saveNote(_ capture: PageCapture, words: String) async -> Bool {
+  public func saveNote(_ capture: PageCapture, words: String, linkURL: String? = nil) async -> Bool {
     guard let text = NoteText(passage: capture.passage, words: words) else { return false }
     return await perform {
       let id = uuid(), date = now
@@ -63,29 +63,29 @@ extension BrowserModel {
       try await database.write { db in
         let source = try KeptPageOperations.noteSource(
           url: capture.url, title: capture.title, excludesPassageFromExport: excludes, in: db)
-        try NoteOperations.add(text, source: source, id: id, at: date, in: db)
+        try NoteOperations.add(text, source: source, linkURL: linkURL, id: id, at: date, in: db)
       }
       confirmation = Confirmation(message: "Note saved.")
     }
   }
 
-  /// Keeps the page, then the Find, in one write.
-  public func saveFind(_ capture: PageCapture, name: String, kind: String) async -> Bool {
+  /// Captures the page, then keeps the Find, in one write.
+  public func saveFind(_ capture: PageCapture, name: String, kind: String, linkURL: String? = nil) async -> Bool {
     await perform {
       let artifactID = uuid(), noteID = uuid(), date = now
       let excludes = excludesPassageFromExport
       let find = try await database.write { db in
-        _ = try KeptPageOperations.keep(
+        _ = try KeptPageOperations.capture(
           url: capture.url, title: capture.title, html: capture.html, artifactID: artifactID, at: date, in: db)
         let source = try KeptPageOperations.noteSource(
           url: capture.url, title: capture.title, excludesPassageFromExport: excludes, in: db)
         let id = try NoteOperations.keepFind(
-          name: name, kind: kind, passage: capture.passage, source: source, noteID: noteID, at: date, in: db)
+          name: name, kind: kind, passage: capture.passage, source: source,
+          linkURL: linkURL, noteID: noteID, at: date, in: db)
         return try PendingFind.find(id).fetchOne(db)
       }
-      confirmation = Confirmation(
-        message: "Kept as a Find. The page is in your Library.",
-        findID: find?.state == .confirmed ? find?.id : nil)
+      confirmation = Confirmation(message: "Kept as a Find.", findID: find?.state == .confirmed ? find?.id : nil,
+        findKind: find?.kind)
     }
   }
 
@@ -104,7 +104,8 @@ extension BrowserModel {
     let selection = await page.selection()
     let html = readingDOM ? await page.dom() : nil
     guard page.url() == url else { throw PageChanged() }
-    return PageCapture(id: uuid(), url: url, title: title, passage: selection.trimmedNonEmpty, html: html)
+    return PageCapture(id: uuid(), url: url, title: title, passage: selection.text.trimmedNonEmpty,
+      links: selection.links, html: html)
   }
 
   /// One action at a time, so a repeated tap can't make a second note.

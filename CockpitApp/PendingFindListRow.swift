@@ -47,11 +47,13 @@ struct PendingFindListRow: View {
         Button("Send to New York List", systemImage: "list.bullet") {
           Task { await model.sendToNewYorkList(row.id) }
         }
+        .disabled(model.sendingFindIDs.contains(row.id))
       }
       if canSendToYesChef {
         Button("Send to Yes Chef", systemImage: "arrow.up.forward.app") {
           Task { await model.sendToYesChef(row.id) }
         }
+        .disabled(model.sendingFindIDs.contains(row.id))
       }
       if let strand = model.strandedReferrals[row.id] {
         if case .unconsumed = strand {
@@ -85,7 +87,9 @@ private struct PendingFindRowLabel: View {
           Text(stateLabel).font(.caption2).foregroundStyle(.secondary)
         }
       }
-      if !row.descriptor.isEmpty { Text(row.descriptor).font(.subheadline) }
+      if !row.descriptor.isEmpty, row.descriptor.localizedCaseInsensitiveCompare(row.name) != .orderedSame {
+        Text(row.descriptor).font(.subheadline)
+      }
       HStack(spacing: 6) {
         Text("\(row.sourceLabel) · \(row.title)")
           .font(.caption)
@@ -153,6 +157,7 @@ private struct PendingFindRowActions: View {
           Button("Send to Yes Chef", systemImage: "arrow.up.forward.app") {
             Task { await model.sendToYesChef(row.id) }
           }
+          .disabled(model.sendingFindIDs.contains(row.id))
         }
       }
       .font(.subheadline)

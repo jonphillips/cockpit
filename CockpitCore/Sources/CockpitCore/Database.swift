@@ -229,6 +229,9 @@ enum CockpitMigrations {
     registerComposingDevice(in: &migrator)
     registerBeforeSyncDispatchFour(in: &migrator)
     registerNotes(in: &migrator)
+    migrator.registerMigration("One line capture note link") { db in
+      try #sql("ALTER TABLE notes ADD COLUMN linkURL TEXT").execute(db)
+    }
     return migrator
   }
 }

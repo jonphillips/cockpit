@@ -20,20 +20,14 @@ public final class PendingFindListModel {
   public var preferredCompactColumn: CompactNavigationColumn = .sidebar
   public var errorMessage: String?
   public var errorTitle = "Couldn't Send Find"
+  public var browser: BrowserModel?
+  public private(set) var sendingFindIDs: Set<PendingFind.ID> = []
   public private(set) var strandedReferrals: [PendingFind.ID: FindReferralStrand] = [:]
   private var isRefreshingHandoff = false
 
   public init() {}
 
   public var rows: [PendingFindListRequest.Row] { content.rows }
-  public var needsDecisionRows: [PendingFindListRequest.Row] {
-    rows.filter { $0.section == .needsDecision }
-  }
-  public var needsDecisionCount: Int { needsDecisionRows.count }
-  public var savedRows: [PendingFindListRequest.Row] { rows.filter { $0.section == .saved } }
-  public var resolvedRows: [PendingFindListRequest.Row] { rows.filter { $0.section == .resolved } }
-  public var dismissedRows: [PendingFindListRequest.Row] { rows.filter { $0.section == .dismissed } }
-
   @discardableResult
   public func load() async -> Bool {
     do {
@@ -86,6 +80,8 @@ public final class PendingFindListModel {
   }
 
   public func sendToYesChef(_ id: PendingFind.ID) async {
+    guard beginSending(id) else { return }
+    defer { endSending(id) }
     undoBatch = nil
     errorTitle = "Couldn't Send Find"
     do {
@@ -130,6 +126,14 @@ public final class PendingFindListModel {
       errorTitle = "Couldn't Update Find"
       errorMessage = error.localizedDescription
     }
+  }
+
+  func beginSending(_ id: PendingFind.ID) -> Bool {
+    sendingFindIDs.insert(id).inserted
+  }
+
+  func endSending(_ id: PendingFind.ID) {
+    sendingFindIDs.remove(id)
   }
 }
 
@@ -238,6 +242,8 @@ public enum FindReferralStrand: Equatable, Sendable {
 
 extension PendingFindListModel {
   public func sendToNewYorkList(_ id: UUID) async {
+    guard beginSending(id) else { return }
+    defer { endSending(id) }
     do {
       try await newYorkSender.send(id, client: newYorkClient, database: database)
       errorMessage = nil

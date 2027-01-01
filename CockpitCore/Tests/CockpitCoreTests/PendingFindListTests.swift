@@ -75,6 +75,55 @@ struct PendingFindListTests {
     #expect(model.dismissedRows.isEmpty)
   }
 
+  @Test("Web-only Finds open Find details and carry page privacy; delivered Finds keep the Reader")
+  func routesFindDetailsByLocalArtifacts() async throws {
+    let webPiece = UUID(92_301), webFind = UUID(92_302)
+    let streamPiece = UUID(92_303), streamFind = UUID(92_304)
+    let date = Date(timeIntervalSince1970: 1_800_000_000)
+    let pageURL = "https://example.com/kept"
+    try await database.write { db in
+      try ContentPiece.insert {
+        ContentPiece.Draft(ContentPiece(id: webPiece, kind: .article, title: "Kept page",
+          publisher: "Example", canonicalURL: pageURL, createdAt: date))
+      }.execute(db)
+      try ContentPiece.insert {
+        ContentPiece.Draft(ContentPiece(id: streamPiece, kind: .article, title: "Stream story",
+          publisher: "Example", createdAt: date))
+      }.execute(db)
+      try Artifact.insert { Artifact.Draft(Artifact(id: UUID(), transport: .web,
+        canonicalURL: pageURL, acquiredAt: date, contentPieceID: webPiece)) }.execute(db)
+      try Artifact.insert { Artifact.Draft(Artifact(id: UUID(), transport: .rss,
+        acquiredAt: date, contentPieceID: streamPiece)) }.execute(db)
+      try PendingFind.insert { PendingFind.Draft(PendingFind(id: webFind, contentPieceID: webPiece,
+        kind: "place", name: "Noble Street", descriptor: "148 Noble Street", rationale: "")) }.execute(db)
+      try PendingFind.insert { PendingFind.Draft(PendingFind(id: streamFind, contentPieceID: streamPiece,
+        kind: "place", name: "Market Street", descriptor: "", rationale: "")) }.execute(db)
+      try NoteOperations.add(NoteText(passage: "148 Noble Street", words: nil)!,
+        source: .init(contentPieceID: webPiece, url: pageURL, excludesPassageFromExport: true),
+        findID: webFind, linkURL: "https://example.com/place", id: UUID(), at: date, in: db)
+    }
+
+    let model = PendingFindListModel()
+    await model.load()
+    model.select(webFind)
+    guard case let .find(webRow)? = model.selectedDetail else {
+      Issue.record("A web-only Find should open its detail")
+      return
+    }
+    #expect(webRow.passage == "148 Noble Street")
+    #expect(webRow.linkURL == "https://example.com/place")
+    #expect(webRow.mayBePrivatePage)
+    model.openPageTapped(webRow)
+    #expect(model.browser?.startURL?.absoluteString == pageURL)
+    #expect(model.browser?.excludesPassageFromExport == true)
+    model.select(streamFind)
+    guard case let .reader(contentPieceID)? = model.selectedDetail else {
+      Issue.record("A stream Find should open the Reader")
+      return
+    }
+    #expect(contentPieceID == streamPiece)
+  }
+
   @Test("Dismiss All changes only displayed pending IDs and Undo skips Finds already saved")
   func dismissAllAndUndo() async throws {
     let ids = [UUID(92_101), UUID(92_102), UUID(92_103)]

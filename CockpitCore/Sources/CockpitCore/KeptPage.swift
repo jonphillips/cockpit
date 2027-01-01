@@ -49,6 +49,17 @@ public enum KeptPageOperations {
   public static func keep(
     url: URL, title: String, html: String?, artifactID: UUID, at date: Date, in db: Database
   ) throws -> ContentPiece.ID {
+    let id = try capture(url: url, title: title, html: html, artifactID: artifactID, at: date, in: db)
+    try DestinationOperations.addToLibrary(id, at: date, in: db)
+    return id
+  }
+
+  /// Records the page as a source without admitting it to Library. Keeping a Find needs its source
+  /// piece and local capture, while Library membership remains an independent user decision.
+  @discardableResult
+  public static func capture(
+    url: URL, title: String, html: String?, artifactID: UUID, at date: Date, in db: Database
+  ) throws -> ContentPiece.ID {
     guard isWebPage(url), let address = ContentIdentity.normalizedURLString(url) else { throw Failure.notAWebPage }
     guard let text = HTMLText.normalizedText(from: html) else { throw Failure.unreadable }
     let id = pieceID(for: url)
@@ -65,7 +76,6 @@ public enum KeptPageOperations {
     let isFuller = try storeIfFuller(text, html: html, for: id, completeness: existing?.bodyCompleteness, in: db)
     try recordCapture(
       of: id, address: address, html: html, replacing: isFuller, artifactID: artifactID, at: date, in: db)
-    try DestinationOperations.addToLibrary(id, at: date, in: db)
     return id
   }
 

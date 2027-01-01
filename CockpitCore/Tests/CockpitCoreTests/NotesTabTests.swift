@@ -44,6 +44,22 @@ struct NotesTabTests {
     #expect(model.preferredCompactColumn == .detail)
   }
 
+  @Test func selectingALinkedNoteShowsItsDetailAndOpensTheLinkPrivately() async throws {
+    let pieceID = try await seedPiece(), noteID = UUID()
+    try await database.write { db in
+      try NoteOperations.add(NoteText(passage: "Place", words: nil)!,
+        source: .init(contentPieceID: pieceID, url: "https://example.com/page", excludesPassageFromExport: true),
+        linkURL: "https://example.com/place", id: noteID, at: .distantPast, in: db)
+    }
+    let model = NotesTabModel()
+    await model.select(noteID)
+    guard case let .note(note)? = model.detail else { Issue.record("expected linked note detail"); return }
+    #expect(note.linkURL == "https://example.com/place")
+    model.openLinkTapped(note)
+    #expect(model.browser?.startURL == URL(string: "https://example.com/place"))
+    #expect(model.browser?.excludesPassageFromExport == true)
+  }
+
   @Test func aNoteWhosePieceIsNotHeldOrNeverHadOneShowsItself() async throws {
     let missing = UUID(), orphan = UUID(), standalone = UUID()
     try await addNote(orphan, source: .init(contentPieceID: missing, title: "Gone"))

@@ -177,8 +177,22 @@ struct ChatExportTests {
 
     let find = try #require(try await export().finds.first)
     #expect(find.name == "Soap")
+    if !selection.isEmpty {
+    if !selection.isEmpty {
+      let note = try #require(try await database.read { db in try Note.all.fetchOne(db) })
+      #expect(note.linkURL == address + "/linked-item")
+    } else {
+      #expect(try await database.read { db in try Note.all.fetchOne(db) } == nil)
+    }
+    } else {
+      #expect(try await database.read { db in try Note.all.fetchOne(db) } == nil)
+    }
     // A Find made with nothing selected has no note, so nothing shows where the browser was opened from.
     #expect((find.details != nil) == (!isPrivate && !selection.isEmpty))
+    if isPrivate {
+      let payload = try JSONEncoder().encode(await export())
+      #expect(!String(decoding: payload, as: UTF8.self).contains("/linked-item"))
+    }
   }
 
   @Test func oneWithheldNoteOutweighsAPublicOne() async throws {
@@ -201,7 +215,7 @@ struct ChatExportTests {
     _ = try await addArticle()
     try await keepBrowserFind(isPrivate: false, selection: "")
 
-    #expect(try await export().finds.first?.details?.sourceURL == address)
+    #expect(try await export().finds.first?.details?.sourceURL == address + "/linked-item")
   }
 
   // MARK: Personal Knowledge
@@ -299,12 +313,13 @@ struct ChatExportTests {
   private func keepBrowserFind(isPrivate: Bool, selection: String) async throws {
     let browser = BrowserModel(url: URL(string: address), excludesPassageFromExport: isPrivate)
     let page = BrowserPage(
-      url: { URL(string: address) }, title: { "Story" }, selection: { selection }, dom: { storyHTML })
+      url: { URL(string: address) }, title: { "Story" },
+      selection: { PageSelection(text: selection, links: [URL(string: address + "/linked-item")!]) }, dom: { storyHTML })
     await browser.keepFindTapped(page)
     guard case let .find(capture) = browser.sheet else {
       Issue.record("No Find form: \(browser.errorMessage ?? "")")
       return
     }
-    #expect(await browser.saveFind(capture, name: "Soap", kind: "product"))
+    #expect(await browser.saveFind(capture, name: "Soap", kind: "product", linkURL: capture.links.first?.absoluteString))
   }
 }

@@ -46,6 +46,7 @@ public final class NotesTabModel {
     do {
       let resolved = try await database.read { db -> Detail? in
         guard let note = try Note.find(id).fetchOne(db) else { return nil }
+        if note.linkURL != nil { return .note(note) }
         if let pieceID = note.contentPieceID,
           try ContentPiece.find(pieceID).fetchOne(db) != nil {
           return .piece(pieceID)
@@ -81,6 +82,11 @@ public final class NotesTabModel {
   /// what the note withheld.
   public func openPageTapped(_ note: Note) {
     guard let url = Self.webAddress(note.sourceURL) else { return }
+    browser = BrowserModel(url: url, excludesPassageFromExport: note.excludesPassageFromExport)
+  }
+
+  public func openLinkTapped(_ note: Note) {
+    guard let url = Self.webAddress(note.linkURL) else { return }
     browser = BrowserModel(url: url, excludesPassageFromExport: note.excludesPassageFromExport)
   }
 
