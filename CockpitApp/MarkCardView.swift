@@ -19,7 +19,8 @@ struct MarkCardView: View {
           if let detail = mark.detail { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
           if let why = mark.why { Text(why).font(.callout) }
         }
-        if let link = mark.linkURL.flatMap({ URL(string: $0) }) {
+        // The link Jon tapped comes first: the model may have named none, or another.
+        if let link = model.markCard?.link ?? mark.linkURL.flatMap({ URL(string: $0) }) {
           Button("Open Link", systemImage: "arrow.up.right.square") {
             model.closeMarkCard()
             openLink(link)

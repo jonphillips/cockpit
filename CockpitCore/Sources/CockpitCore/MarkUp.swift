@@ -48,7 +48,7 @@ public struct ArticleMark: Equatable, Identifiable, Sendable {
   public var why: String?
   public var linkURL: String?
   public var decision: MarkDecision
-  /// The Find Want kept, so wanting it again can take it back.
+  /// The Find Want made, so wanting it again can take it back. Nil when Want joined one already kept.
   public var findID: PendingFind.ID?
 
   public var quotes: [String] {
@@ -136,8 +136,8 @@ public enum ArticleMarkOperations {
   }
 
   /// Jon's tap on a card. Want keeps a confirmed Find (joining one already kept by hand) and writes no note: a
-  /// note is Jon's own record and no model writes one (§47). Wanting again takes it back, dismissing the Find
-  /// unless it has been sent. Skip clears the mark, and skipping a wanted mark takes the Want back first.
+  /// note is Jon's own record and no model writes one (§47). Wanting again takes it back, dismissing a Find Want
+  /// made unless it has been sent or has a note. Skip clears the mark, and skipping a wanted mark takes the Want back first.
   /// Skipping again restores it.
   public static func decide(_ choice: MarkChoice, markID: UUID, in db: Database) throws {
     guard let mark = try ArticleMark.find(markID).fetchOne(db) else { return }
@@ -152,10 +152,11 @@ public enum ArticleMarkOperations {
       let hints = mark.quotes.first.map { quote in
         String(decoding: (try? JSONEncoder().encode(["quote": quote])) ?? Data(), as: UTF8.self)
       }
-      let findID = try NoteOperations.keepOrJoinFind(
+      let kept = try NoteOperations.keepOrJoinFind(
         name: mark.name, kind: mark.kind.rawValue, descriptor: descriptor, pieceID: mark.contentPieceID,
         pageURL: piece?.canonicalURL, linkURL: mark.linkURL, hints: hints, in: db)
-      try ArticleMark.find(markID).update { $0.findID = #bind(findID) }.execute(db)
+      let made = kept.joined ? nil : kept.id
+      try ArticleMark.find(markID).update { $0.findID = #bind(made) }.execute(db)
       next = .wanted
     case (.skip, .wanted):
       try takeBackFind(of: mark, in: db)
@@ -170,7 +171,9 @@ public enum ArticleMarkOperations {
 
   private static func takeBackFind(of mark: ArticleMark, in db: Database) throws {
     guard let findID = mark.findID, let find = try PendingFind.find(findID).fetchOne(db),
-      find.state == .pending || find.state == .confirmed else { return }
+      find.state == .pending || find.state == .confirmed,
+      // A note on it is Jon's own record, so the Find is now his to dismiss.
+      try Note.where({ $0.findID.eq(findID) }).fetchCount(db) == 0 else { return }
     try PendingFindOperations.dismiss(findID, in: db)
     try ArticleMark.find(mark.id).update { $0.findID = #bind(PendingFind.ID?.none) }.execute(db)
   }

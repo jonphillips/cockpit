@@ -13,7 +13,7 @@ final class EmailSelectionWebView: WKWebView {
   private var selectionAction: ((ReaderSelectionAction, PageSelection) -> Void)?
   private var selectionFailure: ((String) -> Void)?
   private var linkAction: ((URL) -> Void)?
-  private var markTapAction: ((Int, CGRect) -> Void)?
+  private var markTapAction: ((Int, CGRect, URL?) -> Void)?
   private var touchTracker: UILongPressGestureRecognizer?
   private var touchStart: (time: TimeInterval, point: CGPoint)?
   /// Where the last touch began, so a tapped link can tell whether it landed on a mark.
@@ -50,7 +50,7 @@ final class EmailSelectionWebView: WKWebView {
   }
 
   /// Reports a tap that lands on a painted mark, by its place in the painted list and its rectangle on the page.
-  func setMarkTap(owner: UUID, action: @escaping (Int, CGRect) -> Void) {
+  func setMarkTap(owner: UUID, action: @escaping (Int, CGRect, URL?) -> Void) {
     guard selectionOwner == owner else { return }
     markTapAction = action
     guard touchTracker == nil else { return }
@@ -81,14 +81,15 @@ final class EmailSelectionWebView: WKWebView {
   }
 
   /// True, and the card opens, when the point is on a painted mark.
-  func reportMarkHit(at point: CGPoint?) async -> Bool {
+  func reportMarkHit(at point: CGPoint?, link: URL? = nil) async -> Bool {
     guard hasPaintedMarks, let point, let markTapAction else { return false }
     let result = try? await callAsyncJavaScript(
       MarkUpHighlightScript.hit, arguments: ["x": point.x, "y": point.y, "width": bounds.width],
       in: nil, contentWorld: .defaultClient)
     guard let hit = result as? [String: Any], let index = hit["mark"] as? Int else { return false }
     let number = { (key: String) in (hit[key] as? Double) ?? 0 }
-    markTapAction(index, CGRect(x: number("x"), y: number("y"), width: number("width"), height: number("height")))
+    let rect = CGRect(x: number("x"), y: number("y"), width: number("width"), height: number("height"))
+    markTapAction(index, rect, link)
     return true
   }
 
@@ -99,7 +100,7 @@ final class EmailSelectionWebView: WKWebView {
     let point = lastTouch
     lastTouch = nil
     Task {
-      if await reportMarkHit(at: point) { return }
+      if await reportMarkHit(at: point, link: url) { return }
       open(url)
     }
   }

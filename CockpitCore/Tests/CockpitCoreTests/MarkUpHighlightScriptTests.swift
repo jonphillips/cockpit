@@ -105,6 +105,17 @@ struct MarkUpHighlightScriptTests {
     #expect(try await starts(in: view) == ["Heart", " and own a pan."])
   }
 
+  @Test("A hidden mark still holds its place, so the next one doesn't move")
+  func hiddenKeepsPlace() async throws {
+    let (view, loader) = await load("<html><body><p>pan one</p><p>skip this</p><p>pan two</p></body></html>")
+    _ = loader
+    let found = try await view.callAsyncJavaScript(
+      MarkUpHighlightScript.paint, arguments: ["marks": [["skip"], ["pan"]], "decisions": ["hidden", "undecided"]],
+      in: nil, contentWorld: .defaultClient)
+    #expect((found as? Int) == 1)
+    #expect(try await starts(in: view) == ["pan two"])
+  }
+
   @Test("Each decision paints its own highlight, and a tap finds the mark under it")
   func decisionsAndHits() async throws {
     let (view, loader) = await load(html)

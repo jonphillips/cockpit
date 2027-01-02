@@ -89,13 +89,13 @@ public enum MarkUpHighlightScript {
       const range = new Range();
       range.setStart(nodes[at], offsets[at]);
       range.setEnd(nodes[last], offsets[last] + 1);
+      from = last + 1;
+      // A thing's later mentions don't move where the next thing is looked for.
+      if (index === 0) cursor = from;
       // A hidden mark still takes its place in the search, so the others stay where they were.
       if (state === 'hidden') return;
       byState[state].push(range);
       located.push({ mark: markIndex, range });
-      from = last + 1;
-      // A thing's later mentions don't move where the next thing is looked for.
-      if (index === 0) cursor = from;
       found++;
     });
   }

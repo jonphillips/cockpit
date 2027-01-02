@@ -6,6 +6,8 @@ import SQLiteData
 public struct MarkCard: Equatable, Identifiable, Sendable {
   public let markID: ArticleMark.ID
   public let rect: CGRect
+  /// The address of the link Jon tapped, when the tap was on one.
+  public var link: URL?
   public var id: ArticleMark.ID { markID }
 }
 
@@ -31,13 +33,13 @@ extension ContentPieceReaderModel {
   }
 
   /// A tap on a painted mark, by its place in the painted list. Link taps and plain taps both report here, so the
-  /// same mark twice is one card.
-  public func markTapped(index: Int, rect: CGRect) {
+  /// same mark twice is one card. A link's tap keeps its address, whichever of the two reports first.
+  public func markTapped(index: Int, rect: CGRect, link: URL? = nil) {
     let painted = paintedMarks
     guard painted.indices.contains(index) else { return }
     let id = painted[index].id
-    guard markCard?.markID != id else { return }
-    markCard = MarkCard(markID: id, rect: rect)
+    guard link != nil || markCard?.markID != id else { return }
+    markCard = MarkCard(markID: id, rect: rect, link: link)
   }
 
   public func closeMarkCard() { markCard = nil }
@@ -54,11 +56,16 @@ extension ContentPieceReaderModel {
     }
   }
 
-  /// Moves to the next or previous painted mark, wrapping at the ends.
+  /// Moves to the next or previous mark that shows on the page, wrapping at the ends.
   public func stepMark(_ step: Int) {
-    let count = paintedMarks.count
-    guard count > 0 else { return }
-    let next = markFocus.map { (min($0.index, count - 1) + step + count) % count } ?? (step > 0 ? 0 : count - 1)
+    let shown = paintedMarks.enumerated()
+      .filter { showsSkippedMarks || $0.element.decision != .skipped }
+      .map(\.offset)
+    let current = markFocus?.index
+    let next = step > 0
+      ? shown.first { index in current.map { index > $0 } ?? true } ?? shown.first
+      : shown.last { index in current.map { index < $0 } ?? true } ?? shown.last
+    guard let next else { return }
     markFocus = MarkFocus(index: next, serial: (markFocus?.serial ?? 0) + 1)
   }
 }

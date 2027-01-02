@@ -138,10 +138,43 @@ struct MarkCardTests {
     let got12 = try await finds().map(\.id)
     expectNoDifference(got12, [kept])
     let got13 = try await mark(ids[0]).findID
-    expectNoDifference(got13, kept)
+    expectNoDifference(got13, nil)
     // The note from keeping by hand is the only one.
     let got14 = try await database.read { db in try Note.all.fetchCount(db) }
     expectNoDifference(got14, 1)
+    // Taking the Want back leaves what Jon kept himself.
+    try await decide(.want, ids[0])
+    let after = try await finds().map(\.state)
+    expectNoDifference(after, [.confirmed])
+  }
+
+  @Test("A Find that has gained a note survives taking the Want back")
+  func notedFind() async throws {
+    let ids = try await seed()
+    let pieceID = pieceID
+    try await decide(.want, ids[0])
+    _ = try await database.write { db in
+      try NoteOperations.keepFind(
+        name: "Cast Iron Pan", kind: "product", passage: "Cast Iron Pan",
+        source: NoteSource(contentPieceID: pieceID), noteID: UUID(73_101), at: .distantPast, in: db)
+    }
+    try await decide(.want, ids[0])
+    let states = try await finds().map(\.state)
+    expectNoDifference(states, [.confirmed])
+  }
+
+  @Test("A tapped link stays with its card, whichever report comes first")
+  func tappedLink() async throws {
+    let ids = try await seed()
+    let model = try await reader()
+    let url = try #require(URL(string: "https://elsewhere.example/knife"))
+    model.markTapped(index: 1, rect: .zero)
+    model.markTapped(index: 1, rect: .zero, link: url)
+    expectNoDifference(model.markCard, MarkCard(markID: ids[1], rect: .zero, link: url))
+    model.closeMarkCard()
+    model.markTapped(index: 1, rect: .zero, link: url)
+    model.markTapped(index: 1, rect: .zero)
+    expectNoDifference(model.markCard?.link, url)
   }
 
   @Test("The disposition barrier treats a wanted Find like one kept by hand")
@@ -205,11 +238,15 @@ struct MarkCardTests {
     await model.decideMark(.want, id: ids[0])
     await model.decideMark(.skip, id: ids[2])
     expectNoDifference(model.markBarText, "2 marked · 1 wanted")
-    for expected in [0, 1, 2, 0] {
+    // The skipped third mark isn't on the page, so it isn't a stop.
+    for expected in [0, 1, 0] {
       model.stepMark(1)
       expectNoDifference(model.markFocus?.index, expected)
     }
     model.stepMark(-1)
+    expectNoDifference(model.markFocus?.index, 1)
+    model.showsSkippedMarks = true
+    model.stepMark(1)
     expectNoDifference(model.markFocus?.index, 2)
   }
 }

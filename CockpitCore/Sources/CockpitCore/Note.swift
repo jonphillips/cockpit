@@ -110,15 +110,16 @@ public enum NoteOperations {
     guard let pieceID = source.contentPieceID else { throw NoteFailure.empty }
     let id = try keepOrJoinFind(
       name: name, kind: kind, descriptor: text?.passage ?? "", pieceID: pieceID, pageURL: source.url,
-      linkURL: linkURL, hints: nil, in: db)
+      linkURL: linkURL, hints: nil, in: db).id
     if let text { try add(text, source: source, findID: id, linkURL: linkURL, id: noteID, at: date, in: db) }
     return id
   }
 
   /// Keeps a Find confirmed, joining one already kept for this piece by the same kind and name. Shared by
-  /// Keep as Find and Mark Up's Want, so both meet the same Find. It writes no note.
+  /// Keep as Find and Mark Up's Want, so both meet the same Find. It writes no note. `joined` says a live Find was
+  /// already there.
   static func keepOrJoinFind(name: String, kind: String, descriptor: String, pieceID: ContentPiece.ID,
-    pageURL: String?, linkURL: String?, hints: String?, in db: Database) throws -> PendingFind.ID {
+    pageURL: String?, linkURL: String?, hints: String?, in db: Database) throws -> (id: PendingFind.ID, joined: Bool) {
     guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       !kind.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NoteFailure.empty }
     let normalize = ContentIdentity.normalizeText
@@ -153,7 +154,7 @@ public enum NoteOperations {
       existing.sourceURL == nil || (samePageAddress(existing.sourceURL, pageURL) && !existingHasChosenLink) {
       try PendingFind.find(id).update { $0.sourceURL = #bind(findURL) }.execute(db)
     }
-    return id
+    return (id, !live.isEmpty)
   }
 
   private static func samePageAddress(_ lhs: String?, _ rhs: String?) -> Bool {
