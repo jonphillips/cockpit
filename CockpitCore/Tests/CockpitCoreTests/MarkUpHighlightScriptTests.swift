@@ -120,13 +120,15 @@ struct MarkUpHighlightScriptTests {
   func repeats() async throws {
     let (view, loader) = await load("""
     <html><body><p>The New Yorker, New York and a pan.</p>
-    <p>I read the New Yorker and the New York Post.</p><p>New York has a pan for the wsj, not the WSJ.</p></body></html>
+    <p>I read the New Yorker and the New York Post.</p><p>New York has a pan for the wsj, not the WSJ.</p><p>The new yorker, in Heart, with heart.</p></body></html>
     """)
     _ = loader
-    let marks = [["The New Yorker"], ["New York"], ["pan"], ["New York Post"], ["wsj"]]
-    #expect(try await run(MarkUpHighlightScript.paint, marks, in: view) == 5)
+    let marks = [["The New Yorker"], ["New York"], ["pan"], ["New York Post"], ["wsj"], ["Heart"]]
+    #expect(try await run(MarkUpHighlightScript.paint, marks, in: view) == 6)
     let ranges = try await painted(in: view).sorted()
-    #expect(ranges == ["New York", "New York", "New York Post", "New Yorker", "The New Yorker", "pan", "wsj"])
+    #expect(ranges == [
+      "Heart", "New York", "New York", "New York Post", "New Yorker", "The New Yorker", "new yorker", "pan", "wsj",
+    ])
   }
 
   @Test("A hidden mark still holds its place, so the next one doesn't move")

@@ -144,8 +144,10 @@ extension MarkUpHighlightScript {
   }
   // A thing is quoted once but named again and again, so its name lights up wherever it's said.
   // The longest first, so "New York Post" isn't claimed by "New York".
+  // Two words or more are that name in any capitals. One word isn't: "Heart" the roaster is not every "heart".
   for (const { name, state, mark } of repeats.sort((a, b) => b.name.length - a.name.length)) {
-    for (let at = search(text, name, 0); at >= 0; at = search(text, name, at + 1)) {
+    const [where, needle] = name.includes(' ') ? [folded, fold(name)] : [text, name];
+    for (let at = search(where, needle, 0); at >= 0; at = search(where, needle, at + 1)) {
       const end = at + name.length;
       if (spans.some(([from, to]) => at < to && end > from)) continue;
       spans.push([at, end]);
