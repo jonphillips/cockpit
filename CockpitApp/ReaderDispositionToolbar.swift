@@ -147,7 +147,7 @@ private extension ReaderDispositionToolbar {
         Button(
           model.showsMarks ? "Hide Marks" : "Show Marks", systemImage: "wand.and.stars"
         ) { Task { await model.setMarksShown(!model.showsMarks) } }
-        Button("Mark Up Again", systemImage: "arrow.clockwise") { Task { await model.markUpAgain() } }
+        Button("Mark Up Again", systemImage: "arrow.clockwise") { Task { await model.markUp() } }
           .disabled(model.isMarkingUp)
       } else {
         Button("Mark Up", systemImage: "wand.and.stars") { Task { await model.markUp() } }

@@ -23,6 +23,11 @@ public struct MarkUpArticle: Equatable, Sendable {
 
   public var characterCount: Int { blocks.reduce(0) { $0 + $1.text.count } }
   public var isEmpty: Bool { blocks.isEmpty }
+  /// Names this text, so parts left over from one run are never filled in from another.
+  public var key: String {
+    ContentIdentity.uuidV5(
+      namespace: ContentIdentity.cockpitNamespace, name: blocks.map(\.text).joined(separator: "\n")).uuidString
+  }
 
   public init(html: String) {
     var parser = MarkUpHTMLParser()
@@ -167,10 +172,12 @@ struct MarkUpHTMLParser {
   private mutating func closeLink() {
     guard let number = openLink else { return }
     let text = MarkUpArticle.collapsed(openLinkText)
+    let leads = openLinkText.first?.isWhitespace == true, trails = openLinkText.last?.isWhitespace == true
     openLink = nil
     openLinkText = ""
     guard !text.isEmpty else { return }
-    current += " \(text)⟦\(number)⟧ "
+    // The spaces the link had and no others, so words touching it still read as they do on the page.
+    current += (leads ? " " : "") + "\(text)⟦\(number)⟧" + (trails ? " " : "")
   }
 
   private mutating func endBlock() {

@@ -2,7 +2,7 @@ import Foundation
 
 /// Paints Mark Up's quotes with the CSS Custom Highlight API, styled through `adoptedStyleSheets`. It
 /// never adds, wraps or edits a node, so the email's HTML is identical before and after (DECISIONS §50).
-/// Run it with `callAsyncJavaScript` in `.defaultClient`, passing `quotes`, after the page finishes
+/// Run it with `callAsyncJavaScript` in `.defaultClient`, passing `marks`, each one's quotes, after the page finishes
 /// loading and after each part. Running it twice replaces the highlight; nothing doubles.
 public enum MarkUpHighlightScript {
   public static let name = "cockpit-markup"
@@ -10,7 +10,16 @@ public enum MarkUpHighlightScript {
   /// Returns how many quotes were found.
   public static let paint = #"""
   if (!window.CSS || !CSS.highlights || typeof Highlight === 'undefined') { return -1; }
-  const norm = (s) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+  const norm = (s) => s.replace(/\s+/g, ' ').trim();
+  const shown = new Map();
+  // Newsletters open with preview text nobody sees. A mark there would be lost, so only visible words count.
+  const isShown = (e) => {
+    if (!shown.has(e)) {
+      const size = parseFloat(getComputedStyle(e).fontSize);
+      shown.set(e, size > 1 && (!e.checkVisibility || e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })));
+    }
+    return shown.get(e);
+  };
   let text = '';
   const nodes = [];
   const offsets = [];
@@ -19,7 +28,7 @@ public enum MarkUpHighlightScript {
       const p = n.parentElement;
       if (!p) return NodeFilter.FILTER_REJECT;
       const tag = p.tagName;
-      return (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TITLE')
+      return (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TITLE' || !isShown(p))
         ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
     }
   });
@@ -33,30 +42,56 @@ public enum MarkUpHighlightScript {
         text += ' ';
         lastWasSpace = true;
       } else {
-        const lower = ch.toLowerCase();
-        text += lower.length === 1 ? lower : ch;
+        text += ch;
         lastWasSpace = false;
       }
       nodes.push(node);
       offsets.push(i);
     }
   }
+  const fold = (s) => Array.from({ length: s.length }, (_, i) => {
+    const lower = s[i].toLowerCase();
+    return lower.length === 1 ? lower : s[i];
+  }).join('');
+  const folded = fold(text);
+  const isWord = (c) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
+  // Whole words only: "pan" is not in "company".
+  const search = (where, needle, from) => {
+    for (let at = where.indexOf(needle, from); at >= 0; at = where.indexOf(needle, at + 1)) {
+      const end = at + needle.length;
+      if (!(isWord(where[at]) && isWord(where[at - 1])) && !(isWord(where[end - 1]) && isWord(where[end]))) return at;
+    }
+    return -1;
+  };
+  // The same capitals first, so "Heart" the roaster isn't the "heart" before it; then onward before the top.
+  const find = (quote, from) => {
+    for (const [where, needle] of [[text, quote], [folded, fold(quote)]]) {
+      for (const start of [from, 0]) {
+        const at = search(where, needle, start);
+        if (at >= 0) return at;
+      }
+    }
+    return -1;
+  };
   const ranges = [];
   let cursor = 0;
   let found = 0;
-  for (const quote of quotes) {
-    const needle = norm(quote);
-    if (!needle) continue;
-    let at = text.indexOf(needle, cursor);
-    if (at < 0) at = text.indexOf(needle, 0);
-    if (at < 0) continue;
-    const last = at + needle.length - 1;
-    const range = new Range();
-    range.setStart(nodes[at], offsets[at]);
-    range.setEnd(nodes[last], offsets[last] + 1);
-    ranges.push(range);
-    cursor = at + needle.length;
-    found++;
+  for (const quotes of marks) {
+    let from = cursor;
+    quotes.forEach((quote, index) => {
+      const needle = norm(quote);
+      const at = needle ? find(needle, from) : -1;
+      if (at < 0) return;
+      const last = at + needle.length - 1;
+      const range = new Range();
+      range.setStart(nodes[at], offsets[at]);
+      range.setEnd(nodes[last], offsets[last] + 1);
+      ranges.push(range);
+      from = last + 1;
+      // A thing's later mentions don't move where the next thing is looked for.
+      if (index === 0) cursor = from;
+      found++;
+    });
   }
   const sheet = window.__cockpitMarkSheet || (window.__cockpitMarkSheet = new CSSStyleSheet());
   sheet.replaceSync(

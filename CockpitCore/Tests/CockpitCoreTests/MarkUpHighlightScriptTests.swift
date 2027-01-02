@@ -33,9 +33,9 @@ struct MarkUpHighlightScriptTests {
     return (view, loader)
   }
 
-  private func run(_ source: String, _ quotes: [String], in view: WKWebView) async throws -> Int {
+  private func run(_ source: String, _ marks: [[String]], in view: WKWebView) async throws -> Int {
     let result = try await view.callAsyncJavaScript(
-      source, arguments: ["quotes": quotes], in: nil, contentWorld: .defaultClient)
+      source, arguments: ["marks": marks], in: nil, contentWorld: .defaultClient)
     return (result as? Int) ?? -99
   }
 
@@ -66,7 +66,7 @@ struct MarkUpHighlightScriptTests {
     let (view, loader) = await load(html)
     _ = loader
     let before = try await outerHTML(view)
-    let found = try await run(MarkUpHighlightScript.paint, ["Cast Iron Pan", "pan", "pan"], in: view)
+    let found = try await run(MarkUpHighlightScript.paint, [["Cast Iron Pan", "pan"], ["pan"]], in: view)
     #expect(found == 3)
     let ranges = try await painted(in: view)
     #expect(ranges == ["Cast Iron Pan", "pan", "pan"])
@@ -81,8 +81,8 @@ struct MarkUpHighlightScriptTests {
   func idempotent() async throws {
     let (view, loader) = await load(html)
     _ = loader
-    _ = try await run(MarkUpHighlightScript.paint, ["Cast Iron Pan"], in: view)
-    let found = try await run(MarkUpHighlightScript.paint, ["Cast Iron Pan", "Not here"], in: view)
+    _ = try await run(MarkUpHighlightScript.paint, [["Cast Iron Pan"]], in: view)
+    let found = try await run(MarkUpHighlightScript.paint, [["Cast Iron Pan"], ["Not here"]], in: view)
     #expect(found == 1)
     #expect(try await painted(in: view) == ["Cast Iron Pan"])
     let sheets = try await view.callAsyncJavaScript(
@@ -90,6 +90,19 @@ struct MarkUpHighlightScriptTests {
     #expect((sheets as? Int) == 1)
     _ = try await run(MarkUpHighlightScript.clear, [], in: view)
     #expect(try await painted(in: view).isEmpty)
+  }
+
+  @Test("Hidden preview text and parts of words are never marked, and capitals are matched first")
+  func visibleWholeWords() async throws {
+    let (view, loader) = await load("""
+    <html><body><div style="display:none">Heart Roasters inside</div>
+    <div style="font-size:1px">Heart Roasters inside</div><p>Our company has heart.</p>
+    <p>We drink <b>Heart</b> and own a pan.</p></body></html>
+    """)
+    _ = loader
+    #expect(try await run(MarkUpHighlightScript.paint, [["Heart"], ["pan"], ["Roasters"]], in: view) == 2)
+    #expect(try await painted(in: view) == ["Heart", "pan"])
+    #expect(try await starts(in: view) == ["Heart", " and own a pan."])
   }
 }
 #endif

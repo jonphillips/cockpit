@@ -14,10 +14,10 @@ struct MarkUpNotice: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         }
-        if let failure = model.markUpFailureMessage, !model.isMarkingUp {
+        if let message = model.markUpUnfinishedMessage {
           HStack {
-            Text(failure).font(.caption).foregroundStyle(.secondary)
-            Button("Retry") { Task { await model.retryFailedMarkUpParts() } }
+            Text(message).font(.caption).foregroundStyle(.secondary)
+            Button("Finish") { Task { await model.finishMarkUp() } }
               .font(.caption)
           }
         }

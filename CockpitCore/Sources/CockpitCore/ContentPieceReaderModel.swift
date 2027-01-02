@@ -44,18 +44,14 @@ public final class ContentPieceReaderModel {
   var preparedKeptPage: PreparedKeptPage?
   public internal(set) var markUpRun: ArticleMarkUp?
   public internal(set) var marks: [ArticleMark] = []
-  /// Parts that failed and can be retried alone.
-  public internal(set) var failedMarkUpParts: [MarkUpPart] = []
-  public internal(set) var markUpFailureMessage: String?
-  var markUpParts: [MarkUpPart] = []
-  var markUpLinks: [String] = []
-  var markUpTask: Task<Void, Never>?
+  @ObservationIgnored let markUpRuns: MarkUpRuns
 
   public init(
     contentPieceID: ContentPiece.ID,
     matchedPersonalKnowledgeClaimID: PersonalKnowledgeClaim.ID? = nil,
-    dispositionQueue: GmailDispositionQueue = .shared
+    dispositionQueue: GmailDispositionQueue = .shared, markUpRuns: MarkUpRuns = .shared
   ) {
+    self.markUpRuns = markUpRuns
     self.contentPieceID = contentPieceID
     self.dispositionQueue = dispositionQueue
     _content = CockpitFetch(wrappedValue: .init(), ContentPieceReaderRequest(contentPieceID: contentPieceID))

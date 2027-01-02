@@ -16,15 +16,22 @@ public struct ArticleMarkUp: Equatable, Identifiable, Sendable {
   /// US dollars, from Cockpit's price sheet.
   public var cost: Double
   public var partsTotal: Int
-  public var partsDone: Int
-  public var partsFailed: Int
+  /// JSON array of the parts whose answers are saved. Every other part is still owed.
+  public var finishedPartsJSON: String
+  /// Which text the parts were cut from.
+  public var sourceKey: String
+  /// Why the last part to fail did.
+  public var failure: String?
   public var itemsDropped: Int
   public var wasCut: Bool
   /// Hide Marks keeps the run and stops painting.
   public var isShown: Bool
   public var id: ContentPiece.ID { contentPieceID }
 
-  public var isRunning: Bool { partsDone + partsFailed < partsTotal }
+  public var finishedParts: Set<Int> {
+    (try? JSONDecoder().decode(Set<Int>.self, from: Data(finishedPartsJSON.utf8))) ?? []
+  }
+  public var isFinished: Bool { finishedParts.count >= partsTotal }
 }
 
 /// A recommendation the model named and the article confirmed. Device-local like its run.
@@ -61,26 +68,38 @@ public enum ArticleMarkOperations {
     return MarkUpArticle.collapsed(String(letters))
   }
 
-  /// Starts a run. Mark Up Again replaces undecided marks and keeps decided ones.
+  /// Starts a run. The marks from the last one stay until this one has something to replace them with.
   public static func begin(
-    pieceID: ContentPiece.ID, partsTotal: Int, wasCut: Bool, model: String, at date: Date, in db: Database
+    pieceID: ContentPiece.ID, partsTotal: Int, wasCut: Bool, sourceKey: String, model: String, at date: Date,
+    in db: Database
   ) throws {
-    try ArticleMark.where { $0.contentPieceID.eq(pieceID) && $0.decision.eq(MarkDecision.undecided) }
-      .delete().execute(db)
     try ArticleMarkUp.find(pieceID).delete().execute(db)
     try ArticleMarkUp.insert {
       ArticleMarkUp(
         contentPieceID: pieceID, markedAt: date, promptVersion: MarkUpEngine.promptVersion, model: model,
-        cost: 0, partsTotal: partsTotal, partsDone: 0, partsFailed: 0, itemsDropped: 0, wasCut: wasCut,
-        isShown: true)
+        cost: 0, partsTotal: partsTotal, finishedPartsJSON: "[]", sourceKey: sourceKey, failure: nil,
+        itemsDropped: 0, wasCut: wasCut, isShown: true)
     }.execute(db)
   }
 
-  /// Saves one part as it finishes, so leaving the piece loses nothing that arrived. A mark that
+  /// Saves one part as it finishes. The first to succeed clears the last run's undecided marks. A mark that
   /// already exists (decided, or from another part) keeps its decision and gains the new quotes.
   public static func save(
     _ result: MarkUpPartResult, links: [String], pieceID: ContentPiece.ID, in db: Database
   ) throws {
+    guard let run = try ArticleMarkUp.find(pieceID).fetchOne(db) else { return }
+    let cost = run.cost + (result.cost.map { NSDecimalNumber(decimal: $0).doubleValue } ?? 0)
+    if let failure = result.failure {
+      try ArticleMarkUp.find(pieceID).update {
+        $0.cost = #bind(cost)
+        $0.failure = #bind(failure)
+      }.execute(db)
+      return
+    }
+    if run.finishedParts.isEmpty {
+      try ArticleMark.where { $0.contentPieceID.eq(pieceID) && $0.decision.eq(MarkDecision.undecided) }
+        .delete().execute(db)
+    }
     for item in MarkUpEngine.merged(result.items) {
       let id = markID(pieceID: pieceID, kind: item.kind, name: item.name)
       let url = item.linkNumber.flatMap { links.indices.contains($0 - 1) ? links[$0 - 1] : nil }
@@ -103,17 +122,13 @@ public enum ArticleMarkOperations {
         }.execute(db)
       }
     }
-    let cost = result.cost.map { NSDecimalNumber(decimal: $0).doubleValue } ?? 0
+    let finished = run.finishedParts.union([result.partIndex]).sorted()
+    let finishedJSON = String(decoding: try JSONEncoder().encode(finished), as: UTF8.self)
     try ArticleMarkUp.find(pieceID).update {
-      if result.didFail { $0.partsFailed += 1 } else { $0.partsDone += 1 }
-      $0.cost += #bind(cost)
+      $0.cost = #bind(cost)
+      $0.finishedPartsJSON = #bind(finishedJSON)
       $0.itemsDropped += #bind(result.dropped)
     }.execute(db)
-  }
-
-  /// Retrying a failed part counts it as not failed any more.
-  public static func retryStarted(pieceID: ContentPiece.ID, in db: Database) throws {
-    try ArticleMarkUp.find(pieceID).update { $0.partsFailed -= 1 }.execute(db)
   }
 
   public static func setShown(_ isShown: Bool, pieceID: ContentPiece.ID, in db: Database) throws {
@@ -131,8 +146,8 @@ extension CockpitMigrations {
       try db.execute(sql: """
         CREATE TABLE articleMarkUps (
           contentPieceID TEXT PRIMARY KEY NOT NULL, markedAt TEXT NOT NULL, promptVersion TEXT NOT NULL,
-          model TEXT NOT NULL, cost REAL NOT NULL, partsTotal INTEGER NOT NULL, partsDone INTEGER NOT NULL,
-          partsFailed INTEGER NOT NULL, itemsDropped INTEGER NOT NULL, wasCut INTEGER NOT NULL,
+          model TEXT NOT NULL, cost REAL NOT NULL, partsTotal INTEGER NOT NULL,
+          finishedPartsJSON TEXT NOT NULL, sourceKey TEXT NOT NULL, failure TEXT, itemsDropped INTEGER NOT NULL, wasCut INTEGER NOT NULL,
           isShown INTEGER NOT NULL
         ) STRICT;
         CREATE TABLE articleMarks (

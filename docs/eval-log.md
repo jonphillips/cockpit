@@ -408,3 +408,17 @@ Reading it:
 - **The before run failed the harness's split-vs-control false-quiet assertion** (0.068 against
   0.051) on the unchanged prompt. That's the known small-count swing (DECISIONS §22.2), not S-r13.
   The after run passed it (0.034 each).
+
+## Mark Up
+
+2027-01-01 — **First numbers, with Sonnet.** Run through the `claude` command line rather than the API, so structured output wasn't enforced. Cost is output and estimated
+input tokens at Cockpit's price sheet. The first API run on the iPad gives the real figure.
+
+| Prompt | Article | Parts | Marked | Quotes dropped | Painted | Wall time | Cost |
+|---|---|---|---|---|---|---|---|
+| `mark-up-v1`, shipped code end to end | Newsletter, 30,000 characters | 6 | 21 | 0 | 21 | 16 s | about 5¢ |
+| Architect's draft, before the code existed | Buying guide, 23,000 characters | 4 | 193 | 1 | not run | 34 s | about 21¢ |
+
+- On the newsletter every painted range was read back and sits on the thing it names.
+- The smaller model was tried on the buying guide with the same draft: 241 items and one dropped quote, but 4.5 times the output and 104 s. Not adopted.
+- A dish at a named restaurant came back as the restaurant, as the prompt asks, except once ("Haggis at 40 Maltby").

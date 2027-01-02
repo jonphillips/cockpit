@@ -45,7 +45,7 @@ struct ReaderSummaryView: View {
 }
 
 private struct MarkPaint: Equatable {
-  let quotes: [String]
+  let marks: [[String]]
   let finished: QuickLookHTMLRequest?
 }
 
@@ -60,7 +60,7 @@ struct ReaderBodyView: View {
   let zoomAdjustmentStep: Int
   let isZoomPreferenceLoaded: Bool
   let magnify: (CGFloat) -> Void
-  var markQuotes: [String] = []
+  var markQuotes: [[String]] = []
   @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
@@ -103,7 +103,7 @@ struct ReaderBodyView: View {
         }
         .onAppear { configureEmailAppearance() }
         // Marks are painted again whenever the page has loaded again: a text size change, a lost web process.
-        .task(id: MarkPaint(quotes: markQuotes, finished: originalWebViewStore.finishedRequest)) {
+        .task(id: MarkPaint(marks: markQuotes, finished: originalWebViewStore.finishedRequest)) {
           await originalWebViewStore.paintMarks(markQuotes, for: contentPieceID)
         }
         .onChange(of: colorScheme) { _, _ in configureEmailAppearance() }

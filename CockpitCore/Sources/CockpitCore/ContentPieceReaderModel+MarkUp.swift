@@ -1,6 +1,6 @@
+import Dependencies
 import Foundation
 import LLMClientKit
-import Dependencies
 import SQLiteData
 
 extension ContentPieceReaderModel {
@@ -13,23 +13,33 @@ extension ContentPieceReaderModel {
   }
 
   public var hasMarks: Bool { markUpRun != nil }
-  public var isMarkingUp: Bool { markUpRun?.isRunning == true }
+  public var isMarkingUp: Bool { markUpRuns.running.contains(contentPieceID) }
+  public var markUpRevision: Int { markUpRuns.revision }
   public var showsMarks: Bool { markUpRun?.isShown == true }
+  /// Some parts never finished, and nothing is working on them.
+  public var canFinishMarkUp: Bool { !isMarkingUp && markUpRun?.isFinished == false }
 
   /// What the page should paint: each shown mark's quotes, in article order.
-  public var markQuotes: [String] {
+  public var markQuotes: [[String]] {
     guard showsMarks else { return [] }
-    return marks.filter { $0.decision != .skipped }.sorted { $0.position < $1.position }.flatMap(\.quotes)
+    return marks.filter { $0.decision != .skipped }.sorted { $0.position < $1.position }.map(\.quotes)
   }
 
   /// "41 marked · 9¢", or what is still happening.
   public var markUpNotice: String? {
     guard let run = markUpRun else { return nil }
-    if run.isRunning { return "Marking up… \(run.partsDone + run.partsFailed) of \(run.partsTotal) parts" }
-    let count = marks.count
-    var text = count == 0 ? "Nothing to mark · \(Self.costText(run.cost))" : "\(count) marked · \(Self.costText(run.cost))"
+    if isMarkingUp { return "Marking up… \(run.finishedParts.count) of \(run.partsTotal) parts" }
+    let cost = Self.costText(run.cost)
+    var text = marks.isEmpty && run.isFinished ? "Nothing to mark · \(cost)" : "\(marks.count) marked · \(cost)"
     if run.wasCut { text += " · Only the first \(MarkUpArticle.characterLimit.formatted()) characters were marked" }
     return text
+  }
+
+  public var markUpUnfinishedMessage: String? {
+    guard canFinishMarkUp, let run = markUpRun else { return nil }
+    let left = run.partsTotal - run.finishedParts.count
+    let parts = left == 1 ? "1 part wasn't marked." : "\(left) parts weren't marked."
+    return run.failure.map { "\(parts) \($0)" } ?? parts
   }
 
   static func costText(_ dollars: Double) -> String {
@@ -44,72 +54,36 @@ extension ContentPieceReaderModel {
         (try ArticleMarkUp.find(id).fetchOne(db),
           try ArticleMark.where { $0.contentPieceID.eq(id) }.order(by: \.position).fetchAll(db))
       }
-      markUpRun = run
-      self.marks = marks
+      if markUpRun != run { markUpRun = run }
+      if self.marks != marks { self.marks = marks }
     } catch is CancellationError {
     } catch {
       errorMessage = error.localizedDescription
     }
   }
 
-  /// One tap on one article: a paid call through `ModelClient`, never the on-device model.
+  /// One tap on one article: a paid call through `ModelClient`, never the on-device model. Marking up again
+  /// replaces undecided marks and keeps decided ones.
   public func markUp() async {
-    guard offersMarkUp, !isMarkingUp, let row, case let .html(rawHTML) = bodyPresentation else { return }
-    guard hasMarkUpKey else { return }
-    errorMessage = nil
-    markUpFailureMessage = nil
-    let article = MarkUpArticle(html: rawHTML)
+    guard let article = markUpArticle() else { return }
     let (parts, wasCut) = article.parts()
-    let id = row.id, date = now, model = JudgmentModel.displayName
-    do {
-      try await database.write { db in
-        try ArticleMarkOperations.begin(
-          pieceID: id, partsTotal: parts.count, wasCut: wasCut, model: model, at: date, in: db)
-      }
-    } catch {
-      errorMessage = error.localizedDescription
-      return
+    let id = contentPieceID, date = now, model = JudgmentModel.displayName
+    await startMarkUp(article, parts: parts) { db in
+      try ArticleMarkOperations.begin(
+        pieceID: id, partsTotal: parts.count, wasCut: wasCut, sourceKey: article.key, model: model, at: date, in: db)
     }
-    markUpParts = parts
-    markUpLinks = article.links
-    failedMarkUpParts = []
-    await loadMarkUp()
-    runMarkUp(parts: parts, title: row.title, publisher: markUpPublisher)
   }
 
-  private var hasMarkUpKey: Bool {
-    guard apiKeyStore.key(.anthropic) != nil else {
-      errorMessage = "Add an Anthropic key in Settings to use Mark Up."
-      return false
+  /// Marks only the parts that never finished. When the article has changed since, its parts have too, so the
+  /// whole article is marked again.
+  public func finishMarkUp() async {
+    guard canFinishMarkUp, let run = markUpRun, let article = markUpArticle() else { return }
+    guard run.sourceKey == article.key else { return await markUp() }
+    let id = contentPieceID
+    let parts = article.parts().parts.filter { !run.finishedParts.contains($0.index) }
+    await startMarkUp(article, parts: parts) { db in
+      try ArticleMarkUp.find(id).update { $0.failure = #bind(nil) }.execute(db)
     }
-    return true
-  }
-
-  /// Bare sender addresses are never sent as a publisher name.
-  private var markUpPublisher: String {
-    let name = row?.publisherName ?? ""
-    return name.contains("@") ? "" : name
-  }
-
-  /// Mark Up Again: replaces undecided marks and keeps decided ones.
-  public func markUpAgain() async { await markUp() }
-
-  public func retryFailedMarkUpParts() async {
-    guard let row, offersMarkUp, !isMarkingUp, !failedMarkUpParts.isEmpty, hasMarkUpKey else { return }
-    let parts = failedMarkUpParts
-    let id = row.id
-    failedMarkUpParts = []
-    markUpFailureMessage = nil
-    do {
-      try await database.write { db in
-        for _ in parts { try ArticleMarkOperations.retryStarted(pieceID: id, in: db) }
-      }
-    } catch {
-      errorMessage = error.localizedDescription
-      return
-    }
-    await loadMarkUp()
-    runMarkUp(parts: parts, title: row.title, publisher: markUpPublisher)
   }
 
   public func setMarksShown(_ isShown: Bool) async {
@@ -123,25 +97,43 @@ extension ContentPieceReaderModel {
     }
   }
 
-  /// Leaving the piece keeps what arrived: parts save as they finish, and the task is not cancelled.
-  private func runMarkUp(parts: [MarkUpPart], title: String, publisher: String) {
-    let engine = MarkUpEngine(modelClient: markUpModelClient)
-    let links = markUpLinks, id = contentPieceID, database = database
-    let allParts = markUpParts
-    markUpTask = Task { [self] in
-      await engine.run(parts: parts, linkCount: links.count, title: title, publisher: publisher) { result in
-        try? await database.write { db in
-          try ArticleMarkOperations.save(result, links: links, pieceID: id, in: db)
-        }
-        await self.partFinished(result, of: allParts)
-      }
+  /// The article to send, or nil when it can't be: not offered, already running, or no key.
+  private func markUpArticle() -> MarkUpArticle? {
+    guard offersMarkUp, !isMarkingUp, case let .html(rawHTML) = bodyPresentation else { return nil }
+    guard apiKeyStore.key(.anthropic) != nil else {
+      errorMessage = "Add an Anthropic key in Settings to use Mark Up."
+      return nil
     }
+    return MarkUpArticle(html: rawHTML)
   }
 
-  private func partFinished(_ result: MarkUpPartResult, of parts: [MarkUpPart]) async {
-    if let failure = result.failure, let part = parts.first(where: { $0.index == result.partIndex }) {
-      failedMarkUpParts.append(part)
-      markUpFailureMessage = "Part \(part.index + 1) failed: \(failure)"
+  /// Bare sender addresses are never sent as a publisher name.
+  private var markUpPublisher: String {
+    let name = row?.publisherName ?? ""
+    return name.contains("@") ? "" : name
+  }
+
+  private func startMarkUp(
+    _ article: MarkUpArticle, parts: [MarkUpPart], prepare: @escaping @Sendable (Database) throws -> Void
+  ) async {
+    errorMessage = nil
+    do {
+      try await database.write { db in try prepare(db) }
+    } catch {
+      errorMessage = error.localizedDescription
+      return
+    }
+    let engine = MarkUpEngine(modelClient: markUpModelClient)
+    let id = contentPieceID, database = database, runs = markUpRuns
+    let title = row?.title ?? "", publisher = markUpPublisher
+    runs.start(id) {
+      await engine.run(parts: parts, linkCount: article.links.count, title: title, publisher: publisher) { result in
+        // Each part saves as it finishes, so leaving the piece or losing the app keeps what arrived.
+        try? await database.write { db in
+          try ArticleMarkOperations.save(result, links: article.links, pieceID: id, in: db)
+        }
+        await runs.saved()
+      }
     }
     await loadMarkUp()
   }

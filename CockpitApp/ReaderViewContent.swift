@@ -196,7 +196,6 @@ extension ReaderView {
     try? await readerModel.$pendingFindContent.load()
     await readerModel.loadRoutingResolution()
     await readerModel.loadMailMessageLink()
-    await readerModel.loadMarkUp()
     if let editionContext {
       await editionContext.model.markSeen(editionContext.entryID)
     }

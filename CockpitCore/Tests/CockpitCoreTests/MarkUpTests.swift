@@ -33,6 +33,12 @@ struct MarkUpTextTests {
     expectNoDifference(article.links, ["https://shop.example/pan"])
   }
 
+  @Test("Words touching a link read as they do on the page")
+  func linkSpacing() {
+    let html = #"<p>See <a href="https://x.example/a">Oasis</a>, <a href="https://x.example/b"> Dr. Tung</a>’s and more.</p>"#
+    expectNoDifference(MarkUpArticle(html: html).blocks.map(\.text), ["See Oasis⟦1⟧, Dr. Tung⟦2⟧’s and more."])
+  }
+
   @Test("Parts split at block boundaries, carry the last heading, and stop at the limit")
   func parts() {
     let blocks = (0..<10).map { _ in MarkUpArticle.Block(text: String(repeating: "word ", count: 20), isHeading: false) }
@@ -170,7 +176,7 @@ struct MarkUpReaderTests {
   func runAndRerun() async throws {
     let id = UUID(71_200)
     try await insertEmail(id, treatment: .newsletter)
-    let calls = Calls()
+    let calls = Calls(), runs = MarkUpRuns()
     let keys = APIKeyStore.testValue
     keys.setKey("k", for: .anthropic)
     let model = withDependencies {
@@ -181,10 +187,10 @@ struct MarkUpReaderTests {
           text: #"{"items":[{"quote":"Cast Iron Pan","kind":"product","link":1},{"quote":"Grüner Veltliner","kind":"other"}]}"#,
           usage: ModelUsage(inputTokens: 1_000_000, outputTokens: 100_000))
       }
-    } operation: { ContentPieceReaderModel(contentPieceID: id) }
+    } operation: { ContentPieceReaderModel(contentPieceID: id, markUpRuns: runs) }
     try await model.$content.load()
     await model.markUp()
-    await model.markUpTask?.value
+    await runs.tasks[id]?.value
     await model.loadMarkUp()
 
     expectNoDifference(model.marks.map(\.name), ["Cast Iron Pan", "Grüner Veltliner"])
@@ -205,20 +211,45 @@ struct MarkUpReaderTests {
     try await database.write { db in
       try ArticleMark.find(kept).update { $0.decision = #bind(MarkDecision.wanted) }.execute(db)
     }
-    await model.markUpAgain()
-    await model.markUpTask?.value
+    await model.markUp()
+    await runs.tasks[id]?.value
     await model.loadMarkUp()
     expectNoDifference(model.marks.count, 2)
     expectNoDifference(model.marks.first(where: { $0.id == kept })?.decision, .wanted)
-    expectNoDifference(model.markQuotes, ["Cast Iron Pan", "Grüner Veltliner"])
+    expectNoDifference(model.markQuotes, [["Cast Iron Pan"], ["Grüner Veltliner"]])
   }
 
-  @Test("A failed part says so and Retry runs only that part")
+  @Test("Marking up again keeps the old marks when nothing comes back")
+  func failedRerunKeepsMarks() async throws {
+    let id = UUID(71_250)
+    try await insertEmail(id, treatment: .newsletter)
+    let fail = LockIsolated(false), runs = MarkUpRuns()
+    let keys = APIKeyStore.testValue
+    keys.setKey("k", for: .anthropic)
+    let model = withDependencies {
+      $0.apiKeyStore = keys
+      $0.markUpModelClient = StubModelClient { _ in
+        if fail.value { throw URLError(.notConnectedToInternet) }
+        return ModelResponse(text: #"{"items":[{"quote":"Cast Iron Pan","kind":"product"}]}"#)
+      }
+    } operation: { ContentPieceReaderModel(contentPieceID: id, markUpRuns: runs) }
+    try await model.$content.load()
+    await model.markUp()
+    await runs.tasks[id]?.value
+    fail.setValue(true)
+    await model.markUp()
+    await runs.tasks[id]?.value
+    await model.loadMarkUp()
+    expectNoDifference(model.marks.map(\.name), ["Cast Iron Pan"])
+    #expect(model.canFinishMarkUp)
+  }
+
+  @Test("A failed part says so and Finish runs only that part")
   func failedPartRetry() async throws {
     let id = UUID(71_300)
     let blocks = (0..<4).map { "<p>Section \($0) mentions Thing\($0). \(String(repeating: "filler ", count: 1_000))</p>" }
     try await insertEmail(id, treatment: .newsletter, html: blocks.joined())
-    let calls = Calls()
+    let calls = Calls(), runs = MarkUpRuns()
     let fail = LockIsolated(true)
     let keys = APIKeyStore.testValue
     keys.setKey("k", for: .anthropic)
@@ -231,25 +262,32 @@ struct MarkUpReaderTests {
         let thing = (0..<4).first { text.contains("Thing\($0).") } ?? 0
         return ModelResponse(text: #"{"items":[{"quote":"Thing\#(thing)","kind":"other"}]}"#)
       }
-    } operation: { ContentPieceReaderModel(contentPieceID: id) }
+    } operation: { ContentPieceReaderModel(contentPieceID: id, markUpRuns: runs) }
     try await model.$content.load()
     await model.markUp()
-    await model.markUpTask?.value
+    await runs.tasks[id]?.value
     await model.loadMarkUp()
-    #expect(model.failedMarkUpParts.count == 1)
-    #expect(model.markUpFailureMessage?.contains("failed") == true)
-    #expect(model.markUpRun?.partsFailed == 1)
+    #expect(model.markUpRun?.finishedParts == [0, 2, 3])
+    #expect(model.markUpUnfinishedMessage?.hasPrefix("1 part wasn't marked.") == true)
     let before = await calls.count
 
     fail.setValue(false)
-    await model.retryFailedMarkUpParts()
-    await model.markUpTask?.value
+    // Another Reader, as after the app closed: the run is still owed a part, not stuck running.
+    let reopened = withDependencies {
+      $0.apiKeyStore = keys
+      $0.markUpModelClient = model.markUpModelClient
+    } operation: { ContentPieceReaderModel(contentPieceID: id, markUpRuns: MarkUpRuns()) }
+    try await reopened.$content.load()
+    await reopened.loadMarkUp()
+    #expect(!reopened.isMarkingUp)
+    #expect(reopened.canFinishMarkUp)
+    await reopened.finishMarkUp()
+    await reopened.markUpRuns.tasks[id]?.value
     await model.loadMarkUp()
     let after = await calls.count
     #expect(after == before + 1)
-    #expect(model.failedMarkUpParts.isEmpty)
-    #expect(model.markUpRun?.partsFailed == 0)
-    #expect(model.markUpRun?.isRunning == false)
+    #expect(model.markUpRun?.isFinished == true)
+    #expect(model.markUpUnfinishedMessage == nil)
     expectNoDifference(model.marks.count, 4)
   }
 }
@@ -266,7 +304,7 @@ struct MarkUpSyncTests {
       try ContentPiece.insert {
         ContentPiece.Draft(id: id, kind: .article, title: "P", publisher: "P", createdAt: .distantPast)
       }.execute(db)
-      try ArticleMarkOperations.begin(pieceID: id, partsTotal: 1, wasCut: false, model: "m", at: .distantPast, in: db)
+      try ArticleMarkOperations.begin(pieceID: id, partsTotal: 1, wasCut: false, sourceKey: "s", model: "m", at: .distantPast, in: db)
       try ArticleMarkOperations.save(
         MarkUpPartResult(
           partIndex: 0,
