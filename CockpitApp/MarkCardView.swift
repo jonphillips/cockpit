@@ -26,6 +26,12 @@ struct MarkCardView: View {
             openLink(link)
           }
         }
+        if let search = FindSearch.url(name: mark.name, kind: mark.kind.rawValue) {
+          Button("Search Google", systemImage: "magnifyingglass") {
+            model.closeMarkCard()
+            openLink(search)
+          }
+        }
         HStack {
           Button(mark.decision == .wanted ? "Wanted" : "Want", systemImage: mark.decision == .wanted ? "checkmark" : "plus") {
             Task { await model.decideMark(.want, id: mark.id) }
@@ -127,7 +133,7 @@ private struct MarkCardPopover: ViewModifier {
       if let model {
         MarkCardView(model: model, markID: card.markID, openLink: openLink)
           .presentationCompactAdaptation(.sheet)
-          .presentationDetents([.height(320), .large])
+          .presentationDetents([.height(360), .large])
       }
     }
   }

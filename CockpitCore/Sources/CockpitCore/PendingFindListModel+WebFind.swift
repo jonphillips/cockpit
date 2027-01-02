@@ -27,6 +27,10 @@ extension PendingFindListModel {
     open(row.linkURL, from: row)
   }
 
+  public func searchTapped(_ row: PendingFindListRequest.Row) {
+    open(FindSearch.url(name: row.name, kind: row.kind)?.absoluteString, from: row)
+  }
+
   private func open(_ address: String?, from row: PendingFindListRequest.Row) {
     guard let url = NotesTabModel.webAddress(address) else { return }
     browser = BrowserModel(url: url, excludesPassageFromExport: row.mayBePrivatePage)

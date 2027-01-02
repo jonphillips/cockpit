@@ -422,3 +422,18 @@ input tokens at Cockpit's price sheet. The first API run on the iPad gives the r
 - On the newsletter every painted range was read back and sits on the thing it names.
 - The smaller model was tried on the buying guide with the same draft: 241 items and one dropped quote, but 4.5 times the output and 104 s. Not adopted.
 - A dish at a named restaurant came back as the restaurant, as the prompt asks, except once ("Haggis at 40 Maltby").
+
+2027-01-02 — **`mark-up-v3`.** Jon's report: things someone recommended went unmarked. Run through the `claude` command line, so structured output was enforced by the
+tool, not the API, and times are noisy with four parts at once. Six real answers from a survey issue (13 things), and the free text of two public Feed Me issues.
+
+| Prompt, model | Six answers: marked | "68 habits" (6 parts) | "Inbox candy" (4 parts) | Quotes dropped | Output tokens, all three |
+|---|---|---|---|---|---|
+| `v1`, Sonnet 5 | 12 | 35 | 65 | 1 | 38.6k |
+| `v3`, Sonnet 5 | 13 | 41 | 62 | 0 | 46.0k |
+| `v3`, Sonnet 5.5 | 14 (one is the newsletter itself) | 34 | 66 | 0 | 5.4k |
+
+- The gain is small and within what two runs might differ by on the long issues. `v3` adds a few weak ones (sports teams).
+- Most of what looked missed on screen was later mentions of a thing already marked. The page now paints those by code.
+- Sonnet 5.5 was about as thorough and much faster here. Not adopted: the model is Jon's call, and the API may set effort differently.
+- No buying guide was run; "68 habits" stood in as the dense case.
+

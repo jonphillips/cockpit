@@ -29,7 +29,7 @@ public struct MarkUpPartResult: Equatable, Sendable {
 /// One paid call per part, made only when Jon taps (DECISIONS §50, JUDGMENT-CONTRACT § 9). It sends the
 /// title, the publisher's name and the part's text, and nothing else.
 public struct MarkUpEngine: Sendable {
-  public static let promptVersion = "mark-up-v1"
+  public static let promptVersion = "mark-up-v3"
   /// Parts in flight at once.
   static let concurrency = 4
   static let maxTokens = 16_000
