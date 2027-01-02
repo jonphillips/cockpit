@@ -34,8 +34,10 @@ public enum FindChatHints {
   /// A recomposed Find's new hints, with the shop an accepted answer stored carried over.
   static func keeping(from existing: String?, in proposed: [String: JSONValue]) -> [String: JSONValue] {
     var hints = proposed
-    if let kept = existing.flatMap({ try? JSONDecoder().decode([String: JSONValue].self, from: Data($0.utf8)) }) {
-      for key in keys { hints[key] = kept[key] ?? hints[key] }
+    if let kept = existing.flatMap({ try? JSONDecoder().decode([String: JSONValue].self, from: Data($0.utf8)) }),
+      kept["shop"] != nil {
+      // Jon accepted one shop: a proposal can't fill in a missing address from another.
+      for key in keys { hints[key] = kept[key] }
     }
     return hints
   }
@@ -50,8 +52,10 @@ public enum FindChatOperations {
   public enum Failure: LocalizedError, Equatable, Sendable {
     case nothingWanted
     case noAnswer
+    case answerChanged
     public var errorDescription: String? {
       switch self {
+      case .answerChanged: "A newer answer replaced this one. Review it and try again."
       case .nothingWanted: "Only Finds you wanted can be handed off. Want or keep one first."
       case .noAnswer: "This answer is no longer waiting."
       }
@@ -59,8 +63,17 @@ public enum FindChatOperations {
   }
 
   /// Six hex digits of the Find's identity: short enough to read back, and the same on every hand-off.
-  public static func reference(for id: PendingFind.ID) -> String {
-    "F-" + String(id.uuidString.replacingOccurrences(of: "-", with: "").prefix(6)).uppercased()
+  public static func reference(for id: PendingFind.ID) -> String { reference(for: id, length: 6) }
+
+  /// Longer when another Find's reference would be the same.
+  static func reference(for id: PendingFind.ID, length: Int) -> String {
+    "F-" + String(id.uuidString.replacingOccurrences(of: "-", with: "").prefix(length)).uppercased()
+  }
+
+  static func uniqueReference(for id: PendingFind.ID, avoiding taken: Set<String>) -> String {
+    var length = 6
+    while length < 32, taken.contains(reference(for: id, length: length)) { length += 2 }
+    return reference(for: id, length: length)
   }
 
   /// The wanted Finds of one marked piece: each wanted mark's Find, or the one kept by hand that Want joined.
@@ -69,11 +82,16 @@ public enum FindChatOperations {
       .order { $0.position }.fetchAll(db)
     let finds = try PendingFind.where { $0.contentPieceID.eq(pieceID) }.fetchAll(db)
     let normalize = ContentIdentity.normalizeText
+    let pageURL = try ContentPiece.find(pieceID).fetchOne(db)?.canonicalURL
     var ids: [PendingFind.ID] = []
     for mark in marks {
-      let id = mark.findID ?? finds.first {
+      // The same choice `keepOrJoinFind` made: among live matches, the one whose identity fits the mark's link.
+      let matches = finds.filter {
         $0.state != .dismissed && normalize($0.kind) == normalize(mark.kind.rawValue) && normalize($0.name) == normalize(mark.name)
-      }?.id
+      }
+      let derived = PendingFindOperations.id(
+        kind: mark.kind.rawValue, name: mark.name, sourceURL: mark.linkURL ?? pageURL, for: pieceID)
+      let id = mark.findID ?? (matches.first { $0.id == derived } ?? matches.sorted { $0.id.uuidString < $1.id.uuidString }.first)?.id
       if let id, !ids.contains(id) { ids.append(id) }
     }
     return ids
@@ -90,9 +108,14 @@ public enum FindChatOperations {
     let notes = try Note.all.fetchAll(db)
     let evidence = try ChatExportEvidence(notes: notes, finds: finds, in: db)
     var entries: [String] = []
+    var references: [String] = []
+    let others = try FindChatHandoff.all.fetchAll(db).filter { handoff in !finds.contains { $0.id == handoff.findID } }
+    var taken = Set(others.map { $0.reference.uppercased() })
     for find in finds {
-      let reference = reference(for: find.id)
-      entries.append(entry(for: find, reference: reference, evidence: evidence))
+      let reference = uniqueReference(for: find.id, avoiding: taken)
+      taken.insert(reference)
+      references.append(reference)
+      entries.append(entry(for: find, reference: reference, evidence: evidence, notes: notes))
       try FindChatHandoff.find(find.id).delete().execute(db)
       try FindChatHandoff.insert {
         FindChatHandoff(findID: find.id, reference: reference, handedOffAt: date)
@@ -100,7 +123,7 @@ public enum FindChatOperations {
     }
     return FindChatHandoffText(
       text: instructions(count: finds.count) + "\n\n" + entries.joined(separator: "\n\n"),
-      references: finds.map { reference(for: $0.id) })
+      references: references)
   }
 
   /// References of every Find handed off on this device.
@@ -127,9 +150,10 @@ public enum FindChatOperations {
   }
 
   /// Jon's tap: the answer goes into the Find's `hints`, where a later composition keeps it.
-  public static func accept(_ findID: PendingFind.ID, in db: Database) throws {
+  public static func accept(_ findID: PendingFind.ID, stagedAt: Date? = nil, in db: Database) throws {
     guard let answer = try FindChatAnswer.find(findID).fetchOne(db),
       let find = try PendingFind.find(findID).fetchOne(db) else { throw Failure.noAnswer }
+    if let stagedAt, answer.stagedAt != stagedAt { throw Failure.answerChanged }
     var hints = find.hints.flatMap { try? JSONDecoder().decode([String: JSONValue].self, from: Data($0.utf8)) } ?? [:]
     for key in FindChatHints.keys { hints[key] = nil }
     hints["shop"] = .string(answer.shop)
@@ -144,7 +168,10 @@ public enum FindChatOperations {
     try FindChatAnswer.find(findID).delete().execute(db)
   }
 
-  public static func dismiss(_ findID: PendingFind.ID, in db: Database) throws {
+  public static func dismiss(_ findID: PendingFind.ID, stagedAt: Date? = nil, in db: Database) throws {
+    if let stagedAt, let answer = try FindChatAnswer.find(findID).fetchOne(db), answer.stagedAt != stagedAt {
+      throw Failure.answerChanged
+    }
     try FindChatAnswer.find(findID).delete().execute(db)
   }
 
@@ -158,11 +185,13 @@ public enum FindChatOperations {
 }
 
 extension FindChatOperations {
-  static func entry(for find: PendingFind, reference: String, evidence: ChatExportEvidence) -> String {
+  static func entry(for find: PendingFind, reference: String, evidence: ChatExportEvidence, notes: [Note]) -> String {
     var lines = ["\(reference): \(ChatExportText.scrubbed(find.name) ?? "") (\(ChatExportText.scrubbed(find.kind) ?? ""))"]
     if let piece = evidence.pieces[find.contentPieceID], evidence.allowsDetails(of: find, on: piece) {
       let isMail = evidence.isMail(piece)
+      // A mark's quote is in its hints; a Find kept by hand keeps the selected passage in its note.
       let quote = find.hints.flatMap { try? JSONDecoder().decode([String: String].self, from: Data($0.utf8)) }?["quote"]
+        ?? notes.filter { $0.findID == find.id }.sorted { $0.createdAt < $1.createdAt }.compactMap(\.passage).first
       if let quote = ChatExportText.scrubbed(quote) { lines.append("Quote: \u{201C}\(quote)\u{201D}") }
       if let link = ChatExportText.webURL(isMail ? nil : (find.sourceURL ?? piece.canonicalURL)) {
         lines.append("Link: \(link)")

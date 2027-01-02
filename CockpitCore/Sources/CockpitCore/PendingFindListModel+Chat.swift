@@ -40,14 +40,15 @@ extension PendingFindListModel {
     }
   }
 
-  public func acceptChatAnswer(_ findID: PendingFind.ID) async {
+  /// `stagedAt` is the answer Jon saw: a newer one that replaced it isn't accepted unseen.
+  public func acceptChatAnswer(_ findID: PendingFind.ID, stagedAt: Date? = nil) async {
     errorTitle = "Couldn't Accept"
-    await settleChatAnswer { db in try FindChatOperations.accept(findID, in: db) }
+    await settleChatAnswer { db in try FindChatOperations.accept(findID, stagedAt: stagedAt, in: db) }
   }
 
-  public func dismissChatAnswer(_ findID: PendingFind.ID) async {
+  public func dismissChatAnswer(_ findID: PendingFind.ID, stagedAt: Date? = nil) async {
     errorTitle = "Couldn't Dismiss"
-    await settleChatAnswer { db in try FindChatOperations.dismiss(findID, in: db) }
+    await settleChatAnswer { db in try FindChatOperations.dismiss(findID, stagedAt: stagedAt, in: db) }
   }
 
   private func settleChatAnswer(_ write: @escaping @Sendable (Database) throws -> Void) async {
@@ -58,6 +59,7 @@ extension PendingFindListModel {
     } catch is CancellationError {
     } catch {
       errorMessage = error.localizedDescription
+      await load()
     }
   }
 }

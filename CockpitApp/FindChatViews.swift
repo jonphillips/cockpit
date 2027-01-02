@@ -51,10 +51,10 @@ struct FindChatAnswerSection: View {
               Link(url.host ?? url.absoluteString, destination: url).font(.callout)
             }
             HStack {
-              Button("Accept", systemImage: "checkmark") { Task { await model.acceptChatAnswer(answer.findID) } }
+              Button("Accept", systemImage: "checkmark") { Task { await model.acceptChatAnswer(answer.findID, stagedAt: answer.stagedAt) } }
                 .buttonStyle(.borderedProminent)
               Button("Dismiss", systemImage: "xmark", role: .destructive) {
-                Task { await model.dismissChatAnswer(answer.findID) }
+                Task { await model.dismissChatAnswer(answer.findID, stagedAt: answer.stagedAt) }
               }
               .buttonStyle(.bordered)
             }

@@ -307,6 +307,107 @@ struct FindChatTests {
     #expect(!plain.notes.contains("Example Hardware"))
   }
 
+  @Test("Two Finds whose identities start alike get different references")
+  func referencesDoNotCollide() async throws {
+    _ = try await seed()
+    let pieceID = pieceID
+    let first = UUID(uuidString: "ABC12300-0000-0000-0000-000000000001")!
+    let second = UUID(uuidString: "ABC12300-0000-0000-0000-000000000002")!
+    try await database.write { db in
+      for (id, name) in [(first, "Linen Apron"), (second, "Wool Hat")] {
+        try PendingFind.insert {
+          PendingFind.Draft(PendingFind(
+            id: id, contentPieceID: pieceID, kind: "product", name: name, descriptor: "", rationale: "", state: .confirmed))
+        }.execute(db)
+      }
+    }
+    let out = try await handOff([first, second])
+    expectNoDifference(Set(out.references).count, 2)
+    let text = results(out.references)
+    let parsed = try FindChatResults.decode(text)
+    try await database.write { db in try FindChatOperations.stage(parsed, at: staged, in: db) }
+    let answers = try await database.read { db in try FindChatAnswer.all.fetchAll(db) }
+    expectNoDifference(Set(answers.map(\.findID)), [first, second])
+  }
+
+  @Test("Accept and Dismiss act only on the answer Jon saw")
+  func staleTap() async throws {
+    let ids = try await seed()
+    let out = try await handOff([ids[0]])
+    let model = PendingFindListModel()
+    await model.pasteChatResults(results(out.references, how: "a guess"))
+    let seen = try #require(await database.read { db in try FindChatAnswer.find(ids[0]).fetchOne(db) }).stagedAt
+    try await database.write { db in
+      try FindChatAnswer.find(ids[0]).update { $0.stagedAt = #bind(seen.addingTimeInterval(60)) }.execute(db)
+    }
+    await model.acceptChatAnswer(ids[0], stagedAt: seen)
+    #expect(model.errorMessage?.contains("newer answer") == true)
+    await model.dismissChatAnswer(ids[0], stagedAt: seen)
+    let still = try await database.read { db in try FindChatAnswer.all.fetchCount(db) }
+    expectNoDifference(still, 1)
+    let unchanged = try await find(ids[0])
+    #expect(unchanged.hints?.contains("shop") == false)
+  }
+
+  @Test("An accepted shop isn't completed from another proposal")
+  func shopStaysTogether() {
+    let kept = #"{"shop":"Shop A","howSure":"a guess"}"#
+    let merged = FindChatHints.keeping(
+      from: kept, in: ["shop": .string("Shop B"), "shopAddress": .string("9 Other St"), "brand": .string("Lodge")])
+    expectNoDifference(merged["shop"], .string("Shop A"))
+    expectNoDifference(merged["shopAddress"], nil)
+    expectNoDifference(merged["brand"], .string("Lodge"))
+    expectNoDifference(FindChatHints.keeping(from: nil, in: ["shop": .string("Shop B")])["shop"], .string("Shop B"))
+  }
+
+  @Test("Hand Off takes the Find that Want joined, and a kept passage is the quote")
+  func joinedFindAndKeptPassage() async throws {
+    let pieceID = pieceID
+    try await database.write { db in
+      try ContentPiece.insert {
+        ContentPiece.Draft(ContentPiece(
+          id: pieceID, kind: .email, title: "Weekly Picks", publisher: "Feed Me", emailTreatment: .newsletter, createdAt: .distantPast))
+      }.execute(db)
+      // Two Finds kept by hand with the same name: one on another link, one on the product's link.
+      for link in ["https://other.example/pan", "https://shop.example/pan"] {
+        try PendingFind.insert {
+          PendingFind.Draft(PendingFind(
+            id: PendingFindOperations.id(kind: "product", name: "Cast Iron Pan", sourceURL: link, for: pieceID),
+            contentPieceID: pieceID, kind: "product", name: "Cast Iron Pan", descriptor: "", rationale: "",
+            sourceURL: link, state: .confirmed))
+        }.execute(db)
+      }
+      try ArticleMarkOperations.begin(
+        pieceID: pieceID, partsTotal: 1, wasCut: false, sourceKey: "s", model: "m", at: .distantPast, in: db)
+      try ArticleMarkOperations.save(
+        MarkUpPartResult(
+          partIndex: 0,
+          items: [MarkUpItem(name: "Cast Iron Pan", kind: .product, quotes: ["Cast Iron Pan"], linkNumber: 1, position: 0)],
+          dropped: 0, cost: 0, failure: nil),
+        links: ["https://shop.example/pan"], pieceID: pieceID, in: db)
+    }
+    let mark = try #require(await database.read { db in try ArticleMark.all.fetchOne(db) })
+    try await database.write { db in try ArticleMarkOperations.decide(.want, markID: mark.id, in: db) }
+    let wanted = try await database.read { db in try FindChatOperations.wantedFindIDs(pieceID: pieceID, in: db) }
+    let expected = PendingFindOperations.id(
+      kind: "product", name: "Cast Iron Pan", sourceURL: "https://shop.example/pan", for: pieceID)
+    expectNoDifference(wanted, [expected])
+
+    let apron = PendingFindOperations.id(kind: "product", name: "Linen Apron", sourceURL: nil, for: pieceID)
+    try await database.write { db in
+      try PendingFind.insert {
+        PendingFind.Draft(PendingFind(
+          id: apron, contentPieceID: pieceID, kind: "product", name: "Linen Apron", descriptor: "", rationale: "", state: .confirmed))
+      }.execute(db)
+      try NoteOperations.add(
+        try #require(NoteText(passage: "A seasoned pan, thirty dollars.", words: nil)),
+        source: .init(contentPieceID: pieceID, title: "Weekly Picks"), findID: apron,
+        id: UUID(74_200), at: .distantPast, in: db)
+    }
+    let out = try await handOff([apron])
+    #expect(out.text.contains("A seasoned pan, thirty dollars."))
+  }
+
   @Test("The shop survives the Find being composed again")
   func hintsSurviveRecomposition() async throws {
     let judged = try JSONDecoder().decode(

@@ -48,7 +48,9 @@ public final class FindChatInbox {
       watcher.start()
       message = nil
       for await snapshots in watcher.snapshots {
-        for snapshot in snapshots where snapshot.isCurrent && snapshot.url.pathExtension == "ckfinds" {
+        // File names begin with their staging time, so an older answer never replaces a newer one.
+        for snapshot in snapshots.sorted(by: { $0.name < $1.name })
+        where snapshot.isCurrent && snapshot.url.pathExtension == "ckfinds" {
           await take(snapshot.url, in: folder)
         }
       }
@@ -71,25 +73,30 @@ public final class FindChatInbox {
       do {
         results = try FindChatResults.decode(text)
       } catch {
-        try await clear(url, in: folder)
+        _ = try await claim(url, in: folder)
         message = "An answer from a chat wasn't in Cockpit's format, so it was cleared."
         return
       }
+      let known = try await database.read { db in try FindChatOperations.handedOffReferences(in: db) }
+      // Another device's hand-off stays for that device.
+      guard (try? results.validate(known: known)) != nil else { return }
+      // Whichever device moves it to Processed first keeps it; the other drops it.
+      guard try await claim(url, in: folder) else { return }
       let date = now
-      do {
-        _ = try await database.write { db in try FindChatOperations.stage(results, at: date, in: db) }
-      } catch FindChatResults.Failure.unknownReferences {
-        return
-      }
-      try await clear(url, in: folder)
+      _ = try await database.write { db in try FindChatOperations.stage(results, at: date, in: db) }
     } catch is CancellationError {
     } catch {
       message = error.localizedDescription
     }
   }
 
-  private func clear(_ url: URL, in folder: ChatAccessFolder) async throws {
-    // Another device may have claimed it first: that's the same outcome.
-    do { try await files.claim(folder, url, .findResults) } catch where !FileManager.default.fileExists(atPath: url.path) {}
+  /// Whether this device moved the item to Processed. False when another device already had.
+  private func claim(_ url: URL, in folder: ChatAccessFolder) async throws -> Bool {
+    do {
+      try await files.claim(folder, url, .findResults)
+      return true
+    } catch where !FileManager.default.fileExists(atPath: url.path) {
+      return false
+    }
   }
 }
