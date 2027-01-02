@@ -141,6 +141,18 @@ private extension ReaderDispositionToolbar {
     Button("Add Note", systemImage: "note.text.badge.plus", action: addNote)
     Button("Keep as Find", systemImage: "sparkle.magnifyingglass", action: keepAsFind)
     Button("Teach Cockpit", systemImage: "lightbulb", action: openTeaching)
+    if model.offersMarkUp {
+      Divider()
+      if model.hasMarks {
+        Button(
+          model.showsMarks ? "Hide Marks" : "Show Marks", systemImage: "wand.and.stars"
+        ) { Task { await model.setMarksShown(!model.showsMarks) } }
+        Button("Mark Up Again", systemImage: "arrow.clockwise") { Task { await model.markUpAgain() } }
+          .disabled(model.isMarkingUp)
+      } else {
+        Button("Mark Up", systemImage: "wand.and.stars") { Task { await model.markUp() } }
+      }
+    }
   }
 
   var textSizeMenu: some View {

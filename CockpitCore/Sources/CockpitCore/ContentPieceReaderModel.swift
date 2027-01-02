@@ -41,6 +41,14 @@ public final class ContentPieceReaderModel {
   public internal(set) var emailZoomAdjustmentStep = 0
   public internal(set) var isEmailZoomPreferenceLoaded = false
   var preparedKeptPage: PreparedKeptPage?
+  public internal(set) var markUpRun: ArticleMarkUp?
+  public internal(set) var marks: [ArticleMark] = []
+  /// Parts that failed and can be retried alone.
+  public internal(set) var failedMarkUpParts: [MarkUpPart] = []
+  public internal(set) var markUpFailureMessage: String?
+  var markUpParts: [MarkUpPart] = []
+  var markUpLinks: [String] = []
+  var markUpTask: Task<Void, Never>?
 
   public init(
     contentPieceID: ContentPiece.ID,

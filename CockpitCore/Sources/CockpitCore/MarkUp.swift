@@ -1,0 +1,147 @@
+import Foundation
+import GRDB
+import SQLiteData
+
+public enum MarkDecision: String, Codable, QueryBindable, Sendable {
+  case undecided, wanted, skipped
+}
+
+/// One article's Mark Up run: device-local, not synced, not in the shareable graph (DECISIONS §50).
+@Table("articleMarkUps")
+public struct ArticleMarkUp: Equatable, Identifiable, Sendable {
+  @Column(primaryKey: true) public let contentPieceID: ContentPiece.ID
+  public var markedAt: Date
+  public var promptVersion: String
+  public var model: String
+  /// US dollars, from Cockpit's price sheet.
+  public var cost: Double
+  public var partsTotal: Int
+  public var partsDone: Int
+  public var partsFailed: Int
+  public var itemsDropped: Int
+  public var wasCut: Bool
+  /// Hide Marks keeps the run and stops painting.
+  public var isShown: Bool
+  public var id: ContentPiece.ID { contentPieceID }
+
+  public var isRunning: Bool { partsDone + partsFailed < partsTotal }
+}
+
+/// A recommendation the model named and the article confirmed. Device-local like its run.
+@Table("articleMarks")
+public struct ArticleMark: Equatable, Identifiable, Sendable {
+  public let id: UUID
+  public var contentPieceID: ContentPiece.ID
+  public var position: Int
+  public var name: String
+  public var kind: MarkKind
+  /// JSON array of the words found in the article.
+  public var quotesJSON: String
+  public var detail: String?
+  public var why: String?
+  public var linkURL: String?
+  public var decision: MarkDecision
+
+  public var quotes: [String] {
+    (try? JSONDecoder().decode([String].self, from: Data(quotesJSON.utf8))) ?? []
+  }
+}
+
+extension MarkKind: QueryBindable {}
+
+public enum ArticleMarkOperations {
+  /// A derived identity: the same kind and name in one article is one mark.
+  public static func markID(pieceID: ContentPiece.ID, kind: MarkKind, name: String) -> UUID {
+    SettingIdentity.id("articleMarks", "\(pieceID.uuidString)|\(kind.rawValue)|\(normalizedName(name))")
+  }
+
+  static func normalizedName(_ name: String) -> String {
+    let folded = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+    let letters = folded.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : " " }
+    return MarkUpArticle.collapsed(String(letters))
+  }
+
+  /// Starts a run. Mark Up Again replaces undecided marks and keeps decided ones.
+  public static func begin(
+    pieceID: ContentPiece.ID, partsTotal: Int, wasCut: Bool, model: String, at date: Date, in db: Database
+  ) throws {
+    try ArticleMark.where { $0.contentPieceID.eq(pieceID) && $0.decision.eq(MarkDecision.undecided) }
+      .delete().execute(db)
+    try ArticleMarkUp.find(pieceID).delete().execute(db)
+    try ArticleMarkUp.insert {
+      ArticleMarkUp(
+        contentPieceID: pieceID, markedAt: date, promptVersion: MarkUpEngine.promptVersion, model: model,
+        cost: 0, partsTotal: partsTotal, partsDone: 0, partsFailed: 0, itemsDropped: 0, wasCut: wasCut,
+        isShown: true)
+    }.execute(db)
+  }
+
+  /// Saves one part as it finishes, so leaving the piece loses nothing that arrived. A mark that
+  /// already exists (decided, or from another part) keeps its decision and gains the new quotes.
+  public static func save(
+    _ result: MarkUpPartResult, links: [String], pieceID: ContentPiece.ID, in db: Database
+  ) throws {
+    for item in MarkUpEngine.merged(result.items) {
+      let id = markID(pieceID: pieceID, kind: item.kind, name: item.name)
+      let url = item.linkNumber.flatMap { links.indices.contains($0 - 1) ? links[$0 - 1] : nil }
+      if var existing = try ArticleMark.find(id).fetchOne(db) {
+        var quotes = existing.quotes
+        for quote in item.quotes where !quotes.contains(quote) { quotes.append(quote) }
+        existing.quotesJSON = encode(quotes)
+        try ArticleMark.find(id).update {
+          $0.quotesJSON = #bind(existing.quotesJSON)
+          $0.detail = #bind(existing.detail ?? item.detail)
+          $0.why = #bind(existing.why ?? item.why)
+          $0.linkURL = #bind(existing.linkURL ?? url)
+        }.execute(db)
+      } else {
+        try ArticleMark.insert {
+          ArticleMark(
+            id: id, contentPieceID: pieceID, position: item.position, name: item.name, kind: item.kind,
+            quotesJSON: encode(item.quotes), detail: item.detail, why: item.why, linkURL: url,
+            decision: .undecided)
+        }.execute(db)
+      }
+    }
+    let cost = result.cost.map { NSDecimalNumber(decimal: $0).doubleValue } ?? 0
+    try ArticleMarkUp.find(pieceID).update {
+      if result.didFail { $0.partsFailed += 1 } else { $0.partsDone += 1 }
+      $0.cost += #bind(cost)
+      $0.itemsDropped += #bind(result.dropped)
+    }.execute(db)
+  }
+
+  /// Retrying a failed part counts it as not failed any more.
+  public static func retryStarted(pieceID: ContentPiece.ID, in db: Database) throws {
+    try ArticleMarkUp.find(pieceID).update { $0.partsFailed -= 1 }.execute(db)
+  }
+
+  public static func setShown(_ isShown: Bool, pieceID: ContentPiece.ID, in db: Database) throws {
+    try ArticleMarkUp.find(pieceID).update { $0.isShown = #bind(isShown) }.execute(db)
+  }
+
+  static func encode(_ quotes: [String]) -> String {
+    String(decoding: (try? JSONEncoder().encode(quotes)) ?? Data("[]".utf8), as: UTF8.self)
+  }
+}
+
+extension CockpitMigrations {
+  static func registerMarkUp(in migrator: inout DatabaseMigrator) {
+    migrator.registerMigration("Mark up articles in place") { db in
+      try db.execute(sql: """
+        CREATE TABLE articleMarkUps (
+          contentPieceID TEXT PRIMARY KEY NOT NULL, markedAt TEXT NOT NULL, promptVersion TEXT NOT NULL,
+          model TEXT NOT NULL, cost REAL NOT NULL, partsTotal INTEGER NOT NULL, partsDone INTEGER NOT NULL,
+          partsFailed INTEGER NOT NULL, itemsDropped INTEGER NOT NULL, wasCut INTEGER NOT NULL,
+          isShown INTEGER NOT NULL
+        ) STRICT;
+        CREATE TABLE articleMarks (
+          id TEXT PRIMARY KEY NOT NULL, contentPieceID TEXT NOT NULL, position INTEGER NOT NULL,
+          name TEXT NOT NULL, kind TEXT NOT NULL, quotesJSON TEXT NOT NULL, detail TEXT, why TEXT,
+          linkURL TEXT, decision TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX index_articleMarks_on_contentPieceID ON articleMarks(contentPieceID);
+        """)
+    }
+  }
+}
