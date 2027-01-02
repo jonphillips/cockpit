@@ -7,6 +7,16 @@ import Foundation
 public enum MarkUpHighlightScript {
   public static let name = "cockpit-markup"
 
+  public static let clear = #"""
+  window.__cockpitMarkRanges = [];
+  if (window.CSS && CSS.highlights) {
+    for (const name of ['cockpit-markup', 'cockpit-markup-wanted', 'cockpit-markup-skipped']) { CSS.highlights.delete(name); }
+  }
+  return 0;
+  """#
+}
+
+extension MarkUpHighlightScript {
   /// Returns how many quotes were found.
   public static let paint = #"""
   if (!window.CSS || !CSS.highlights || typeof Highlight === 'undefined') { return -1; }
@@ -20,11 +30,22 @@ public enum MarkUpHighlightScript {
     }
     return shown.get(e);
   };
+  const blocks = new Map();
+  // The nearest ancestor laid out as a box of its own. A floated drop cap stays part of its word.
+  const blockOf = (e) => {
+    if (!blocks.has(e)) {
+      const style = getComputedStyle(e);
+      const inline = style.display.startsWith('inline') || style.display === 'contents' || style.float !== 'none';
+      blocks.set(e, inline && e.parentElement ? blockOf(e.parentElement) : e);
+    }
+    return blocks.get(e);
+  };
   let text = '';
   const nodes = [];
   const offsets = [];
-  const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT, {
+  const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
     acceptNode: (n) => {
+      if (n.nodeType === Node.ELEMENT_NODE) return n.tagName === 'BR' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
       const p = n.parentElement;
       if (!p) return NodeFilter.FILTER_REJECT;
       const tag = p.tagName;
@@ -33,7 +54,20 @@ public enum MarkUpHighlightScript {
     }
   });
   let lastWasSpace = true;
+  let block = null;
+  let broke = false;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeType === Node.ELEMENT_NODE) { broke = true; continue; }
+    // Minified mail has no whitespace between boxes, and "Bakery" then "is" must not read as one word.
+    const here = blockOf(node.parentElement);
+    if ((broke || here !== block) && !lastWasSpace) {
+      text += ' ';
+      nodes.push(node);
+      offsets.push(0);
+      lastWasSpace = true;
+    }
+    block = here;
+    broke = false;
     const data = node.data;
     for (let i = 0; i < data.length; i++) {
       const ch = data[i];
@@ -117,13 +151,5 @@ public enum MarkUpHighlightScript {
     if (list.length === 0) { CSS.highlights.delete(name); } else { CSS.highlights.set(name, new Highlight(...list)); }
   }
   return found;
-  """#
-
-  public static let clear = #"""
-  window.__cockpitMarkRanges = [];
-  if (window.CSS && CSS.highlights) {
-    for (const name of ['cockpit-markup', 'cockpit-markup-wanted', 'cockpit-markup-skipped']) { CSS.highlights.delete(name); }
-  }
-  return 0;
   """#
 }

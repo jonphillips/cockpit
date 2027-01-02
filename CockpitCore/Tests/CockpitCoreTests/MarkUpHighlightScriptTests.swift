@@ -105,6 +105,17 @@ struct MarkUpHighlightScriptTests {
     #expect(try await starts(in: view) == ["Heart", " and own a pan."])
   }
 
+  @Test("Words on either side of a block or line break are still whole words, and a drop cap stays in its word")
+  func minified() async throws {
+    let (view, loader) = await load(
+      "<html><body><p>Radio Bakery</p><p>is near Welcome Home<br>and <b>Metro</b>graph.</p>"
+        + "<table><tr><td>Noble Street</td><td>Coffee</td></tr></table>"
+        + "<p><span style='float:left'>C</span>ast iron</p></body></html>")
+    _ = loader
+    let marks = [["Radio Bakery"], ["Welcome Home"], ["Metrograph"], ["Noble Street"], ["Coffee"], ["Cast iron"]]
+    #expect(try await run(MarkUpHighlightScript.paint, marks, in: view) == 6)
+  }
+
   @Test("A hidden mark still holds its place, so the next one doesn't move")
   func hiddenKeepsPlace() async throws {
     let (view, loader) = await load("<html><body><p>pan one</p><p>skip this</p><p>pan two</p></body></html>")
