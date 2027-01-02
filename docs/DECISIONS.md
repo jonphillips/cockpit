@@ -1986,6 +1986,33 @@ Brief: `docs/efforts/archive/one-line-capture.md`.
 
 ---
 
+## 50. Recommendations are marked inside the original newsletter, when Jon asks — RESOLVED when its plan PR merges (2027-01-01, Jon)
+
+**Evidence.** Jon wants to read a newsletter as it was made and see what's worth having marked where it sits. Pulled out into a list, the recommendations lose
+their pictures, their words and their place on the page. Research on what he picks belongs in a chat he already pays for.
+
+**Decision.**
+
+- **Mark Up is one tap on one article.** A paid model names the recommendations in the article's own words. Cockpit finds those words on the page and marks
+  them. Words that aren't on the page are never marked.
+- **The original doesn't change (amends §25 and §47).** "Cockpit never paints a highlight into an email" becomes: never unless Jon asks, and never by changing the
+  email. The marks are a layer over it, and he can hide them.
+- **Jon decides, in place.** Want keeps a Find, Skip clears the mark. Nothing becomes a Find, a note or Personal Knowledge because a model marked it.
+- **It uses the paid model, never the on-device one,** and shows what each article cost. This is a deliberate tap, so the rule that
+  routine fetch stays off paid models (2026-09-23) stands.
+- **Research happens in a chat, on his picks only.** The answers come back staged, and his tap is the only thing that saves them (amends §47's "read, not write").
+- **Personal, transactional and unclassified mail is never sent.**
+
+**Why not something else.** A chat that reads his newsletters through a connection: it opens his mail, and every newsletter would need a round trip before he could
+read it. An annotated second column: a bigger build for commentary he hasn't asked for. Marking everything on arrival: it pays for newsletters he won't
+read. One record per thing across newsletters: the universal catalog §4 of APP-FAMILY-INTERACTION rules out.
+
+**Still out.** A shopping app, relevance scores, rating sources, marks on RSS articles.
+
+Brief: `docs/efforts/mark-up.md`.
+
+---
+
 # Deliberately deferred decisions
 
 These are **not unresolved blockers**. They should wait for implementation/use evidence.
