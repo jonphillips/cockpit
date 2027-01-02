@@ -10,4 +10,7 @@ Open bugs, one line each, until a fix or a brief takes them (jon-platform `docs/
 - **Flaky test:** the `CockpitMCP` test process exited partway once (the architect's verify of #218, 2027-01-01), with four tests unfinished, none named as failing and no crash
   report. It then passed 27 runs in a row, and 25 on main. If it happens again, keep the log.
 
+- **Flaky test:** `GmailIngestionTests.readStateServiceMutatesMirrorQuietly` failed once on CI (main at #218, 2027-01-01; green on rerun). No unread call
+  was recorded after `markUnread()`, likely because the model's row still read unread; not confirmed.
+
 The 13 left from the [2026-12-29 bug hunt](reviews/2026-12-29-bug-hunt.md) were fixed by [before-sync](efforts/archive/before-sync.md).
