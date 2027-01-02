@@ -73,10 +73,13 @@ public enum MarkUpHighlightScript {
     }
     return -1;
   };
-  const ranges = [];
+  const states = typeof decisions === 'undefined' ? [] : decisions;
+  const byState = { undecided: [], wanted: [], skipped: [] };
+  const located = [];
   let cursor = 0;
   let found = 0;
-  for (const quotes of marks) {
+  for (const [markIndex, quotes] of marks.entries()) {
+    const state = byState[states[markIndex]] ? states[markIndex] : 'undecided';
     let from = cursor;
     quotes.forEach((quote, index) => {
       const needle = norm(quote);
@@ -86,27 +89,38 @@ public enum MarkUpHighlightScript {
       const range = new Range();
       range.setStart(nodes[at], offsets[at]);
       range.setEnd(nodes[last], offsets[last] + 1);
-      ranges.push(range);
+      byState[state].push(range);
+      located.push({ mark: markIndex, range });
       from = last + 1;
       // A thing's later mentions don't move where the next thing is looked for.
       if (index === 0) cursor = from;
       found++;
     });
   }
+  window.__cockpitMarkRanges = located;
   const sheet = window.__cockpitMarkSheet || (window.__cockpitMarkSheet = new CSSStyleSheet());
   sheet.replaceSync(
     '::highlight(cockpit-markup) { background-color: rgba(255, 204, 0, 0.38); color: inherit; }' +
-    '@media (prefers-color-scheme: dark) { ::highlight(cockpit-markup) { background-color: rgba(255, 214, 10, 0.34); } }');
+    '::highlight(cockpit-markup-wanted) { background-color: rgba(52, 199, 89, 0.42); color: inherit; }' +
+    '::highlight(cockpit-markup-skipped) { background-color: rgba(142, 142, 147, 0.26); color: inherit; }' +
+    '@media (prefers-color-scheme: dark) { ::highlight(cockpit-markup) { background-color: rgba(255, 214, 10, 0.34); }' +
+    ' ::highlight(cockpit-markup-wanted) { background-color: rgba(48, 209, 88, 0.40); }' +
+    ' ::highlight(cockpit-markup-skipped) { background-color: rgba(152, 152, 157, 0.30); } }');
   if (!document.adoptedStyleSheets.includes(sheet)) {
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   }
-  if (ranges.length === 0) { CSS.highlights.delete('cockpit-markup'); return 0; }
-  CSS.highlights.set('cockpit-markup', new Highlight(...ranges));
+  for (const [state, list] of Object.entries(byState)) {
+    const name = state === 'undecided' ? 'cockpit-markup' : 'cockpit-markup-' + state;
+    if (list.length === 0) { CSS.highlights.delete(name); } else { CSS.highlights.set(name, new Highlight(...list)); }
+  }
   return found;
   """#
 
   public static let clear = #"""
-  if (window.CSS && CSS.highlights) { CSS.highlights.delete('cockpit-markup'); }
+  window.__cockpitMarkRanges = [];
+  if (window.CSS && CSS.highlights) {
+    for (const name of ['cockpit-markup', 'cockpit-markup-wanted', 'cockpit-markup-skipped']) { CSS.highlights.delete(name); }
+  }
   return 0;
   """#
 }

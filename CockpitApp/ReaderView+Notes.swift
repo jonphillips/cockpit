@@ -92,6 +92,9 @@ extension ReaderView {
     } openLink: {
       openLink($0)
     }
+    webView.setMarkTap(owner: contentPieceID) { index, rect in
+      readerModel.markTapped(index: index, rect: rect)
+    }
   }
 
   func clearSelectionActions() {

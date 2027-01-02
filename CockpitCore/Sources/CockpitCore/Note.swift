@@ -107,13 +107,24 @@ public enum NoteOperations {
   public static func keepFind(name: String, kind: String, passage: String?, source: NoteSource,
     linkURL: String? = nil, noteID: UUID, at date: Date, in db: Database) throws -> PendingFind.ID {
     let text = NoteText(passage: passage, words: nil)
-    guard let pieceID = source.contentPieceID,
-      !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+    guard let pieceID = source.contentPieceID else { throw NoteFailure.empty }
+    let id = try keepOrJoinFind(
+      name: name, kind: kind, descriptor: text?.passage ?? "", pieceID: pieceID, pageURL: source.url,
+      linkURL: linkURL, hints: nil, in: db)
+    if let text { try add(text, source: source, findID: id, linkURL: linkURL, id: noteID, at: date, in: db) }
+    return id
+  }
+
+  /// Keeps a Find confirmed, joining one already kept for this piece by the same kind and name. Shared by
+  /// Keep as Find and Mark Up's Want, so both meet the same Find. It writes no note.
+  static func keepOrJoinFind(name: String, kind: String, descriptor: String, pieceID: ContentPiece.ID,
+    pageURL: String?, linkURL: String?, hints: String?, in db: Database) throws -> PendingFind.ID {
+    guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       !kind.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NoteFailure.empty }
     let normalize = ContentIdentity.normalizeText
     let matches = try PendingFind.where { $0.contentPieceID.eq(pieceID) }.order { $0.id }.fetchAll(db)
       .filter { normalize($0.kind) == normalize(kind) && normalize($0.name) == normalize(name) }
-    let findURL = linkURL ?? source.url
+    let findURL = linkURL ?? pageURL
     let derivedID = PendingFindOperations.id(kind: kind, name: name, sourceURL: findURL, for: pieceID)
     // A dismissed Find is restored only when nothing else matches.
     let live = matches.filter { $0.state != .dismissed }
@@ -125,17 +136,16 @@ public enum NoteOperations {
       try PendingFindOperations.confirm(id, in: db)
     } else {
       try PendingFind.insert { PendingFind.Draft(PendingFind(id: id, contentPieceID: pieceID,
-        kind: kind, name: name, descriptor: text?.passage ?? "", rationale: "", sourceURL: findURL,
+        kind: kind, name: name, descriptor: descriptor, rationale: "", sourceURL: findURL, hints: hints,
         state: .confirmed)) }.execute(db)
     }
     let existingHasChosenLink = try existing.map { find in
       try Note.where { $0.findID.eq(id) }.fetchAll(db).contains { $0.linkURL == find.sourceURL && $0.linkURL != nil }
     } ?? false
     if let existing, let findURL,
-      existing.sourceURL == nil || (samePageAddress(existing.sourceURL, source.url) && !existingHasChosenLink) {
+      existing.sourceURL == nil || (samePageAddress(existing.sourceURL, pageURL) && !existingHasChosenLink) {
       try PendingFind.find(id).update { $0.sourceURL = #bind(findURL) }.execute(db)
     }
-    if let text { try add(text, source: source, findID: id, linkURL: linkURL, id: noteID, at: date, in: db) }
     return id
   }
 

@@ -13,6 +13,13 @@ final class EmailSelectionWebView: WKWebView {
   private var selectionAction: ((ReaderSelectionAction, PageSelection) -> Void)?
   private var selectionFailure: ((String) -> Void)?
   private var linkAction: ((URL) -> Void)?
+  private var markTapAction: ((Int, CGRect) -> Void)?
+  private var touchTracker: UILongPressGestureRecognizer?
+  private var touchStart: (time: TimeInterval, point: CGPoint)?
+  /// Where the last touch began, so a tapped link can tell whether it landed on a mark.
+  private(set) var lastTouch: CGPoint?
+  /// Whether the page has any painted marks to hit.
+  var hasPaintedMarks = false
 
   func setSelectionActions(
     owner: UUID, action: @escaping (ReaderSelectionAction, PageSelection) -> Void, failure: @escaping (String) -> Void,
@@ -39,6 +46,57 @@ final class EmailSelectionWebView: WKWebView {
     selectionAction = nil
     selectionFailure = nil
     linkAction = nil
+    markTapAction = nil
+  }
+
+  /// Reports a tap that lands on a painted mark, by its place in the painted list and its rectangle on the page.
+  func setMarkTap(owner: UUID, action: @escaping (Int, CGRect) -> Void) {
+    guard selectionOwner == owner else { return }
+    markTapAction = action
+    guard touchTracker == nil else { return }
+    let tracker = UILongPressGestureRecognizer(target: self, action: #selector(touchChanged(_:)))
+    tracker.minimumPressDuration = 0
+    tracker.allowableMovement = 10
+    tracker.cancelsTouchesInView = false
+    tracker.delegate = self
+    addGestureRecognizer(tracker)
+    touchTracker = tracker
+  }
+
+  @objc private func touchChanged(_ tracker: UILongPressGestureRecognizer) {
+    switch tracker.state {
+    case .began:
+      let point = tracker.location(in: self)
+      touchStart = (ProcessInfo.processInfo.systemUptime, point)
+      lastTouch = point
+    case .ended:
+      // A quick touch that stayed put is a tap. A link's tap reaches the same card through `openLinkUnlessMark`.
+      guard let start = touchStart, ProcessInfo.processInfo.systemUptime - start.time < 0.5 else { return }
+      Task { _ = await reportMarkHit(at: start.point) }
+    default:
+      break
+    }
+  }
+
+  /// True, and the card opens, when the point is on a painted mark.
+  func reportMarkHit(at point: CGPoint?) async -> Bool {
+    guard hasPaintedMarks, let point, let markTapAction else { return false }
+    let result = try? await callAsyncJavaScript(
+      MarkUpHighlightScript.hit, arguments: ["x": point.x, "y": point.y, "width": bounds.width],
+      in: nil, contentWorld: .defaultClient)
+    guard let hit = result as? [String: Any], let index = hit["mark"] as? Int else { return false }
+    let number = { (key: String) in (hit[key] as? Double) ?? 0 }
+    markTapAction(index, CGRect(x: number("x"), y: number("y"), width: number("width"), height: number("height")))
+    return true
+  }
+
+  /// A marked link shows its card, not the page; any other link goes where it always did.
+  func openLinkUnlessMark(_ url: URL, open: @escaping @MainActor (URL) -> Void) {
+    guard hasPaintedMarks else { return open(url) }
+    Task {
+      if await reportMarkHit(at: lastTouch) { return }
+      open(url)
+    }
   }
 
   override func buildMenu(with builder: any UIMenuBuilder) {
@@ -66,4 +124,10 @@ final class EmailSelectionWebView: WKWebView {
       }
     }
   }
+}
+
+extension EmailSelectionWebView: UIGestureRecognizerDelegate {
+  nonisolated func gestureRecognizer(
+    _ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+  ) -> Bool { true }
 }

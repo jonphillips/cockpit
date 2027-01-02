@@ -44,6 +44,9 @@ public final class ContentPieceReaderModel {
   var preparedKeptPage: PreparedKeptPage?
   public internal(set) var markUpRun: ArticleMarkUp?
   public internal(set) var marks: [ArticleMark] = []
+  public var showsSkippedMarks = false
+  public internal(set) var markCard: MarkCard?
+  public internal(set) var markFocus: MarkFocus?
   @ObservationIgnored let markUpRuns: MarkUpRuns
 
   public init(

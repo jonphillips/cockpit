@@ -76,7 +76,9 @@ extension ReaderView {
           zoomAdjustmentStep: readerModel.emailZoomAdjustmentStep,
           isZoomPreferenceLoaded: readerModel.isEmailZoomPreferenceLoaded,
           magnify: handleEmailMagnification,
-          markQuotes: readerModel.markQuotes
+          markQuotes: readerModel.markQuotes,
+          markDecisions: readerModel.markDecisions,
+          markModel: readerModel
         )
         .readerEmailColumn(width: emailColumnWidth, kind: emailPresentationKind)
 
