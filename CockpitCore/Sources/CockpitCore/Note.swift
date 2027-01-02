@@ -134,6 +134,13 @@ public enum NoteOperations {
     // A refreshed Find can carry a new name under the ID its old one derived.
     if try PendingFind.find(id).fetchOne(db) != nil {
       try PendingFindOperations.confirm(id, in: db)
+      // Joining keeps what the Find already had and adds what it lacked.
+      if let existing, existing.hints == nil, let hints {
+        try PendingFind.find(id).update { $0.hints = #bind(hints) }.execute(db)
+      }
+      if let existing, existing.descriptor.isEmpty, !descriptor.isEmpty {
+        try PendingFind.find(id).update { $0.descriptor = #bind(descriptor) }.execute(db)
+      }
     } else {
       try PendingFind.insert { PendingFind.Draft(PendingFind(id: id, contentPieceID: pieceID,
         kind: kind, name: name, descriptor: descriptor, rationale: "", sourceURL: findURL, hints: hints,

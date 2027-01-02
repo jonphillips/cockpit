@@ -6,7 +6,7 @@ extension MarkUpHighlightScript {
   /// reads the ranges `paint` left behind.
   public static let hit = #"""
   const k = width > 0 ? window.innerWidth / width : 1;
-  const px = x * k, py = y * k, slop = 4;
+  const px = x * k, py = y * k, slop = 0;
   for (const entry of (window.__cockpitMarkRanges || [])) {
     for (const r of entry.range.getClientRects()) {
       if (px >= r.left - slop && px <= r.right + slop && py >= r.top - slop && py <= r.bottom + slop) {

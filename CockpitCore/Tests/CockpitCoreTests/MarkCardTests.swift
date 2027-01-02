@@ -191,10 +191,9 @@ struct MarkCardTests {
     let ids = try await seed()
     let model = try await reader()
     await model.decideMark(.skip, id: ids[0])
-    expectNoDifference(model.markQuotes, [["Noble Street"], ["good knife"]])
+    expectNoDifference(model.markDecisions, ["hidden", "undecided", "undecided"])
     #expect(model.hasSkippedMarks)
     model.showsSkippedMarks = true
-    expectNoDifference(model.markQuotes.count, 3)
     expectNoDifference(model.markDecisions, ["skipped", "undecided", "undecided"])
   }
 
@@ -206,13 +205,11 @@ struct MarkCardTests {
     await model.decideMark(.want, id: ids[0])
     await model.decideMark(.skip, id: ids[2])
     expectNoDifference(model.markBarText, "2 marked · 1 wanted")
-    model.stepMark(1)
-    expectNoDifference(model.markFocus?.index, 0)
-    model.stepMark(1)
-    expectNoDifference(model.markFocus?.index, 1)
-    model.stepMark(1)
-    expectNoDifference(model.markFocus?.index, 0)
+    for expected in [0, 1, 2, 0] {
+      model.stepMark(1)
+      expectNoDifference(model.markFocus?.index, expected)
+    }
     model.stepMark(-1)
-    expectNoDifference(model.markFocus?.index, 1)
+    expectNoDifference(model.markFocus?.index, 2)
   }
 }

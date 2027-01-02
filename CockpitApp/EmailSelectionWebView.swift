@@ -71,7 +71,9 @@ final class EmailSelectionWebView: WKWebView {
       lastTouch = point
     case .ended:
       // A quick touch that stayed put is a tap. A link's tap reaches the same card through `openLinkUnlessMark`.
-      guard let start = touchStart, ProcessInfo.processInfo.systemUptime - start.time < 0.5 else { return }
+      let end = tracker.location(in: self)
+      guard let start = touchStart, ProcessInfo.processInfo.systemUptime - start.time < 0.5,
+        hypot(end.x - start.point.x, end.y - start.point.y) < 10 else { return }
       Task { _ = await reportMarkHit(at: start.point) }
     default:
       break
@@ -93,8 +95,11 @@ final class EmailSelectionWebView: WKWebView {
   /// A marked link shows its card, not the page; any other link goes where it always did.
   func openLinkUnlessMark(_ url: URL, open: @escaping @MainActor (URL) -> Void) {
     guard hasPaintedMarks else { return open(url) }
+    // Only a touch goes with this activation; a keyboard's link activation has none.
+    let point = lastTouch
+    lastTouch = nil
     Task {
-      if await reportMarkHit(at: lastTouch) { return }
+      if await reportMarkHit(at: point) { return }
       open(url)
     }
   }

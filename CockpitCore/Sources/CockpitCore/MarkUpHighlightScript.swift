@@ -74,7 +74,7 @@ public enum MarkUpHighlightScript {
     return -1;
   };
   const states = typeof decisions === 'undefined' ? [] : decisions;
-  const byState = { undecided: [], wanted: [], skipped: [] };
+  const byState = { undecided: [], wanted: [], skipped: [], hidden: [] };
   const located = [];
   let cursor = 0;
   let found = 0;
@@ -89,6 +89,8 @@ public enum MarkUpHighlightScript {
       const range = new Range();
       range.setStart(nodes[at], offsets[at]);
       range.setEnd(nodes[last], offsets[last] + 1);
+      // A hidden mark still takes its place in the search, so the others stay where they were.
+      if (state === 'hidden') return;
       byState[state].push(range);
       located.push({ mark: markIndex, range });
       from = last + 1;
@@ -110,6 +112,7 @@ public enum MarkUpHighlightScript {
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   }
   for (const [state, list] of Object.entries(byState)) {
+    if (state === 'hidden') continue;
     const name = state === 'undecided' ? 'cockpit-markup' : 'cockpit-markup-' + state;
     if (list.length === 0) { CSS.highlights.delete(name); } else { CSS.highlights.set(name, new Highlight(...list)); }
   }
