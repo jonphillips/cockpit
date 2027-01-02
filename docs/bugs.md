@@ -14,3 +14,6 @@ Open bugs, one line each, until a fix or a brief takes them (jon-platform `docs/
   was recorded after `markUnread()`, likely because the model's row still read unread; not confirmed.
 
 The 13 left from the [2026-12-29 bug hunt](reviews/2026-12-29-bug-hunt.md) were fixed by [before-sync](efforts/archive/before-sync.md).
+- **hand-off-cancel:** Hand Off records the handoff when the preview opens, so a cancelled preview still lets stage_find_results accept that reference (CockpitCore FindChat.swift handOff). (found in #221, 2027-01-02)
+- **helper-newest-export:** stage_find_results checks references against the newest export only, so after another device exports, a reference handed off elsewhere is rejected though Paste accepts it (CockpitMCP WriteTools.swift). (found in #221, 2027-01-02)
+- **hand-off-subset:** Finds has single selection, so Hand Off sends one Find or all saved Finds, never a chosen subset (PendingFindListView.swift). (found in #221, 2027-01-02)
