@@ -34,7 +34,7 @@ public enum HTMLText {
     return normalized.nilIfEmpty
   }
 
-  private static func decodeHTMLEntities(in text: String) -> String {
+  static func decodeHTMLEntities(in text: String) -> String {
     var decoded = ""
     var index = text.startIndex
     while index < text.endIndex {

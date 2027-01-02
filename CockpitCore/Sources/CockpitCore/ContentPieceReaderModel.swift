@@ -13,6 +13,7 @@ public final class ContentPieceReaderModel {
   @ObservationIgnored @Dependency(\.date.now) var now
   @ObservationIgnored @Dependency(\.modelClient) var modelClient
   @ObservationIgnored @Dependency(\.apiKeyStore) var apiKeyStore
+  @ObservationIgnored @Dependency(\.markUpModelClient) var markUpModelClient
   @ObservationIgnored @Dependency(\.frontierPreferenceStore) var preferenceStore
   @ObservationIgnored @Dependency(\.emailZoomPreferenceStore) var emailZoomPreferenceStore
   @ObservationIgnored @Dependency(\.gmailDispositionClient) var dispositionClient
@@ -41,12 +42,16 @@ public final class ContentPieceReaderModel {
   public internal(set) var emailZoomAdjustmentStep = 0
   public internal(set) var isEmailZoomPreferenceLoaded = false
   var preparedKeptPage: PreparedKeptPage?
+  public internal(set) var markUpRun: ArticleMarkUp?
+  public internal(set) var marks: [ArticleMark] = []
+  @ObservationIgnored let markUpRuns: MarkUpRuns
 
   public init(
     contentPieceID: ContentPiece.ID,
     matchedPersonalKnowledgeClaimID: PersonalKnowledgeClaim.ID? = nil,
-    dispositionQueue: GmailDispositionQueue = .shared
+    dispositionQueue: GmailDispositionQueue = .shared, markUpRuns: MarkUpRuns = .shared
   ) {
+    self.markUpRuns = markUpRuns
     self.contentPieceID = contentPieceID
     self.dispositionQueue = dispositionQueue
     _content = CockpitFetch(wrappedValue: .init(), ContentPieceReaderRequest(contentPieceID: contentPieceID))

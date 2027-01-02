@@ -62,6 +62,9 @@ extension ReaderView {
         )
         .readerEmailColumn(width: emailColumnWidth)
 
+        MarkUpNotice(model: readerModel)
+          .readerEmailColumn(width: emailColumnWidth)
+
         ReaderBodyView(
           contentPieceID: contentPieceID,
           presentation: readerModel.bodyPresentation,
@@ -72,7 +75,8 @@ extension ReaderView {
           emailZoom: currentEmailZoom,
           zoomAdjustmentStep: readerModel.emailZoomAdjustmentStep,
           isZoomPreferenceLoaded: readerModel.isEmailZoomPreferenceLoaded,
-          magnify: handleEmailMagnification
+          magnify: handleEmailMagnification,
+          markQuotes: readerModel.markQuotes
         )
         .readerEmailColumn(width: emailColumnWidth, kind: emailPresentationKind)
 

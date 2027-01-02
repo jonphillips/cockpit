@@ -232,6 +232,7 @@ enum CockpitMigrations {
     migrator.registerMigration("One line capture note link") { db in
       try #sql("ALTER TABLE notes ADD COLUMN linkURL TEXT").execute(db)
     }
+    registerMarkUp(in: &migrator)
     return migrator
   }
 }
