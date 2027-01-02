@@ -1,7 +1,3 @@
-# Next Up — Hand off the picks, and take the answers back
+# Next Up — nothing dispatched
 
-**Slices:** effort `mark-up` · S3 (one PR)
-**Briefs:** [mark-up.md](efforts/mark-up.md) § Dispatch 3; DECISIONS §50; jon-platform ADR-0007 D3
-**Done when:** per the brief
-**Owed:** see [device-passes.md](device-passes.md)
-**Notes:** Builds on S2's Want and Skip (`articleMarks.decision`, `findID`).
+Nothing dispatched.

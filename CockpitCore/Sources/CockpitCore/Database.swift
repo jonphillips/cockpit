@@ -233,6 +233,7 @@ enum CockpitMigrations {
       try #sql("ALTER TABLE notes ADD COLUMN linkURL TEXT").execute(db)
     }
     registerMarkUp(in: &migrator)
+    registerFindChat(in: &migrator)
     return migrator
   }
 }

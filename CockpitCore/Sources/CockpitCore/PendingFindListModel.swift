@@ -11,7 +11,7 @@ public final class PendingFindListModel {
   @ObservationIgnored @Dependency(\.defaultDatabase) var database
   @ObservationIgnored @Dependency(\.gmailDispositionClient) private var dispositionClient
   @ObservationIgnored @Dependency(\.findReferralHandoffClient) private var findReferralClient
-  @ObservationIgnored @Dependency(\.date.now) private var now
+  @ObservationIgnored @Dependency(\.date.now) var now
   @ObservationIgnored @Dependency(\.uuid) private var uuid
   @ObservationIgnored @CockpitFetch(PendingFindListRequest()) public var content = .init()
   public private(set) var showDismissed = false
@@ -22,6 +22,7 @@ public final class PendingFindListModel {
   public var errorTitle = "Couldn't Send Find"
   public var browser: BrowserModel?
   public var sendPlace: SendPlaceModel?
+  public var chatShare: FindChatShare?
   public private(set) var sendingFindIDs: Set<PendingFind.ID> = []
   public private(set) var strandedReferrals: [PendingFind.ID: FindReferralStrand] = [:]
   private var isRefreshingHandoff = false

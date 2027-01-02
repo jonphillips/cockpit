@@ -2009,7 +2009,7 @@ read. One record per thing across newsletters: the universal catalog §4 of APP-
 
 **Still out.** A shopping app, relevance scores, rating sources, marks on RSS articles.
 
-Brief: `docs/efforts/mark-up.md`.
+Brief: `docs/efforts/archive/mark-up.md`.
 
 ---
 

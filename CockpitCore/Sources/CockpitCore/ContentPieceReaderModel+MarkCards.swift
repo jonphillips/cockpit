@@ -68,4 +68,22 @@ extension ContentPieceReaderModel {
     guard let next else { return }
     markFocus = MarkFocus(index: next, serial: (markFocus?.serial ?? 0) + 1)
   }
+
+  public var hasWantedMarks: Bool { marks.contains { $0.decision == .wanted } }
+
+  /// Hand Off in the mark bar: the wanted marks' Finds, as text for a chat.
+  public func handOffWanted() async {
+    let pieceID = contentPieceID
+    let date = now
+    do {
+      let handoff = try await database.write { db in
+        let ids = try FindChatOperations.wantedFindIDs(pieceID: pieceID, in: db)
+        return try FindChatOperations.handOff(ids, at: date, in: db)
+      }
+      chatShare = FindChatShare(text: handoff.text, count: handoff.references.count)
+    } catch is CancellationError {
+    } catch {
+      errorMessage = error.localizedDescription
+    }
+  }
 }

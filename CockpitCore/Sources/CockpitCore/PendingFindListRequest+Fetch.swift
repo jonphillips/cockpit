@@ -40,6 +40,14 @@ extension PendingFindListRequest {
         streamIDs: streamIDs, streams: streams, routing: routing, todayOfferIDs: todayOfferIDs)
     }
     value.rows = value.rows.filter { showDismissed || $0.section != .dismissed }.sorted(by: rowOrder)
+    let finds = Dictionary(uniqueKeysWithValues: selections.map { ($0.id, $0) })
+    value.chatAnswers = try FindChatAnswer.all.fetchAll(db).compactMap { answer in
+      finds[answer.findID].map { find in
+        ChatAnswer(
+          findID: answer.findID, findName: find.name, kind: find.kind, how: answer.how, shop: answer.shop,
+          address: answer.address, url: answer.url, price: answer.price, stagedAt: answer.stagedAt)
+      }
+    }.sorted { ($0.stagedAt, $0.findID.uuidString) > ($1.stagedAt, $1.findID.uuidString) }
     return value
   }
 

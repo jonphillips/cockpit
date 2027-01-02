@@ -57,11 +57,14 @@ public struct CockpitChatExport: Codable, Equatable, Sendable {
     public var kind: String
     /// Nil when only the name and kind may leave the device.
     public var details: Details?
+    /// Set only for a Find Jon handed to a chat: the reference `stage_find_results` must answer with.
+    public var reference: String?
 
-    public init(name: String, kind: String, details: Details? = nil) {
+    public init(name: String, kind: String, details: Details? = nil, reference: String? = nil) {
       self.name = name
       self.kind = kind
       self.details = details
+      self.reference = reference
     }
   }
 

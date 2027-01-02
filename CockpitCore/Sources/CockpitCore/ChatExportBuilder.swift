@@ -8,6 +8,8 @@ public enum ChatExportBuilder {
     let notes = try Note.fetchAll(db)
     let finds = try PendingFind.fetchAll(db).filter { $0.state == .confirmed || $0.state == .onErrandList }
     let evidence = try ChatExportEvidence(notes: notes, finds: finds, in: db)
+    let references = Dictionary(
+      try FindChatHandoff.all.fetchAll(db).map { ($0.findID, $0.reference) }, uniquingKeysWith: { first, _ in first })
     return CockpitChatExport(
       generatedAt: generatedAt,
       device: device,
@@ -16,7 +18,7 @@ public enum ChatExportBuilder {
         .compactMap { exported($0, evidence: evidence) },
       finds: finds
         .sorted { ($0.name.lowercased(), $0.id.uuidString) < ($1.name.lowercased(), $1.id.uuidString) }
-        .map { exported($0, evidence: evidence) },
+        .map { exported($0, evidence: evidence, reference: references[$0.id]) },
       knowledge: try currentClaims(in: db))
   }
 
@@ -40,9 +42,12 @@ public enum ChatExportBuilder {
       sourceURL: isMail ? nil : ChatExportText.webURL(note.sourceURL))
   }
 
-  private static func exported(_ find: PendingFind, evidence: ChatExportEvidence) -> CockpitChatExport.Find {
+  private static func exported(
+    _ find: PendingFind, evidence: ChatExportEvidence, reference: String?
+  ) -> CockpitChatExport.Find {
     var value = CockpitChatExport.Find(
-      name: ChatExportText.scrubbed(find.name) ?? "", kind: ChatExportText.scrubbed(find.kind) ?? "")
+      name: ChatExportText.scrubbed(find.name) ?? "", kind: ChatExportText.scrubbed(find.kind) ?? "",
+      reference: reference)
     guard let piece = evidence.pieces[find.contentPieceID], evidence.allowsDetails(of: find, on: piece)
     else { return value }
     let isMail = evidence.isMail(piece)

@@ -48,6 +48,9 @@ struct PendingFindListRow: View {
           Task { await model.dismiss(row.id) }
         }
       }
+      if row.state == .confirmed {
+        Button("Hand Off", systemImage: "square.and.arrow.up") { Task { await model.handOff([row.id]) } }
+      }
       if row.state == .confirmed || row.state == .pending {
         if model.sendPlaceOffer(for: row).isOffered {
           Button("Send Place…", systemImage: "mappin.and.ellipse") { model.sendPlaceTapped(row) }

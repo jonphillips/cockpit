@@ -10,12 +10,14 @@ let package = Package(
   dependencies: [
     .package(path: "../CockpitCore"),
     .package(path: "../../jon-platform/packages/ChatAccessKit"),
+    .package(path: "../../jon-platform/packages/LLMHandoffKit"),
     .package(path: "../../jon-platform/packages/MCPServerKit"),
   ],
   targets: [
     .target(name: "CockpitMCPServer", dependencies: [
       .product(name: "CockpitCore", package: "CockpitCore"),
       .product(name: "ChatAccessKit", package: "ChatAccessKit"),
+      .product(name: "LLMHandoffKit", package: "LLMHandoffKit"),
       .product(name: "MCPServerKit", package: "MCPServerKit"),
     ]),
     .testTarget(name: "CockpitMCPTests", dependencies: [
