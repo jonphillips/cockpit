@@ -104,5 +104,64 @@ struct MarkUpHighlightScriptTests {
     #expect(try await painted(in: view) == ["Heart", "pan"])
     #expect(try await starts(in: view) == ["Heart", " and own a pan."])
   }
+
+  @Test("Words on either side of a block or line break are still whole words, and a drop cap stays in its word")
+  func minified() async throws {
+    let (view, loader) = await load(
+      "<html><body><p>Radio Bakery</p><p>is near Welcome Home<br>and <b>Metro</b>graph.</p>"
+        + "<table><tr><td>Noble Street</td><td>Coffee</td></tr></table>"
+        + "<p><span style='float:left'>C</span>ast iron</p></body></html>")
+    _ = loader
+    let marks = [["Radio Bakery"], ["Welcome Home"], ["Metrograph"], ["Noble Street"], ["Coffee"], ["Cast iron"]]
+    #expect(try await run(MarkUpHighlightScript.paint, marks, in: view) == 6)
+  }
+
+  @Test("A hidden mark still holds its place, so the next one doesn't move")
+  func hiddenKeepsPlace() async throws {
+    let (view, loader) = await load("<html><body><p>pan one</p><p>skip this</p><p>pan two</p></body></html>")
+    _ = loader
+    let found = try await view.callAsyncJavaScript(
+      MarkUpHighlightScript.paint, arguments: ["marks": [["skip"], ["pan"]], "decisions": ["hidden", "undecided"]],
+      in: nil, contentWorld: .defaultClient)
+    #expect((found as? Int) == 1)
+    #expect(try await starts(in: view) == ["pan two"])
+  }
+
+  @Test("Each decision paints its own highlight, and a tap finds the mark under it")
+  func decisionsAndHits() async throws {
+    let (view, loader) = await load(html)
+    _ = loader
+    let found = try await view.callAsyncJavaScript(
+      MarkUpHighlightScript.paint,
+      arguments: ["marks": [["Cast Iron Pan"], ["pan"]], "decisions": ["wanted", "skipped"]],
+      in: nil, contentWorld: .defaultClient)
+    #expect((found as? Int) == 2)
+    let names = try await view.callAsyncJavaScript(
+      "return ['cockpit-markup', 'cockpit-markup-wanted', 'cockpit-markup-skipped'].map(n => CSS.highlights.has(n));",
+      arguments: [:], in: nil, contentWorld: .defaultClient)
+    #expect((names as? [Bool]) == [false, true, true])
+    // The rectangle of the second mark, read back from the page, is where a tap lands on it.
+    let rect = try await view.callAsyncJavaScript(
+      "const r = [...CSS.highlights.get('cockpit-markup-skipped')][0].getBoundingClientRect(); return [r.left + 2, r.top + 2];",
+      arguments: [:], in: nil, contentWorld: .defaultClient) as? [Double] ?? []
+    let width = Double(view.frame.width)
+    let hit = try await view.callAsyncJavaScript(
+      MarkUpHighlightScript.hit, arguments: ["x": rect[0], "y": rect[1], "width": width],
+      in: nil, contentWorld: .defaultClient) as? [String: Any]
+    #expect((hit?["mark"] as? Int) == 1)
+    let miss = try await view.callAsyncJavaScript(
+      MarkUpHighlightScript.hit, arguments: ["x": 399.0, "y": 399.0, "width": width],
+      in: nil, contentWorld: .defaultClient)
+    #expect(miss is NSNull || miss == nil)
+    let located = try await view.callAsyncJavaScript(
+      MarkUpHighlightScript.locate, arguments: ["index": 1, "width": width],
+      in: nil, contentWorld: .defaultClient) as? [String: Any]
+    #expect(located?["y"] != nil)
+    _ = try await run(MarkUpHighlightScript.clear, [], in: view)
+    let after = try await view.callAsyncJavaScript(
+      MarkUpHighlightScript.hit, arguments: ["x": rect[0], "y": rect[1], "width": width],
+      in: nil, contentWorld: .defaultClient)
+    #expect(after is NSNull || after == nil)
+  }
 }
 #endif

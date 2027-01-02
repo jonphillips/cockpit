@@ -33,6 +33,7 @@ gates stay, feel gates lapse into daily use, and files are the architect's (jon-
 - **one-line-capture Dispatch 2 (one PR):** (feel) iPad. Open "68 habits to pick up (or drop) in 2027" in Library → headings, links and pictures, with no "Give gift" or counts at the top. Check it in dark mode. ([brief](efforts/archive/one-line-capture.md))
 - **one-line-capture Dispatch 3 (one PR):** (risk) iPad. On a restaurant Find, tap Send Place, pick the match, and choose Bright Lights → its Add sheet opens with that place. Repeat with Galavant. ([brief](efforts/archive/one-line-capture.md))
 - **mark-up S1 (one PR):** (risk) iPad. Open a Feed Me issue → Capture → Mark Up → marks appear in place within about 20 seconds and the layout doesn't move. Change the text size → the marks are still on the right words. Check dark mode. ([brief](efforts/mark-up.md))
+- **mark-up S2 (one PR):** (feel) iPad. Tap a marked link → the card opens, not the page. Want one and Skip one → the first changes color, the second clears, and the wanted one is in Finds. ([brief](efforts/mark-up.md))
 
 ## Held and setup
 

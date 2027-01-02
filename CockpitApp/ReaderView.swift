@@ -72,10 +72,10 @@ struct ReaderView: View {
     .onAppear { configureSelectionActions() }
     .onDisappear { clearSelectionActions() }
     .task { await readerAppeared() }
-    .task(id: readerModel.markUpRevision) { await readerModel.loadMarkUp() }
     .task(id: readerModel.row?.keptPage) { await readerModel.prepareKeptPage() }
     .task { await notesModel.searchChanged() }
     .safeAreaInset(edge: .bottom) { readerFindNotice }
+    .markBar(model: model, store: originalWebViewStore)
     .sheet(item: $noteSheet) { sheet in
       switch sheet {
       case .list:

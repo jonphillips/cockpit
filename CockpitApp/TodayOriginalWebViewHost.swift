@@ -53,8 +53,15 @@ final class TodayOriginalWebViewCoordinator: NSObject, WKNavigationDelegate, WKU
     guard let url = EmailLinkPolicy.externalURL(
       for: action.request.url, isUserActivated: action.navigationType == .linkActivated)
     else { return }
-    if let reader = webView as? EmailSelectionWebView, reader.openLink(url) { return }
-    UIApplication.shared.open(url)
+    let open: @MainActor (URL) -> Void = { url in
+      if let reader = webView as? EmailSelectionWebView, reader.openLink(url) { return }
+      UIApplication.shared.open(url)
+    }
+    if action.navigationType == .linkActivated, let reader = webView as? EmailSelectionWebView {
+      reader.openLinkUnlessMark(url, open: open)
+    } else {
+      open(url)
+    }
   }
 }
 

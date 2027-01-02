@@ -19,10 +19,16 @@ extension ContentPieceReaderModel {
   /// Some parts never finished, and nothing is working on them.
   public var canFinishMarkUp: Bool { !isMarkingUp && markUpRun?.isFinished == false }
 
-  /// What the page should paint: each shown mark's quotes, in article order.
-  public var markQuotes: [[String]] {
+  /// What the page searches for, in article order. Skipped marks stay in the search, hidden unless Jon asked to
+  /// see them, so skipping one never moves another's highlight, and a tap's index names the same mark.
+  public var paintedMarks: [ArticleMark] {
     guard showsMarks else { return [] }
-    return marks.filter { $0.decision != .skipped }.sorted { $0.position < $1.position }.map(\.quotes)
+    return marks.sorted { $0.position < $1.position }
+  }
+
+  public var markQuotes: [[String]] { paintedMarks.map(\.quotes) }
+  public var markDecisions: [String] {
+    paintedMarks.map { $0.decision == .skipped && !showsSkippedMarks ? "hidden" : $0.decision.rawValue }
   }
 
   /// "41 marked · 9¢", or what is still happening.

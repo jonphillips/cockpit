@@ -48,6 +48,8 @@ public struct ArticleMark: Equatable, Identifiable, Sendable {
   public var why: String?
   public var linkURL: String?
   public var decision: MarkDecision
+  /// The Find Want made, so wanting it again can take it back. Nil when Want joined one already kept.
+  public var findID: PendingFind.ID?
 
   public var quotes: [String] {
     (try? JSONDecoder().decode([String].self, from: Data(quotesJSON.utf8))) ?? []
@@ -55,6 +57,8 @@ public struct ArticleMark: Equatable, Identifiable, Sendable {
 }
 
 extension MarkKind: QueryBindable {}
+
+public enum MarkChoice: Sendable { case want, skip }
 
 public enum ArticleMarkOperations {
   /// A derived identity: the same kind and name in one article is one mark.
@@ -131,6 +135,49 @@ public enum ArticleMarkOperations {
     }.execute(db)
   }
 
+  /// Jon's tap on a card. Want keeps a confirmed Find (joining one already kept by hand) and writes no note: a
+  /// note is Jon's own record and no model writes one (§47). Wanting again takes it back, dismissing a Find Want
+  /// made unless it has been sent or has a note. Skip clears the mark, and skipping a wanted mark takes the Want back first.
+  /// Skipping again restores it.
+  public static func decide(_ choice: MarkChoice, markID: UUID, in db: Database) throws {
+    guard let mark = try ArticleMark.find(markID).fetchOne(db) else { return }
+    let next: MarkDecision
+    switch (choice, mark.decision) {
+    case (.want, .wanted):
+      try takeBackFind(of: mark, in: db)
+      next = .undecided
+    case (.want, _):
+      let piece = try ContentPiece.find(mark.contentPieceID).fetchOne(db)
+      let descriptor = [mark.detail, mark.why].compactMap { $0 }.joined(separator: ". ")
+      let hints = mark.quotes.first.map { quote in
+        String(decoding: (try? JSONEncoder().encode(["quote": quote])) ?? Data(), as: UTF8.self)
+      }
+      let kept = try NoteOperations.keepOrJoinFind(
+        name: mark.name, kind: mark.kind.rawValue, descriptor: descriptor, pieceID: mark.contentPieceID,
+        pageURL: piece?.canonicalURL, linkURL: mark.linkURL, hints: hints, in: db)
+      let made = kept.joined ? nil : kept.id
+      try ArticleMark.find(markID).update { $0.findID = #bind(made) }.execute(db)
+      next = .wanted
+    case (.skip, .wanted):
+      try takeBackFind(of: mark, in: db)
+      next = .skipped
+    case (.skip, .skipped):
+      next = .undecided
+    case (.skip, .undecided):
+      next = .skipped
+    }
+    try ArticleMark.find(markID).update { $0.decision = #bind(next) }.execute(db)
+  }
+
+  private static func takeBackFind(of mark: ArticleMark, in db: Database) throws {
+    guard let findID = mark.findID, let find = try PendingFind.find(findID).fetchOne(db),
+      find.state == .pending || find.state == .confirmed,
+      // A note on it is Jon's own record, so the Find is now his to dismiss.
+      try Note.where({ $0.findID.eq(findID) }).fetchCount(db) == 0 else { return }
+    try PendingFindOperations.dismiss(findID, in: db)
+    try ArticleMark.find(mark.id).update { $0.findID = #bind(PendingFind.ID?.none) }.execute(db)
+  }
+
   public static func setShown(_ isShown: Bool, pieceID: ContentPiece.ID, in db: Database) throws {
     try ArticleMarkUp.find(pieceID).update { $0.isShown = #bind(isShown) }.execute(db)
   }
@@ -157,6 +204,9 @@ extension CockpitMigrations {
         ) STRICT;
         CREATE INDEX index_articleMarks_on_contentPieceID ON articleMarks(contentPieceID);
         """)
+    }
+    migrator.registerMigration("Marks remember the Find they kept") { db in
+      try db.execute(sql: "ALTER TABLE articleMarks ADD COLUMN findID TEXT")
     }
   }
 }
