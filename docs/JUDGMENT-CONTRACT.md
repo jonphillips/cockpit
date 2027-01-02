@@ -221,7 +221,7 @@ Judgment does not write Personal Knowledge, apply Gmail dispositions, admit anyt
 ## 9. Mark Up (DECISIONS §50)
 
 A separate call from judgment: one article, only when Jon taps. It sends the title, the publisher's name and the article's text with its links numbered, and
-receives no Personal Knowledge or Current Context. It proposes items, each with words quoted from the article.
+receives no Personal Knowledge or Current Context. It proposes items, each with words quoted from the article. The page highlights the quoted words, and every other place a proper name among them is said, by code.
 
 Deterministic code then decides what survives: a quote that isn't in the text, or a link number that doesn't exist, drops the item. Nothing it returns becomes a
 Find until Jon taps Want. It never judges whether something suits him.

@@ -110,6 +110,15 @@ extension MarkUpHighlightScript {
   const states = typeof decisions === 'undefined' ? [] : decisions;
   const byState = { undecided: [], wanted: [], skipped: [], hidden: [] };
   const located = [];
+  const spans = [];
+  const repeats = [];
+  const paintAt = (at, end, state, mark) => {
+    const range = new Range();
+    range.setStart(nodes[at], offsets[at]);
+    range.setEnd(nodes[end - 1], offsets[end - 1] + 1);
+    byState[state].push(range);
+    located.push({ mark, range });
+  };
   let cursor = 0;
   let found = 0;
   for (const [markIndex, quotes] of marks.entries()) {
@@ -119,19 +128,29 @@ extension MarkUpHighlightScript {
       const needle = norm(quote);
       const at = needle ? find(needle, from) : -1;
       if (at < 0) return;
-      const last = at + needle.length - 1;
-      const range = new Range();
-      range.setStart(nodes[at], offsets[at]);
-      range.setEnd(nodes[last], offsets[last] + 1);
-      from = last + 1;
+      const end = at + needle.length;
+      spans.push([at, end]);
+      from = end;
       // A thing's later mentions don't move where the next thing is looked for.
       if (index === 0) cursor = from;
       // A hidden mark still takes its place in the search, so the others stay where they were.
       if (state === 'hidden') return;
-      byState[state].push(range);
-      located.push({ mark: markIndex, range });
+      paintAt(at, end, state, markIndex);
       found++;
+      // Only a proper name is looked for again: "pan" would light up every pan.
+      const name = needle.replace(/^(the|a|an) /i, '');
+      if (name.length > 2 && /\p{Lu}/u.test(name)) repeats.push({ name, state, mark: markIndex });
     });
+  }
+  // A thing is quoted once but named again and again, so its name lights up wherever it's said.
+  // The longest first, so "New York Post" isn't claimed by "New York".
+  for (const { name, state, mark } of repeats.sort((a, b) => b.name.length - a.name.length)) {
+    for (let at = search(text, name, 0); at >= 0; at = search(text, name, at + 1)) {
+      const end = at + name.length;
+      if (spans.some(([from, to]) => at < to && end > from)) continue;
+      spans.push([at, end]);
+      paintAt(at, end, state, mark);
+    }
   }
   window.__cockpitMarkRanges = located;
   const sheet = window.__cockpitMarkSheet || (window.__cockpitMarkSheet = new CSSStyleSheet());

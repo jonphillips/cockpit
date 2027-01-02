@@ -89,6 +89,7 @@ private struct PendingFindDetailView: View {
             Task { await model.retryStrandedReferral(for: row.id) }
           }
         }
+        Button("Search Google", systemImage: "magnifyingglass") { model.searchTapped(row) }
         Button("Open Page", systemImage: "safari") { model.openPageTapped(row) }
           .disabled(row.pageURL == nil)
       }

@@ -116,6 +116,19 @@ struct MarkUpHighlightScriptTests {
     #expect(try await run(MarkUpHighlightScript.paint, marks, in: view) == 6)
   }
 
+  @Test("A name lights up each time it's said, without claiming a longer name or a plain word")
+  func repeats() async throws {
+    let (view, loader) = await load("""
+    <html><body><p>The New Yorker, New York and a pan.</p>
+    <p>I read the New Yorker and the New York Post.</p><p>New York has a pan for the wsj, not the WSJ.</p></body></html>
+    """)
+    _ = loader
+    let marks = [["The New Yorker"], ["New York"], ["pan"], ["New York Post"], ["wsj"]]
+    #expect(try await run(MarkUpHighlightScript.paint, marks, in: view) == 5)
+    let ranges = try await painted(in: view).sorted()
+    #expect(ranges == ["New York", "New York", "New York Post", "New Yorker", "The New Yorker", "pan", "wsj"])
+  }
+
   @Test("A hidden mark still holds its place, so the next one doesn't move")
   func hiddenKeepsPlace() async throws {
     let (view, loader) = await load("<html><body><p>pan one</p><p>skip this</p><p>pan two</p></body></html>")

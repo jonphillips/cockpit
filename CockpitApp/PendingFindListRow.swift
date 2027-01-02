@@ -16,6 +16,10 @@ struct PendingFindListRow: View {
       .buttonStyle(.plain)
       PendingFindRowActions(row: row, model: model)
     }
+    .swipeActions(edge: .leading) {
+      Button("Search Google", systemImage: "magnifyingglass") { model.searchTapped(row) }
+        .tint(.indigo)
+    }
     .swipeActions(edge: .trailing) {
       if row.section == .needsDecision {
         Button("Dismiss", systemImage: "xmark", role: .destructive) {
@@ -33,6 +37,7 @@ struct PendingFindListRow: View {
       }
     }
     .contextMenu {
+      Button("Search Google", systemImage: "magnifyingglass") { model.searchTapped(row) }
       if row.section == .needsDecision || row.section == .dismissed {
         Button("Save", systemImage: "bookmark.fill") {
           Task { await model.confirm(row.id) }

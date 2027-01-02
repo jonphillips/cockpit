@@ -15,10 +15,15 @@ extension MarkUpEngine {
       Article: \(title)
       Publisher: \(publisher)
       \(part.heading.map { "The section this text falls under: \($0)\n" } ?? "")
-      Find every specific thing the writer, or someone they quote, recommends, praises or says they use: a product, \
-      place, recipe, book, piece of music, or other thing a person could buy, visit, make, read or hear. Skip advice, \
-      habits and ideas with no specific thing in them, things mentioned only in passing or criticized, and the \
-      newsletter's own subscribe, share and related-post links. An empty list is a fine answer.
+      Find every specific, named thing that the writer or anyone quoted puts forward as good, worth having or part of \
+      their own life: a product, place, recipe, book, piece of music, show, podcast, publication, newsletter, app, \
+      service or anything else a person could buy, visit, make, read, watch, hear or subscribe to.
+      Judge by what the sentence says, not by whether the words are a link: many things worth finding have none.
+      When the article collects people's picks, habits or answers, every thing named in an answer is one of their \
+      picks, however briefly it is named. Each thing is its own item: three names in one sentence are three items.
+      Skip advice and ideas with no named thing in them, things criticized or named only as background, a city, \
+      country or neighbourhood named on its own, and the newsletter's own name, subscribe, share and related-post \
+      links. An empty list is a fine answer.
       List items in the order they appear. For each:
       - quote: the exact words that name the thing, copied character for character, normally just the name, at most \
       12 words, without any ⟦n⟧ marker.
