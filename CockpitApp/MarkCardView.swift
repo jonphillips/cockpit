@@ -60,6 +60,11 @@ struct MarkBar: View {
           .font(.caption)
           .foregroundStyle(.secondary)
         Spacer()
+        if model.hasWantedMarks {
+          Button("Hand Off", systemImage: "square.and.arrow.up") { Task { await model.handOffWanted() } }
+            .labelStyle(.titleAndIcon)
+            .font(.caption)
+        }
         Button("Previous Mark", systemImage: "chevron.up") { model.stepMark(-1) }
           .labelStyle(.iconOnly)
         Button("Next Mark", systemImage: "chevron.down") { model.stepMark(1) }
@@ -81,6 +86,7 @@ private struct MarkBarModifier: ViewModifier {
     content
       .task(id: model.markUpRevision) { await model.loadMarkUp() }
       .safeAreaInset(edge: .bottom) { MarkBar(model: model) }
+      .sheet(item: Binding(get: { model.chatShare }, set: { model.chatShare = $0 })) { FindChatShareSheet(share: $0) }
       .onChange(of: model.markFocus) { _, focus in
         guard let focus else { return }
         Task { await store.scrollToMark(focus.index) }

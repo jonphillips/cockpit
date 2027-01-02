@@ -3,6 +3,7 @@ import SwiftUI
 
 struct FindsView: View {
   @Bindable var model: PendingFindListModel
+  @State private var chatInbox = FindChatInbox()
 
   var body: some View {
     NavigationSplitView(preferredCompactColumn: compactColumnBinding) {
@@ -31,6 +32,7 @@ struct FindsView: View {
       Text(model.errorMessage ?? "Please try again.")
     }
     .fullScreenCover(item: $model.browser) { BrowserView(model: $0) }
+    .sheet(item: $model.chatShare) { FindChatShareSheet(share: $0) }
     .sheet(item: $model.sendPlace) { place in
       SendPlaceSheet(model: place) { await model.sendPlaceFinished() }
     }
@@ -40,6 +42,7 @@ struct FindsView: View {
     .task {
       await model.refreshHandoffState()
     }
+    .task { await chatInbox.run() }
   }
 
   private var compactColumnBinding: Binding<NavigationSplitViewColumn> {

@@ -57,16 +57,21 @@ actor CockpitExportStore {
     }
   }
 
+  /// Where staged answers go, for the app to pick up.
+  func folder() throws -> ChatAccessFolder {
+    guard let folder = try? ChatAccessHelperFolder.existing(
+      containerIdentifier: CockpitChatExport.containerIdentifier, isDevelopment: isDevelopment, home: home)
+    else {
+      throw ReadToolError(
+        "This Mac doesn't have Cockpit's iCloud Drive folder yet. Check that iCloud Drive is on, "
+          + "then turn on Settings → Share with chat assistants on the iPad.")
+    }
+    return folder
+  }
+
   private func latestData() async throws -> Data {
     if reader == nil {
-      guard let folder = try? ChatAccessHelperFolder.existing(
-        containerIdentifier: CockpitChatExport.containerIdentifier, isDevelopment: isDevelopment, home: home)
-      else {
-        throw ReadToolError(
-          "This Mac doesn't have Cockpit's iCloud Drive folder yet. Check that iCloud Drive is on, "
-            + "then turn on Settings → Share with chat assistants on the iPad.")
-      }
-      reader = ChatAccessExportReader(folder: folder, materializationDeadline: deadline, materialize: materialize)
+      reader = ChatAccessExportReader(folder: try folder(), materializationDeadline: deadline, materialize: materialize)
     }
     do {
       return try await reader!.readLatest().data

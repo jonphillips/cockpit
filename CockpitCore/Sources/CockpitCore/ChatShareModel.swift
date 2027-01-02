@@ -143,7 +143,7 @@ extension ChatShareModel {
   private func startObserving() {
     guard observation == nil else { return }
     let changes = ValueObservation.tracking(
-      regions: ["notes", "pendingFinds", "personalKnowledgeClaims", "contentPieces", "artifacts"]
+      regions: ["notes", "pendingFinds", "personalKnowledgeClaims", "contentPieces", "artifacts", "findChatHandoffs"]
         .map { GRDB.Table($0) },
       fetch: { _ in true }
     )

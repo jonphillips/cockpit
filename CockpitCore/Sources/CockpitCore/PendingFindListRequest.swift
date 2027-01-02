@@ -81,8 +81,23 @@ public struct PendingFindListRequest: CockpitFetchKeyRequest {
     case dismissed
   }
 
+  /// A chat's answer waiting under its Find (From Chat).
+  public struct ChatAnswer: Equatable, Identifiable, Sendable {
+    public let findID: PendingFind.ID
+    public let findName: String
+    public let kind: String
+    public let how: FindChatHow
+    public let shop: String
+    public let address: String?
+    public let url: String?
+    public let price: String?
+    public let stagedAt: Date
+    public var id: PendingFind.ID { findID }
+  }
+
   public struct Value: Equatable, Sendable {
     public var rows: [Row] = []
+    public var chatAnswers: [ChatAnswer] = []
     public init() {}
   }
 

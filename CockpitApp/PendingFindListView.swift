@@ -6,6 +6,7 @@ struct PendingFindListContent: View {
 
   var body: some View {
     List(selection: selectionBinding) {
+      FindChatAnswerSection(model: model)
       if !model.needsDecisionRows.isEmpty {
         Section {
           ForEach(model.needsDecisionRows) { row in
@@ -83,6 +84,15 @@ struct PendingFindListContent: View {
             Label("Undo", systemImage: "arrow.uturn.backward")
           }
           .accessibilityLabel("Undo dismissing \(undoCount) Finds")
+        }
+      }
+      ToolbarItem(placement: .topBarTrailing) {
+        Menu("Chat", systemImage: "bubble.left.and.text.bubble.right") {
+          Button("Hand Off Saved Finds", systemImage: "square.and.arrow.up") {
+            Task { await model.handOff(model.savedRows.map(\.id)) }
+          }
+          .disabled(model.savedRows.isEmpty)
+          FindChatPasteButton(model: model)
         }
       }
       ToolbarItem(placement: .topBarTrailing) {

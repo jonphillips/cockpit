@@ -79,7 +79,8 @@ public enum PendingFindOperations {
       let id = id(
         kind: find.kind, name: find.name, sourceURL: find.sourceURL, for: contentPieceID
       )
-      if try PendingFind.find(id).fetchOne(db) != nil {
+      if let existing = try PendingFind.find(id).fetchOne(db) {
+        let hints = try encodeHints(FindChatHints.keeping(from: existing.hints, in: find.hints))
         try PendingFind.find(id).update {
           $0.kind = #bind(find.kind)
           $0.name = #bind(find.name)

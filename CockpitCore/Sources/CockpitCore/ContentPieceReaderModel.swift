@@ -47,6 +47,8 @@ public final class ContentPieceReaderModel {
   public var showsSkippedMarks = false
   public internal(set) var markCard: MarkCard?
   public internal(set) var markFocus: MarkFocus?
+  /// The text of a Hand Off, shown before it's shared.
+  public var chatShare: FindChatShare?
   @ObservationIgnored let markUpRuns: MarkUpRuns
 
   public init(

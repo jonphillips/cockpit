@@ -14,7 +14,12 @@ public struct NewYorkReminder: Equatable, Sendable {
   public let notes: String
   public init(find: PendingFind, sourceTitle: String, sourceURL: String? = nil) {
     title = find.name
-    notes = [find.descriptor, sourceTitle, find.sourceURL ?? sourceURL].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+    // A shop Jon accepted from a chat goes first: it's where the errand is.
+    let shop = FindChatOperations.shop(in: find.hints).map { shop in
+      [[shop.shop, shop.address].compactMap { $0 }.joined(separator: ", "), shop.price, shop.url]
+        .compactMap { $0 }.joined(separator: "\n")
+    }
+    notes = [shop, find.descriptor, sourceTitle, find.sourceURL ?? sourceURL].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
   }
 }
 
