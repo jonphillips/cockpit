@@ -206,6 +206,24 @@ struct FindChatTests {
 
   // MARK: Back
 
+  @Test("Nothing to paste says so, and a thrown-away answer is reported")
+  func nothingAndNonsense() async throws {
+    let model = PendingFindListModel()
+    await model.pasteChatResults(nil)
+    expectNoDifference(model.errorMessage, "There's nothing to paste.")
+
+    let inbox = withDependencies {
+      $0.findChatInboxFileClient = ChatInboxFileClient(
+        read: { _ in "not an answer" }, claim: { _, _, _ in }, maintain: { _, _, _ in })
+    } operation: {
+      FindChatInbox()
+    }
+    await inbox.take(
+      URL(fileURLWithPath: "/tmp/inbox/bad.ckfinds"),
+      in: ChatAccessFolder(containerURL: URL(fileURLWithPath: "/tmp/inbox"), isDevelopment: true))
+    expectNoDifference(inbox.notice, "An answer from a chat wasn't in Cockpit's format, so it was cleared.")
+  }
+
   @Test("Paste and the inbox give the same answers")
   func pasteAndToolAgree() async throws {
     let ids = try await seed()

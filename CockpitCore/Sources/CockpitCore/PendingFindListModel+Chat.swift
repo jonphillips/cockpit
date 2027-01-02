@@ -26,8 +26,12 @@ extension PendingFindListModel {
   }
 
   /// Paste takes the same text the tool stages.
-  public func pasteChatResults(_ text: String) async {
+  public func pasteChatResults(_ text: String?) async {
     errorTitle = "Couldn't Read the Answers"
+    guard let text, !text.isEmpty else {
+      errorMessage = "There's nothing to paste."
+      return
+    }
     do {
       let date = now
       let results = try FindChatResults.decode(text)

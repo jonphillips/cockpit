@@ -43,6 +43,11 @@ struct FindsView: View {
       await model.refreshHandoffState()
     }
     .task { await chatInbox.run() }
+    .onChange(of: chatInbox.notice) { _, notice in
+      guard let notice else { return }
+      model.errorTitle = "Chat Answers"
+      model.errorMessage = notice
+    }
   }
 
   private var compactColumnBinding: Binding<NavigationSplitViewColumn> {

@@ -77,7 +77,7 @@ struct FindChatPasteButton: View {
 
   var body: some View {
     Button("Paste Answers", systemImage: "doc.on.clipboard") {
-      guard let text = UIPasteboard.general.string else { return }
+      let text = UIPasteboard.general.string
       Task { await model.pasteChatResults(text) }
     }
   }

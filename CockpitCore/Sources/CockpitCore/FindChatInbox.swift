@@ -33,7 +33,10 @@ public final class FindChatInbox {
   @ObservationIgnored @Dependency(\.date.now) private var now
   @ObservationIgnored private var watcher: ChatInboxWatcher?
   @ObservationIgnored private var busy: Set<URL> = []
+  /// What went wrong, for tests and the log. Only `notice` is worth interrupting Jon with.
   public private(set) var message: String?
+  /// Set when an answer was thrown away, which he would otherwise never learn.
+  public private(set) var notice: String?
 
   public init() {}
 
@@ -74,7 +77,8 @@ public final class FindChatInbox {
         results = try FindChatResults.decode(text)
       } catch {
         _ = try await claim(url, in: folder)
-        message = "An answer from a chat wasn't in Cockpit's format, so it was cleared."
+        notice = "An answer from a chat wasn't in Cockpit's format, so it was cleared."
+        message = notice
         return
       }
       let known = try await database.read { db in try FindChatOperations.handedOffReferences(in: db) }
