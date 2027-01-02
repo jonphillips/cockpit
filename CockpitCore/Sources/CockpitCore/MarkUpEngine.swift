@@ -65,7 +65,8 @@ public struct MarkUpEngine: Sendable {
         ModelRequest(
           tier: .frontier(.anthropic), system: Prompt.system,
           messages: [.init(role: .user, text: Prompt.make(part: part, title: title, publisher: publisher))],
-          maxTokens: Self.maxTokens,
+          // Finding names needs little thought: `low` marked as much as `high` in half the time (eval-log).
+          maxTokens: Self.maxTokens, reasoningEffort: .low,
           responseFormat: .jsonSchema(name: "cockpit_mark_up", schema: Prompt.schema)))
       guard let checked = Self.check(response.text, in: part, linkCount: linkCount) else {
         return MarkUpPartResult(

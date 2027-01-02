@@ -43,7 +43,7 @@ struct JudgmentEngineTests {
     #expect(prompt.contains("Planning a Burgundy trip."))
     #expect(prompt.contains(String(repeating: "x", count: 1_500)))
     #expect(!prompt.contains(String(repeating: "x", count: 1_501)))
-    #expect(JudgmentModel.modelID == "claude-sonnet-5")
+    #expect(JudgmentModel.modelID == "claude-sonnet-5-5")
   }
 
   @Test("type classification is PK-free while the editorial pass retains Personal Knowledge")
@@ -316,7 +316,7 @@ struct JudgmentEngineTests {
       ),
       requestedProvider: .anthropic
     )
-    #expect(cost == 14.7)
+    #expect(cost == 14.6)
 
     let unsupported = JudgmentCostEstimator.estimate(
       usage: ModelUsage(inputTokens: 10, outputTokens: 10), requestedProvider: .openai
@@ -527,7 +527,7 @@ struct JudgmentEvalLiveTests {
 
   private static let enabled = ProcessInfo.processInfo.environment["COCKPIT_RUN_JUDGMENT_EVAL"] == "1"
 
-  @Test("runs the frozen corpus against Claude Sonnet 5 in composition-sized batches", .enabled(if: enabled))
+  @Test("runs the frozen corpus against Claude Sonnet 5.5 in composition-sized batches", .enabled(if: enabled))
   func runFrozenCorpus() async throws {
     let apiKey = try #require(
       ProcessInfo.processInfo.environment["COCKPIT_ANTHROPIC_API_KEY"] ?? APIKeyStore.live().key(.anthropic),

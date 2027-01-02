@@ -5,8 +5,8 @@ import LLMClientKit
 /// Cockpit's fixed model choice for the first judgment pass. This is configuration at the
 /// `ModelClient` construction boundary, rather than an axis on each `ModelRequest`.
 public enum JudgmentModel {
-  public static let modelID = "claude-sonnet-5"
-  public static let displayName = "Claude Sonnet 5"
+  public static let modelID = "claude-sonnet-5-5"
+  public static let displayName = "Claude Sonnet 5.5"
 
   /// A judgment call batches every one of the day's candidates into a single non-streaming
   /// request (JUDGMENT-CONTRACT: "the single structured LLM pass"), so its generation time scales

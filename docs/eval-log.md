@@ -437,3 +437,25 @@ tool, not the API, and times are noisy with four parts at once. Six real answers
 - Sonnet 5.5 was about as thorough and much faster here. Not adopted: the model is Jon's call, and the API may set effort differently.
 - No buying guide was run; "68 habits" stood in as the dense case.
 
+2027-01-02 — **Both calls move to Claude Sonnet 5.5** (Jon). There's no API key on this Mac, so both runs went through the `claude` command line with structured output
+enforced by the tool. The API has not run 5.5 yet; the first run on the iPad is the check.
+
+Judgment, frozen corpus, effort `high` (the API's default, which the app leaves unset), prompts unchanged, same session:
+
+| Split pass | agreement | essential-false-quiet | false-surface | substantive-primary | cost per composition | slowest |
+|---|---|---|---|---|---|---|
+| Sonnet 5 | 0.506 | 0.051 | 0.205 | 0.616 | $0.54 | 426 s |
+| Sonnet 5.5 | **0.520** | **0.000** | 0.205 | **0.653** | **$0.28** | 100 s |
+
+No piece failed closed on either. Costs are estimates from command-line token counts, and times ran through that tool.
+
+Mark Up, `mark-up-v3` on 5.5 by effort (six answers with 13 things; "68 habits"; "inbox candy"):
+
+| Effort | marked | Output tokens | Median part |
+|---|---|---|---|
+| low | 14 / 32 / 63 | 4.5k | 4 s |
+| medium | 14 / 32 / 55 | 4.6k | 3 s |
+| high | 13 / 30 / 68 | 9.9k | 7 s |
+
+Mark Up asks for `low`. The 14 includes the newsletter's own name.
+

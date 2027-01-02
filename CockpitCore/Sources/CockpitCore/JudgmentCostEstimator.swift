@@ -19,18 +19,18 @@ public struct JudgmentPriceSheet: Equatable, Sendable {
     self.cacheCreationInputPerMillion = cacheCreationInputPerMillion
   }
 
-  /// Claude Sonnet 5 standard API pricing, checked 2026-09-13: $2 input / $10 output per MTok.
-  /// Anthropic's standard 5-minute cache multipliers are 0.1x reads and 1.25x writes.
-  public static let sonnet5 = Self(
+  /// Claude Sonnet 5.5 standard API pricing, checked 2027-01-02: $2 input / $10 output per MTok,
+  /// cache reads $0.10, 5-minute cache writes $2.50.
+  public static let sonnet55 = Self(
     inputPerMillion: 2, outputPerMillion: 10,
-    cacheReadInputPerMillion: 0.2, cacheCreationInputPerMillion: 2.5
+    cacheReadInputPerMillion: 0.1, cacheCreationInputPerMillion: 2.5
   )
 }
 
 public enum JudgmentCostEstimator {
   public static func estimate(
     usage: ModelUsage?, requestedProvider: FrontierProvider,
-    priceSheet: JudgmentPriceSheet = .sonnet5
+    priceSheet: JudgmentPriceSheet = .sonnet55
   ) -> Decimal? {
     guard let usage else { return nil }
     switch requestedProvider {
