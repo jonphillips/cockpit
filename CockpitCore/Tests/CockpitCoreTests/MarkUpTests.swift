@@ -54,7 +54,7 @@ struct MarkUpCheckTests {
     index: 0, heading: nil, text: "Try the Cast Iron Pan⟦1⟧ and   a good knife. Sip Grüner Veltliner.")
 
   @Test("A quote must occur in the part and a link number must exist")
-  func validation() {
+  func validation() throws {
     let json = """
     {"items":[
      {"quote":"Cast Iron Pan","kind":"product","link":1},
@@ -63,17 +63,18 @@ struct MarkUpCheckTests {
      {"quote":"grüner veltliner","kind":"other","name":"Grüner Veltliner"}
     ]}
     """
-    let result = MarkUpEngine.check(json, in: part, linkCount: 1)
+    let result = try #require(MarkUpEngine.check(json, in: part, linkCount: 1))
     expectNoDifference(result.items.map(\.name), ["Cast Iron Pan", "Grüner Veltliner"])
     expectNoDifference(result.items.first?.linkNumber, 1)
     expectNoDifference(result.dropped, 2)
   }
 
   @Test("Output cut off at the limit keeps its complete items")
-  func truncated() {
+  func truncated() throws {
     let json = #"{"items":[{"quote":"Cast Iron Pan","kind":"product"},{"quote":"good kn"#
-    let result = MarkUpEngine.check(json, in: part, linkCount: 0)
+    let result = try #require(MarkUpEngine.check(json, in: part, linkCount: 0))
     expectNoDifference(result.items.map(\.name), ["Cast Iron Pan"])
+    #expect(MarkUpEngine.check("I can't help with that.", in: part, linkCount: 0) == nil)
   }
 
   @Test("The same kind and name twice is one item with both quotes")
@@ -85,6 +86,7 @@ struct MarkUpCheckTests {
     let merged = MarkUpEngine.merged([two, one, other])
     expectNoDifference(merged.count, 2)
     expectNoDifference(merged[0].quotes, ["Cast Iron Pan", "the pan"])
+    #expect(MarkUpEngine.merged([one, one])[0].quotes == ["Cast Iron Pan", "Cast Iron Pan"])
     expectNoDifference(merged[0].detail, "Lodge")
   }
 }
@@ -152,7 +154,7 @@ struct MarkUpReaderTests {
     let calls = Calls()
     let model = withDependencies {
       $0.apiKeyStore = .testValue
-      $0.modelClient = StubModelClient { request in
+      $0.markUpModelClient = StubModelClient { request in
         await calls.record(request)
         return ModelResponse(text: #"{"items":[]}"#)
       }
@@ -173,7 +175,7 @@ struct MarkUpReaderTests {
     keys.setKey("k", for: .anthropic)
     let model = withDependencies {
       $0.apiKeyStore = keys
-      $0.modelClient = StubModelClient { request in
+      $0.markUpModelClient = StubModelClient { request in
         await calls.record(request)
         return ModelResponse(
           text: #"{"items":[{"quote":"Cast Iron Pan","kind":"product","link":1},{"quote":"Grüner Veltliner","kind":"other"}]}"#,
@@ -222,7 +224,7 @@ struct MarkUpReaderTests {
     keys.setKey("k", for: .anthropic)
     let model = withDependencies {
       $0.apiKeyStore = keys
-      $0.modelClient = StubModelClient { request in
+      $0.markUpModelClient = StubModelClient { request in
         await calls.record(request)
         let text = request.messages.last?.text ?? ""
         if text.contains("Thing1."), fail.value { throw URLError(.timedOut) }

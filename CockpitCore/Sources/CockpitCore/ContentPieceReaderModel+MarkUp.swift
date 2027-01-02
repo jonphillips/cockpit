@@ -1,5 +1,6 @@
 import Foundation
 import LLMClientKit
+import Dependencies
 import SQLiteData
 
 extension ContentPieceReaderModel {
@@ -26,7 +27,7 @@ extension ContentPieceReaderModel {
     guard let run = markUpRun else { return nil }
     if run.isRunning { return "Marking up… \(run.partsDone + run.partsFailed) of \(run.partsTotal) parts" }
     let count = marks.count
-    var text = count == 0 ? "Nothing to mark" : "\(count) marked · \(Self.costText(run.cost))"
+    var text = count == 0 ? "Nothing to mark · \(Self.costText(run.cost))" : "\(count) marked · \(Self.costText(run.cost))"
     if run.wasCut { text += " · Only the first \(MarkUpArticle.characterLimit.formatted()) characters were marked" }
     return text
   }
@@ -54,10 +55,7 @@ extension ContentPieceReaderModel {
   /// One tap on one article: a paid call through `ModelClient`, never the on-device model.
   public func markUp() async {
     guard offersMarkUp, !isMarkingUp, let row, case let .html(rawHTML) = bodyPresentation else { return }
-    guard apiKeyStore.key(.anthropic) != nil else {
-      errorMessage = "Add an Anthropic key in Settings to use Mark Up."
-      return
-    }
+    guard hasMarkUpKey else { return }
     errorMessage = nil
     markUpFailureMessage = nil
     let article = MarkUpArticle(html: rawHTML)
@@ -76,14 +74,28 @@ extension ContentPieceReaderModel {
     markUpLinks = article.links
     failedMarkUpParts = []
     await loadMarkUp()
-    runMarkUp(parts: parts, title: row.title, publisher: row.publisherName)
+    runMarkUp(parts: parts, title: row.title, publisher: markUpPublisher)
+  }
+
+  private var hasMarkUpKey: Bool {
+    guard apiKeyStore.key(.anthropic) != nil else {
+      errorMessage = "Add an Anthropic key in Settings to use Mark Up."
+      return false
+    }
+    return true
+  }
+
+  /// Bare sender addresses are never sent as a publisher name.
+  private var markUpPublisher: String {
+    let name = row?.publisherName ?? ""
+    return name.contains("@") ? "" : name
   }
 
   /// Mark Up Again: replaces undecided marks and keeps decided ones.
   public func markUpAgain() async { await markUp() }
 
   public func retryFailedMarkUpParts() async {
-    guard let row, !isMarkingUp, !failedMarkUpParts.isEmpty else { return }
+    guard let row, offersMarkUp, !isMarkingUp, !failedMarkUpParts.isEmpty, hasMarkUpKey else { return }
     let parts = failedMarkUpParts
     let id = row.id
     failedMarkUpParts = []
@@ -97,7 +109,7 @@ extension ContentPieceReaderModel {
       return
     }
     await loadMarkUp()
-    runMarkUp(parts: parts, title: row.title, publisher: row.publisherName)
+    runMarkUp(parts: parts, title: row.title, publisher: markUpPublisher)
   }
 
   public func setMarksShown(_ isShown: Bool) async {
@@ -113,7 +125,7 @@ extension ContentPieceReaderModel {
 
   /// Leaving the piece keeps what arrived: parts save as they finish, and the task is not cancelled.
   private func runMarkUp(parts: [MarkUpPart], title: String, publisher: String) {
-    let engine = MarkUpEngine(modelClient: modelClient)
+    let engine = MarkUpEngine(modelClient: markUpModelClient)
     let links = markUpLinks, id = contentPieceID, database = database
     let allParts = markUpParts
     markUpTask = Task { [self] in
@@ -132,5 +144,18 @@ extension ContentPieceReaderModel {
       markUpFailureMessage = "Part \(part.index + 1) failed: \(failure)"
     }
     await loadMarkUp()
+  }
+}
+
+/// The model Mark Up calls: Cockpit's judgment model, never the package default (JUDGMENT-CONTRACT § 9).
+private enum MarkUpModelClientKey: DependencyKey {
+  static var liveValue: any ModelClient { JudgmentModel.makeClient() }
+  static var testValue: any ModelClient { JudgmentModel.makeClient() }
+}
+
+extension DependencyValues {
+  public var markUpModelClient: any ModelClient {
+    get { self[MarkUpModelClientKey.self] }
+    set { self[MarkUpModelClientKey.self] = newValue }
   }
 }

@@ -13,6 +13,7 @@ public final class ContentPieceReaderModel {
   @ObservationIgnored @Dependency(\.date.now) var now
   @ObservationIgnored @Dependency(\.modelClient) var modelClient
   @ObservationIgnored @Dependency(\.apiKeyStore) var apiKeyStore
+  @ObservationIgnored @Dependency(\.markUpModelClient) var markUpModelClient
   @ObservationIgnored @Dependency(\.frontierPreferenceStore) var preferenceStore
   @ObservationIgnored @Dependency(\.emailZoomPreferenceStore) var emailZoomPreferenceStore
   @ObservationIgnored @Dependency(\.gmailDispositionClient) var dispositionClient

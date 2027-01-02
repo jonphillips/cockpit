@@ -52,12 +52,15 @@ public struct MarkUpArticle: Equatable, Sendable {
 
     for block in blocks {
       if total >= limit { wasCut = true; break }
-      if currentSize > 0, currentSize + block.text.count > partSize { flush() }
+      var text = block.text
+      if total + text.count > limit { text = String(text.prefix(limit - total)); wasCut = true }
+      if currentSize > 0, currentSize + text.count > partSize { flush() }
       if current.isEmpty { partHeading = heading }
-      current.append(block.text)
-      currentSize += block.text.count
-      total += block.text.count
+      current.append(text)
+      currentSize += text.count
+      total += text.count
       if block.isHeading { heading = Self.withoutMarkers(block.text) }
+      if wasCut { break }
     }
     flush()
     return (parts, wasCut)

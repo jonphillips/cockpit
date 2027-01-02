@@ -67,7 +67,12 @@ public struct MarkUpEngine: Sendable {
           messages: [.init(role: .user, text: Prompt.make(part: part, title: title, publisher: publisher))],
           maxTokens: Self.maxTokens,
           responseFormat: .jsonSchema(name: "cockpit_mark_up", schema: Prompt.schema)))
-      let checked = Self.check(response.text, in: part, linkCount: linkCount)
+      guard let checked = Self.check(response.text, in: part, linkCount: linkCount) else {
+        return MarkUpPartResult(
+          partIndex: part.index, items: [], dropped: 0,
+          cost: JudgmentCostEstimator.estimate(usage: response.usage, requestedProvider: .anthropic),
+          failure: "The model's answer couldn't be read.")
+      }
       return MarkUpPartResult(
         partIndex: part.index, items: checked.items, dropped: checked.dropped,
         cost: JudgmentCostEstimator.estimate(usage: response.usage, requestedProvider: .anthropic), failure: nil)
@@ -92,7 +97,9 @@ public struct MarkUpEngine: Sendable {
 
   /// An item is kept only when its quote occurs in the part, whitespace collapsed, and its link number
   /// exists. Output cut off at the limit keeps the complete items before the cut.
-  static func check(_ text: String, in part: MarkUpPart, linkCount: Int) -> (items: [MarkUpItem], dropped: Int) {
+  static func check(
+    _ text: String, in part: MarkUpPart, linkCount: Int
+  ) -> (items: [MarkUpItem], dropped: Int)? {
     let elements: [JSONValue]
     do {
       elements = try JudgmentEnvelope.elements(
@@ -103,7 +110,7 @@ public struct MarkUpEngine: Sendable {
           return items
         }, salvageKeys: ["items"])
     } catch {
-      return ([], 0)
+      return nil
     }
     let haystack = MarkUpArticle.withoutMarkers(part.text).lowercased()
     var dropped = 0
@@ -135,7 +142,7 @@ public struct MarkUpEngine: Sendable {
     for item in items.sorted(by: { $0.position < $1.position }) {
       let key = item.kind.rawValue + "|" + ArticleMarkOperations.normalizedName(item.name)
       if let index = byKey[key] {
-        for quote in item.quotes where !merged[index].quotes.contains(quote) { merged[index].quotes.append(quote) }
+        merged[index].quotes += item.quotes
         merged[index].detail = merged[index].detail ?? item.detail
         merged[index].why = merged[index].why ?? item.why
         merged[index].linkNumber = merged[index].linkNumber ?? item.linkNumber
