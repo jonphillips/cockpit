@@ -10,6 +10,8 @@ move to `archive/` with `jon-platform/scripts/archive-brief`. The order of the r
 
 ## Live
 
+- [mark-up.md](mark-up.md) — **Ready** (three dispatches) · One tap marks a newsletter's recommendations in place; Jon says Want or Skip; his picks go to ChatGPT
+  for where to buy them, and the answers come back for review.
 - [offer-watch.md](offer-watch.md) — **Blocked** (the S-w2 filter trial) · A read-only client on Jon's Mac alerts his iPad and iPhone about
   mail from senders he lists, then adds an on-device filter for other offers and polling of restaurants' own sites,
   each proven silently first.

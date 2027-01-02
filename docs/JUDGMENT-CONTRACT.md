@@ -215,3 +215,17 @@ change therefore does not itself trigger re-judgment; the type prompt version is
 ## 8. What this contract does not license
 
 Judgment does not write Personal Knowledge, apply Gmail dispositions, admit anything to Library, or hand off a Find. It proposes; deterministic operations act under established authority. `ARCHITECTURE.md` §9 is unchanged.
+
+---
+
+## 9. Mark Up (DECISIONS §50)
+
+A separate call from judgment: one article, only when Jon taps. It sends the title, the publisher's name and the article's text with its links numbered, and
+receives no Personal Knowledge or Current Context. It proposes items, each with words quoted from the article.
+
+Deterministic code then decides what survives: a quote that isn't in the text, or a link number that doesn't exist, drops the item. Nothing it returns becomes a
+Find until Jon taps Want. It never judges whether something suits him.
+
+It runs on the judgment model and never falls back to the on-device one. Cost is recorded per article and shown. Working figures from 2027-01-01: about 7¢ for a long
+newsletter and about 21¢ for a 190-item buying guide. Output is nearly all of it, so a prompt change that lengthens items is a cost change. Before changing
+the prompt or model, run it on a newsletter and a buying guide, and record items found, quotes that match, time and cost in `eval-log.md`.
